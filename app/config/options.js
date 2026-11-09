@@ -1037,9 +1037,10 @@ module.exports = {
             enabled: false,
             extraOrigins: [],
           },
+          inAppHosts: [],
         },
         describe:
-          "How the app decides which URLs it opens itself and which it hands to the desktop. Replaces the retired defaultURLHandler, meetupJoinRegEx and onNewWindowOpenMeetupJoinUrlInApp options. urlHandling.navigationLock keeps the Teams window on the sites you trust: with enabled set to true, a navigation or redirect to any other site is blocked and a dialog names it; while it is off, such a navigation is only noted once in the log.",
+          "How the app decides which URLs it opens itself and which it hands to the desktop. urlHandling.inAppHosts keeps popups from other web apps loaded through app.url (e.g. Outlook pop-outs) in the app. Replaces the retired defaultURLHandler, meetupJoinRegEx and onNewWindowOpenMeetupJoinUrlInApp options. urlHandling.navigationLock keeps the Teams window on the sites you trust: with enabled set to true, a navigation or redirect to any other site is blocked and a dialog names it; while it is off, such a navigation is only noted once in the log.",
         type: "object",
         fields: {
           "defaultHandler": {
@@ -1063,6 +1064,11 @@ module.exports = {
             type: "array",
             describe:
               "Extra sign-in origins the navigation lock lets the Teams window reach, for example your federated identity provider. Exact https origins only: scheme, host and, where the site is not on 443, its port (e.g. 'https://sso.example.com'). Wildcards, paths and http entries are ignored. Only used when navigationLock.enabled is true.",
+          },
+          "inAppHosts": {
+            type: "array",
+            describe:
+              "Hostnames whose popups open as in-app windows sharing the session, instead of in the default browser: popups to these hosts and about:blank popups opened by their pages (e.g. Outlook's pop-out compose). For loading another web app through app.url, e.g. ['outlook.office.com', 'outlook.cloud.microsoft']. Exact bare hostnames only; empty by default.",
           },
         },
         applyMode: "restart",

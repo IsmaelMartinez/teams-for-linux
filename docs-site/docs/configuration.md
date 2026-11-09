@@ -807,8 +807,30 @@ A floating sticker panel that lists image files from a local folder and pastes t
 | `urlHandling.openMeetupJoinInApp` | `boolean` | `true` | Open `urlHandling.meetupJoinRegEx` URLs in the app instead of default browser |
 | `urlHandling.navigationLock.enabled` | `boolean` | `false` | Block the Teams window and each profile view from navigating or being redirected to a site outside the trusted ones (Teams, the Microsoft sign-in hosts, your configured and profile URLs, `urlHandling.navigationLock.extraOrigins`, `auth.webauthn.extraOrigins` and the `auth.webLogin.extraHosts` hosts). A dialog names each blocked site. While off, the first navigation to each such site is only noted in the log |
 | `urlHandling.navigationLock.extraOrigins` | `array` | `[]` | Extra sign-in origins the navigation lock lets the window reach, such as a federated identity provider. Exact https origins (`https://sso.example.com`); wildcards, paths and http entries are ignored |
+| `urlHandling.inAppHosts` | `array` | `[]` | Hostnames whose popups open as in-app windows sharing the session instead of in the default browser: popups to these hosts, and `about:blank` popups their pages open. For another web app loaded through `app.url`, see [Outlook on the web](#outlook-on-the-web) |
 
 The navigation lock keeps the privileged Teams preload from running on a page you did not choose. If a sign-in site is blocked, the dialog shows its origin: add it to `urlHandling.navigationLock.extraOrigins` in `config.json` and restart.
+
+#### Outlook on the web
+
+The app can run Outlook on the web as a separate instance, with its own data directory, window class and FIDO2 sign-in:
+
+```json
+{
+  "app": {
+    "title": "Outlook",
+    "url": "https://outlook.office.com/mail/",
+    "partition": "persist:outlook"
+  },
+  "window": { "class": "outlook-for-linux" },
+  "auth": { "webauthn": { "enabled": true } },
+  "urlHandling": {
+    "inAppHosts": ["outlook.office.com", "outlook.cloud.microsoft"]
+  }
+}
+```
+
+Start it with `--user-data-dir=$HOME/.config/outlook-for-linux` so it keeps its own `config.json` beside your Teams one. Without `urlHandling.inAppHosts`, Outlook's pop-outs (pop-out compose, open in new window) are denied or sent to the default browser, which has no session.
 
 ### Keyboard Shortcuts
 
