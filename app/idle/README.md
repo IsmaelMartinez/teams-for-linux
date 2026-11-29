@@ -6,6 +6,8 @@ Monitors system idle state and correlates it with Teams user presence status.
 
 Tracks system idle state via Electron's powerMonitor API and maintains user status correlation.
 
+On Linux, when powerMonitor reports the system as active, the monitor also asks GNOME's compositor for the session idle time (`org.gnome.Mutter.IdleMonitor.GetIdletime`, see `mutterIdleTime.js`) and reports `idle` once that passes the timeout. Under XWayland the X server can lack the idle counter powerMonitor reads, so without this the system never looks idle and Teams keeps the user active, which also holds back notifications on mobile. Desktops without Mutter are asked once and then left alone.
+
 **Dependencies:**
 - `config` - Application configuration object
 - `getUserStatus` - Function that returns current Teams user status
