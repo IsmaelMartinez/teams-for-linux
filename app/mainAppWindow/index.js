@@ -27,6 +27,7 @@ const { resolveLaunchUrl } = require("./protocolLink");
 const os = require("node:os");
 const path = require("node:path");
 const { installProfileWindowOpenHandler } = require("./profileWindowOpenPolicy");
+const { buildSecureOpenLinkResponse } = require("./popupWindowOptions");
 const { reloadIfSignedOut } = require("./signOutReload");
 const { isSafeExternalUrl, schemeOf } = require("../helpers/externalUrl");
 // Host lists and matchers (including the Microsoft Cloud App Security proxy
@@ -1471,17 +1472,7 @@ function secureOpenLink(details) {
     openInBrowser(details);
   }
 
-  const returnValue =
-    action === 1
-      ? {
-          action: "allow",
-          overrideBrowserWindowOptions: {
-            modal: true,
-            useContentSize: true,
-            parent: window,
-          },
-        }
-      : { action: "deny" };
+  const returnValue = buildSecureOpenLinkResponse(action, window);
 
   if (action === 1) {
     removePopupWindowMenu();
