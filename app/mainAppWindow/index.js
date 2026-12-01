@@ -39,6 +39,7 @@ const {
 } = require("../helpers/teamsHosts");
 const { keepMsalEncryptionCookiePersistent } = require("./msalCookiePersistence");
 const { isUrlPreviewRequest } = require("./urlPreviewBlock");
+const { inAppLinkWindowOptions } = require("./openerWebPreferences");
 const {
   isDocumentPictureInPictureRequest,
   documentPictureInPictureWindows,
@@ -1475,11 +1476,7 @@ function secureOpenLink(details) {
     action === 1
       ? {
           action: "allow",
-          overrideBrowserWindowOptions: {
-            modal: true,
-            useContentSize: true,
-            parent: window,
-          },
+          overrideBrowserWindowOptions: inAppLinkWindowOptions(window),
         }
       : { action: "deny" };
 
