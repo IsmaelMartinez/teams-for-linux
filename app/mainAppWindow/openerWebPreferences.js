@@ -1,3 +1,5 @@
+const { SIGN_IN_HOSTS, hasAnyDomainSuffix } = require("../helpers/teamsHosts");
+
 /**
  * webPreferences for popups that Teams scripts through `window.open()`.
  *
@@ -23,22 +25,75 @@ const OPENER_MATCHED_WEB_PREFERENCES = Object.freeze({
 });
 
 /**
+ * Hosts an in-app link popup may run unsandboxed on, any subdomain depth: the
+ * Azure DevOps app sign-in (#3284) and the Microsoft sign-in pages it
+ * redirects through. ADR 035 rule 8 names this as its only exception.
+ */
+const IN_APP_SIGN_IN_HOSTS = Object.freeze([
+  "azchatops.visualstudio.com",
+  ...SIGN_IN_HOSTS,
+]);
+
+/**
+ * Whether a URL is an https page on IN_APP_SIGN_IN_HOSTS.
+ *
+ * @param {string} url
+ * @returns {boolean}
+ */
+function isInAppSignInUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  return (
+    parsed.protocol === "https:" &&
+    hasAnyDomainSuffix(parsed.hostname, IN_APP_SIGN_IN_HOSTS)
+  );
+}
+
+/**
  * Window options for a link the user chose to open in the app (Ctrl+click).
- * Unlike the Document PiP window it cannot be locked to about:blank: app
- * sign-in popups have to navigate to their identity provider.
+ * Only a sign-in popup gets the opener's `sandbox: false`, so it can report
+ * back to Teams; every other link keeps Electron's sandboxed default. Unlike
+ * the Document PiP window it cannot stay on about:blank, so
+ * lockInAppSignInWindow keeps it on IN_APP_SIGN_IN_HOSTS instead.
  *
  * @param {Electron.BrowserWindow} parent - the Teams window that opened it
+ * @param {string} url - the URL the popup opens on
  */
-function inAppLinkWindowOptions(parent) {
-  return {
-    modal: true,
-    useContentSize: true,
-    parent,
-    webPreferences: { ...OPENER_MATCHED_WEB_PREFERENCES },
+function inAppLinkWindowOptions(parent, url) {
+  const options = { modal: true, useContentSize: true, parent };
+  if (isInAppSignInUrl(url)) {
+    options.webPreferences = { ...OPENER_MATCHED_WEB_PREFERENCES };
+  }
+  return options;
+}
+
+/**
+ * Keep an unsandboxed in-app sign-in popup on IN_APP_SIGN_IN_HOSTS: block
+ * navigations and redirects anywhere else and deny its own popups. Call it from
+ * `did-create-window`, after any other window-open policy, since the last
+ * handler set wins.
+ *
+ * @param {Electron.WebContents} webContents - the popup's webContents
+ */
+function lockInAppSignInWindow(webContents) {
+  const keepOnSignInHosts = (event, url) => {
+    if (!isInAppSignInUrl(url)) {
+      event.preventDefault();
+    }
   };
+  webContents.on("will-navigate", keepOnSignInHosts);
+  webContents.on("will-redirect", keepOnSignInHosts);
+  webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 }
 
 module.exports = {
   OPENER_MATCHED_WEB_PREFERENCES,
+  IN_APP_SIGN_IN_HOSTS,
+  isInAppSignInUrl,
   inAppLinkWindowOptions,
+  lockInAppSignInWindow,
 };
