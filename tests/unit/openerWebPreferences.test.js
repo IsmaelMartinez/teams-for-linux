@@ -129,4 +129,15 @@ describe('mainAppWindow wiring of in-app sign-in popups', () => {
     assert.ok(handler, 'did-create-window handler not found');
     assert.match(handler, /isInAppSignInUrl\(details\.url\)\) \{\s*lockInAppSignInWindow\(child\.webContents\);/);
   });
+
+  // With multiAccount on, the profile manager's did-create-window listener runs
+  // last and would replace the lock's deny handler with the profile policy.
+  it('keeps the lock when the profile manager tracks the popup', () => {
+    const manager = readFileSync(join(__dirname, '..', '..', 'app', 'mainAppWindow', 'profileViewManager.js'), 'utf8');
+    const fn = manager.match(/#trackDescendant\(webContents, owner, details\) \{[\s\S]*?\n {2}\}/)?.[0];
+    assert.ok(fn, '#trackDescendant not found');
+    const lock = fn.search(/if \(owner\.root && isInAppSignInUrl\(details\?\.url\)\) \{\s*lockInAppSignInWindow\(webContents\);\s*return;/);
+    assert.ok(lock > -1, 'sign-in popups are not locked');
+    assert.ok(lock < fn.indexOf('this.#bindWindowOpenHandler('), 'the lock must come before the profile policy');
+  });
 });

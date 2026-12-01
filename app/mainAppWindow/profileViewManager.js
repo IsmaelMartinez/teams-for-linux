@@ -11,6 +11,10 @@ const {
   isDocumentPictureInPictureRequest,
   lockDocumentPictureInPictureWindow,
 } = require("./documentPictureInPicture");
+const {
+  isInAppSignInUrl,
+  lockInAppSignInWindow,
+} = require("./openerWebPreferences");
 
 const LEGACY_PARTITION = "persist:teams-4-linux";
 
@@ -724,6 +728,13 @@ class ProfileViewManager {
     // it gets the lock instead of the profile policy (which allows any URL).
     if (isDocumentPictureInPictureRequest(details, this.#config)) {
       lockDocumentPictureInPictureWindow(webContents);
+      return;
+    }
+    // Likewise the unsandboxed in-app sign-in popup must stay on its sign-in
+    // hosts and open nothing. Only the root window's Ctrl+click links create
+    // one; profile views keep Electron's default popups.
+    if (owner.root && isInAppSignInUrl(details?.url)) {
+      lockInAppSignInWindow(webContents);
       return;
     }
     this.#bindWindowOpenHandler(webContents, owner.loadTarget, owner.activate);
