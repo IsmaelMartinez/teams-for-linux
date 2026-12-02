@@ -8,6 +8,8 @@
  *
  * Never log a meeting URL: its query parameters may contain tokens.
  */
+const { isTeamsHost } = require("../helpers/teamsHosts");
+
 const PUBLIC_HOSTS = ["teams.microsoft.com", "teams.cloud.microsoft"];
 
 class MeetingNavigation {
@@ -151,7 +153,7 @@ class MeetingNavigation {
       const { protocol, hostname, origin } = new URL(url);
       if (protocol !== "https:") return false;
       return (
-        /(^|\.)teams\.(microsoft\.com|live\.com|cloud\.microsoft)$/.test(hostname) ||
+        isTeamsHost(hostname) ||
         (typeof teamsUrl === "string" && origin === new URL(teamsUrl).origin)
       );
     } catch {

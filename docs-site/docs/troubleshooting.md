@@ -392,7 +392,7 @@ Since v2.7.13, report-only CSP headers are automatically stripped for all non-Te
 
 **Cause:** Electron on Linux has no WebAuthn user interface (tracked upstream in [electron/electron#24573](https://github.com/electron/electron/issues/24573)). When Teams for Linux does not handle the request itself, Electron waits silently for the page's own timeout, with no dialog and no way to cancel. Microsoft's sign-in page has been seen asking for ten minutes. Phone and QR passkeys do not work either, because Electron never starts that flow on Linux.
 
-Teams for Linux now hides WebAuthn from the page whenever no `fido2-tools` backend will answer: with `auth.webauthn.enabled` off (the default), or on but with `fido2-tools` missing. A top-level sign-in page then sees no passkey support and offers its other methods straight away. A sign-in page embedded in a frame is not covered and can still wait.
+Teams for Linux hides WebAuthn from the page when nothing will answer: no `fido2-tools` backend (`auth.webauthn.enabled` off, the default, or on but with `fido2-tools` missing) and no FIDO security key plugged in. When a key is plugged in, Electron's native WebAuthn handles it, which works for user-verifying (biometric) keys with no PIN prompt. The key is looked for when the window opens, so plug it in before starting the app, or restart the app after plugging it in. The snap keeps hiding WebAuthn because it cannot reach USB keys. A top-level sign-in page then sees no passkey support and offers its other methods straight away. A sign-in page embedded in a frame is not covered and can still wait.
 
 **Solutions/Workarounds:**
 
@@ -400,9 +400,14 @@ Teams for Linux now hides WebAuthn from the page whenever no `fido2-tools` backe
 
 2. To skip the wait, install `fido2-tools` and enable `auth.webauthn.enabled` as described in the next entry, then restart. Teams for Linux now answers the request itself and shows its own prompt: "Insert your security key" when no key is connected, or, once one is, its PIN dialog or its "Waiting for your security key" prompt. Click Cancel. Left alone, the "Insert your security key" prompt gives up after 60 seconds. Either way Microsoft stops waiting and shows either its other sign-in methods or a "We couldn't sign you in" page, whose "Sign in another way" link leads to them (password plus Microsoft Authenticator, for example). The Flathub build bundles `fido2-tools`; the snap does not yet ([PR #3085](https://github.com/IsmaelMartinez/teams-for-linux/pull/3085)). On the snap, enabling the setting still ends the wait when the sign-in page is the top-level page, but not when it is embedded in a frame, so the first option may still be needed.
 
+If every other way of signing in leads back to this step, your organization only accepts a passkey or a security key: a Conditional Access policy that requires phishing-resistant MFA. For example, "Use my password" accepts the password, but "Verify your identity" then offers only "Face, fingerprint, PIN or security key" again, and choosing it brings back the "Insert your security key" prompt. The two options above end the wait but cannot get you past this step. What can get you past it:
+
+- A USB security key registered on the account, if your organization allows one, with `auth.webauthn.enabled` as described in the next entry. This should work, though nobody has tested it on such a tenant yet. It does not work on the snap, which does not bundle `fido2-tools` yet ([PR #3085](https://github.com/IsmaelMartinez/teams-for-linux/pull/3085)).
+- A passkey on a phone (the QR code flow) works only in a browser on Linux for now, for example Teams on the web at https://teams.microsoft.com, which Chrome and Edge can also install as an app. Phone passkey support in Teams for Linux is being explored in [PR #3034](https://github.com/IsmaelMartinez/teams-for-linux/pull/3034).
+
 If you start Teams for Linux with `--user-data-dir`, put `config.json` in that directory, not in `~/.config/teams-for-linux`.
 
-**Related GitHub Issues:** [Issue #2624](https://github.com/IsmaelMartinez/teams-for-linux/issues/2624), [Issue #3037](https://github.com/IsmaelMartinez/teams-for-linux/issues/3037), [Issue #2944](https://github.com/IsmaelMartinez/teams-for-linux/issues/2944).
+**Related GitHub Issues:** [Issue #2624](https://github.com/IsmaelMartinez/teams-for-linux/issues/2624), [Issue #3037](https://github.com/IsmaelMartinez/teams-for-linux/issues/3037), [Issue #2944](https://github.com/IsmaelMartinez/teams-for-linux/issues/2944), [Issue #3204](https://github.com/IsmaelMartinez/teams-for-linux/issues/3204).
 
 #### Issue: Security Key (FIDO2 / WebAuthn) sign-in fails on Linux
 
@@ -723,6 +728,32 @@ The systemd man pages document prefix drop-ins in general but do not list `Timeo
 3.  **Allow the link in Firefox.** When the prompt appears, choose "Always allow" so later launches do not depend on the page triggering it.
 
 **Related GitHub Issues:** [Issue #3161](https://github.com/IsmaelMartinez/teams-for-linux/issues/3161)
+
+#### Issue: Meeting links from a calendar open in the browser instead of the app
+
+**Description:** Calendar invitations can wrap Teams links in a redirect URL. Clicking one in the browser ends in the Teams web app instead of Teams for Linux, and the wrapped link is not accepted as a meeting link when pasted into the app or clicked in a chat.
+
+**Solutions/Workarounds:**
+
+:::note
+Both options are third-party browser extensions, not maintained here.
+:::
+
+1.  **Use the Redirector extension with a rewrite rule.** [Redirector](https://github.com/einaregilsson/Redirector) ([Firefox add-on](https://addons.mozilla.org/firefox/addon/redirector/)) redirects URLs that match a pattern. The rule shared in [#1098](https://github.com/IsmaelMartinez/teams-for-linux/issues/1098) sends Teams `https` links to `msteams://`:
+
+    - **Include pattern:** `https://teams.microsoft.com/(.*)`
+    - **Redirect to:** `msteams://teams.microsoft.com/$1`
+    - **Pattern type:** Regular Expression
+    - **Apply to:** Main window (address bar)
+
+    This pattern matches every `teams.microsoft.com` URL, including the Teams web app, so the web app does not open in that browser while the rule is enabled. Redirector is no longer in the Chrome Web Store; on Chrome, use option 2.
+
+2.  **Use the Linux Teams Redirect Chrome extension.** [Linux Teams Redirect](https://chromewebstore.google.com/detail/kbnmkaekphfgfcgfehiokheblhcahejm) ([source](https://github.com/veselov/linux-teams-redirect)) catches the navigation once the redirect has resolved to a Teams link on `teams.microsoft.com`, `teams.live.com` or `teams.cloud.microsoft`, and reopens it as an `msteams://` link, which the desktop hands to the application registered for `x-scheme-handler/msteams`. It handles `/meet/...`, `/l/<kind>/...` and launcher (`/dl/launcher/launcher.html?url=...`) links, and leaves the Teams web app itself alone.
+
+    - Chrome asks before opening the app. Ticking "Always allow … to open links of this type in the associated app" in that prompt stops it, and later links open the app without asking.
+    - While the extension is enabled, meeting and deep links that go through Teams' launcher open the app directly, so the launcher's option to continue in the browser is not offered. Disable the extension to join in the browser.
+
+**Related GitHub Issues:** [Issue #1098](https://github.com/IsmaelMartinez/teams-for-linux/issues/1098), [Issue #3253](https://github.com/IsmaelMartinez/teams-for-linux/issues/3253)
 
 #### Issue: Spellchecker Not Working
 
