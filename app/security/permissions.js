@@ -29,8 +29,11 @@ const FRAME_POLICY_GATED = new Set([
 
 // Chromium asks before a public page may call 127.0.0.1 (Local Network
 // Access). Okta FastPass needs it to reach Okta Verify. Only the origins a user
-// lists in permissions.allowLoopbackFor get it, and nothing else.
+// lists in auth.allowLoopbackFor get it, and nothing else.
 const LOOPBACK_PERMISSIONS = new Set(["loopback-network", "local-network-access"]);
+
+// Names the option, never the origin: a sign-in host identifies the tenant.
+const LOOPBACK_HINT = "Add the sign-in origin to auth.allowLoopbackFor to let it reach local apps such as Okta Verify";
 
 // Schemes any main frame may hand to the system without a trusted requester.
 const OPEN_EXTERNAL_ANY_PAGE = new Set(["mailto:", "tel:"]);
@@ -121,7 +124,7 @@ function topLevelUrlOf(webContents) {
 }
 
 /**
- * Reduce permissions.allowLoopbackFor to exact https origins. Malformed entries
+ * Reduce auth.allowLoopbackFor to exact https origins. Malformed entries
  * are dropped with a warning that gives their count, never their values, since
  * an identity provider host identifies the tenant.
  * @param {unknown} entries
@@ -137,7 +140,7 @@ function buildLoopbackOrigins(entries) {
     else rejected += 1;
   }
   if (rejected > 0) {
-    console.warn("[PERMISSIONS] Ignored malformed permissions.allowLoopbackFor entries", {
+    console.warn("[PERMISSIONS] Ignored malformed auth.allowLoopbackFor entries", {
       rejected,
       expected: "exact https origin, e.g. https://yourorg.okta.com",
     });
@@ -149,7 +152,7 @@ function buildLoopbackOrigins(entries) {
  * Install permission handlers on the default session and on every session
  * created later (profile partitions).
  * @param {object} config - app config; `url` is trusted alongside the Teams hosts,
- *   and `permissions.allowLoopbackFor` lists origins allowed to reach local apps
+ *   and `auth.allowLoopbackFor` lists origins allowed to reach local apps
  * @param {Electron.App} app
  * @param {Electron.Session} defaultSession
  * @param {() => string[]} [getProfileUrls] - custom profile URLs, read per request
@@ -157,7 +160,7 @@ function buildLoopbackOrigins(entries) {
 function installPermissionHandlers(config, app, defaultSession, getProfileUrls = () => []) {
   const trustedOrigins = () =>
     new Set([config.url, ...getProfileUrls()].map(originOf).filter(Boolean));
-  const loopbackOrigins = buildLoopbackOrigins(config.permissions?.allowLoopbackFor);
+  const loopbackOrigins = buildLoopbackOrigins(config.auth?.allowLoopbackFor);
   const loggedDenials = new Set();
 
   const decide = (webContents, permission, details, requestingUrl) => {
@@ -185,6 +188,7 @@ function installPermissionHandlers(config, app, defaultSession, getProfileUrls =
         console.warn("[PERMISSIONS] Denied permission for an untrusted origin", {
           permission,
           scheme: schemeLabel(requestingUrl),
+          ...(LOOPBACK_PERMISSIONS.has(permission) && { hint: LOOPBACK_HINT }),
         });
       }
     }

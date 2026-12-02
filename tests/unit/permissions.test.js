@@ -138,7 +138,7 @@ describe('isPermissionAllowed', () => {
 	});
 });
 
-describe('permissions.allowLoopbackFor', () => {
+describe('auth.allowLoopbackFor', () => {
 	const okta = 'https://yourorg.okta.com';
 	const origins = buildLoopbackOrigins([okta]);
 	const ask = (permission, requestingUrl, extra = {}) =>
@@ -286,7 +286,7 @@ describe('installPermissionHandlers', () => {
 
 	it('lets a configured origin reach local apps through both handlers, and nothing else', () => {
 		const s = fakeSession();
-		const config = { url: 'https://teams.cloud.microsoft', permissions: { allowLoopbackFor: ['https://yourorg.okta.com'] } };
+		const config = { url: 'https://teams.cloud.microsoft', auth: { allowLoopbackFor: ['https://yourorg.okta.com'] } };
 		installPermissionHandlers(config, { on() {} }, s);
 		const okta = page('https://yourorg.okta.com/signin');
 		const details = { isMainFrame: true, requestingUrl: 'https://yourorg.okta.com/signin' };
@@ -301,6 +301,23 @@ describe('installPermissionHandlers', () => {
 
 		const other = { isMainFrame: true, requestingUrl: 'https://evil.example/' };
 		assert.strictEqual(s.check(page('https://evil.example/'), 'loopback-network', 'https://evil.example', other), false);
+	});
+
+	it('hints at auth.allowLoopbackFor when a sign-in page is denied local app access, without naming its host', (t) => {
+		const warnings = [];
+		t.mock.method(console, 'warn', (...args) => warnings.push(JSON.stringify(args)));
+		const s = fakeSession();
+		installPermissionHandlers({ url: 'https://teams.cloud.microsoft' }, { on() {} }, s);
+		const details = { isMainFrame: true, requestingUrl: 'https://secret-tenant.example/signin' };
+		const tenant = page('https://secret-tenant.example/signin');
+
+		s.check(tenant, 'loopback-network', 'https://secret-tenant.example', details);
+		s.check(tenant, 'media', 'https://secret-tenant.example', details);
+
+		assert.strictEqual(warnings.length, 2);
+		assert.ok(warnings[0].includes('auth.allowLoopbackFor'), warnings[0]);
+		assert.ok(!warnings[1].includes('auth.allowLoopbackFor'), warnings[1]);
+		assert.ok(!warnings.join('').includes('secret-tenant'), warnings.join(''));
 	});
 
 	it('prefers securityOrigin over requestingUrl for the PiP window', () => {
