@@ -2,6 +2,7 @@ const path = require("node:path");
 const { fileURLToPath } = require("node:url");
 const { isPermissionTrustedHost } = require("../helpers/teamsHosts");
 const { isSafeExternalUrl, schemeOf } = require("../helpers/externalUrl");
+const { normalizeOrigin } = require("../webauthn/originAllowlist");
 
 const APP_ROOT = path.join(__dirname, "..");
 
@@ -25,6 +26,11 @@ const FRAME_POLICY_GATED = new Set([
   "clipboard-sanitized-write",
   "fullscreen",
 ]);
+
+// Chromium asks before a public page may call 127.0.0.1 (Local Network
+// Access). Okta FastPass needs it to reach Okta Verify. Only the origins a user
+// lists in permissions.allowLoopbackFor get it, and nothing else.
+const LOOPBACK_PERMISSIONS = new Set(["loopback-network", "local-network-access"]);
 
 // Schemes any main frame may hand to the system without a trusted requester.
 const OPEN_EXTERNAL_ANY_PAGE = new Set(["mailto:", "tel:"]);
@@ -70,15 +76,21 @@ function isTrustedUrl(url, trustedOrigins) {
  * Pure decision used by both handlers.
  * @param {{ permission: string, isMainFrame?: boolean, topLevelUrl?: string, requestingUrl?: string, externalURL?: string }} request
  * @param {Set<string>} trustedOrigins
+ * @param {Set<string>} [loopbackOrigins] - origins allowed loopback access only
  * @returns {boolean}
  */
-function isPermissionAllowed({ permission, isMainFrame, topLevelUrl, requestingUrl, externalURL }, trustedOrigins) {
+function isPermissionAllowed(
+  { permission, isMainFrame, topLevelUrl, requestingUrl, externalURL },
+  trustedOrigins,
+  loopbackOrigins = new Set(),
+) {
   const trustedRequester = typeof requestingUrl === "string" && isTrustedUrl(requestingUrl, trustedOrigins);
   if (permission === "openExternal") {
     if (trustedRequester) return isSafeExternalUrl(externalURL);
     return Boolean(isMainFrame) && OPEN_EXTERNAL_ANY_PAGE.has(schemeOf(externalURL));
   }
   if (trustedRequester) return true;
+  if (LOOPBACK_PERMISSIONS.has(permission)) return loopbackOrigins.has(originOf(requestingUrl));
   return (
     FRAME_POLICY_GATED.has(permission) &&
     typeof topLevelUrl === "string" &&
@@ -109,9 +121,35 @@ function topLevelUrlOf(webContents) {
 }
 
 /**
+ * Reduce permissions.allowLoopbackFor to exact https origins. Malformed entries
+ * are dropped with a warning that gives their count, never their values, since
+ * an identity provider host identifies the tenant.
+ * @param {unknown} entries
+ * @returns {Set<string>}
+ */
+function buildLoopbackOrigins(entries) {
+  const origins = new Set();
+  if (!Array.isArray(entries)) return origins;
+  let rejected = 0;
+  for (const entry of entries) {
+    const origin = normalizeOrigin(entry);
+    if (origin) origins.add(origin);
+    else rejected += 1;
+  }
+  if (rejected > 0) {
+    console.warn("[PERMISSIONS] Ignored malformed permissions.allowLoopbackFor entries", {
+      rejected,
+      expected: "exact https origin, e.g. https://yourorg.okta.com",
+    });
+  }
+  return origins;
+}
+
+/**
  * Install permission handlers on the default session and on every session
  * created later (profile partitions).
- * @param {object} config - app config; `url` is trusted alongside the Teams hosts
+ * @param {object} config - app config; `url` is trusted alongside the Teams hosts,
+ *   and `permissions.allowLoopbackFor` lists origins allowed to reach local apps
  * @param {Electron.App} app
  * @param {Electron.Session} defaultSession
  * @param {() => string[]} [getProfileUrls] - custom profile URLs, read per request
@@ -119,6 +157,7 @@ function topLevelUrlOf(webContents) {
 function installPermissionHandlers(config, app, defaultSession, getProfileUrls = () => []) {
   const trustedOrigins = () =>
     new Set([config.url, ...getProfileUrls()].map(originOf).filter(Boolean));
+  const loopbackOrigins = buildLoopbackOrigins(config.permissions?.allowLoopbackFor);
   const loggedDenials = new Set();
 
   const decide = (webContents, permission, details, requestingUrl) => {
@@ -131,6 +170,7 @@ function installPermissionHandlers(config, app, defaultSession, getProfileUrls =
         externalURL: details?.externalURL,
       },
       trustedOrigins(),
+      loopbackOrigins,
     );
     // A refused link is about the link, not the page: a trusted page is
     // refused too when the link's scheme is not one the app opens.
@@ -171,4 +211,4 @@ function installPermissionHandlers(config, app, defaultSession, getProfileUrls =
   app.on("session-created", applyTo);
 }
 
-module.exports = { installPermissionHandlers, isPermissionAllowed, isTrustedUrl };
+module.exports = { installPermissionHandlers, isPermissionAllowed, isTrustedUrl, buildLoopbackOrigins };

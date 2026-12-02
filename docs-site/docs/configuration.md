@@ -23,6 +23,7 @@ For a complete, always-up-to-date list of every option generated directly from t
   - [Idle & Activity Detection](#idle--activity-detection)
   - [Authentication & SSO](#authentication--sso)
   - [Network & Proxy](#network--proxy)
+  - [Permissions](#permissions)
   - [Screen Sharing](#screen-sharing)
   - [Media Settings](#media-settings)
   - [Virtual Backgrounds](#virtual-backgrounds)
@@ -690,6 +691,24 @@ Opt-in configuration for the single-window multi-tenant account switcher:
 	"webRTCIPHandlingPolicy": "default_public_interface_only"
 }
 ```
+
+### Permissions
+
+Teams for Linux only grants permissions to Teams and Microsoft sign-in pages. Sign-in pages from other identity providers are refused, including Chromium's local network access, which Okta FastPass needs to talk to the Okta Verify app on your machine. Without it, sign-in shows "Okta FastPass requires network permission".
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `permissions.allowLoopbackFor` | `array` | `[]` | Exact https origins allowed to reach apps on this machine over localhost. Grants only that permission, never camera, microphone, notifications or opening other apps. No wildcards, paths or plain http. Restart to apply |
+
+```json
+{
+  "permissions": {
+    "allowLoopbackFor": ["https://yourorg.okta.com"]
+  }
+}
+```
+
+Run the app from a terminal to confirm: a refused request logs `[PERMISSIONS] Denied permission for an untrusted origin { permission: 'loopback-network' }`.
 
 ### Screen Sharing
 

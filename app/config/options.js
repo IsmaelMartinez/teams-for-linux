@@ -824,6 +824,22 @@ module.exports = {
         },
         applyMode: "restart",
       },
+      permissions: {
+        default: {
+          allowLoopbackFor: [],
+        },
+        describe:
+          "Permission policy. allowLoopbackFor: exact https origins (e.g. https://yourorg.okta.com) that may reach apps on this machine over localhost, which Okta FastPass needs to talk to Okta Verify. Grants only Chromium's local network access permission to the listed origins, never camera, microphone, notifications or opening other apps. Empty by default (denied). No wildcards or paths.",
+        type: "object",
+        fields: {
+          "allowLoopbackFor": {
+            type: "array",
+            describe:
+              "Exact https origins allowed to reach apps on this machine over localhost (Chromium local network access), e.g. https://yourorg.okta.com for Okta FastPass. Grants only that permission. Wildcards, paths and plaintext http are ignored.",
+          },
+        },
+        applyMode: "restart",
+      },
       spellCheckerLanguages: {
         default: [],
         describe:
