@@ -88,6 +88,8 @@ launch link at cold start.
   a real failure on resume or `did-fail-load`, stopped when the view is
   destroyed, and dropped if a newer link opened in the view while it waited for the network: `noteDeepLink` bumps a per-view counter that the manager's `isStale` hook checks before loading); an ordinary profile start page is loaded once, without retry. The root window
   (Profile 0, hidden behind the view) starts on its usual page. With the flag
-  off, or Profile 0 active, nothing is held.
+  off, or Profile 0 active, nothing is held. If the views cannot be built (no
+  main window), `releaseStartupHold` stops the hold so later links reach the
+  root window.
 - After a second-instance link the target's webContents is focused as well as
   the window, so typing after the link lands in the active profile.

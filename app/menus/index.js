@@ -69,6 +69,7 @@ class Menus {
       getConfig: () => this.configGroup.startupConfig,
       getActivator,
       getTeamsUrl,
+      isMultiAccount: () => this.#multiAccountOn(),
       showWindow: () => {
         this.window.show();
         this.window.focus();

@@ -17,6 +17,7 @@ class MeetingNavigation {
   #getConfig;
   #getActivator;
   #getTeamsUrl;
+  #isMultiAccount;
   #showWindow;
   #showError;
   #preJoinUrl = null;
@@ -31,6 +32,10 @@ class MeetingNavigation {
    * @param {(webContents: object) => string} [deps.getTeamsUrl] - The Teams URL
    *   configured for a surface's profile (profiles can name their own host);
    *   defaults to the global `url`
+   * @param {() => boolean} [deps.isMultiAccount] - Whether multi-account is on.
+   *   Everything that exists for profile views (a profile's own host, focusing
+   *   the view, forgetting the snapshot after Return) is off without it, so a
+   *   single window behaves exactly as it always did.
    * @param {() => void} deps.showWindow - Brings the app window to the front
    * @param {(title: string, message: string) => void} deps.showError
    */
@@ -39,6 +44,7 @@ class MeetingNavigation {
     getConfig,
     getActivator = () => null,
     getTeamsUrl = () => getConfig().url,
+    isMultiAccount = () => false,
     showWindow,
     showError,
   }) {
@@ -46,6 +52,7 @@ class MeetingNavigation {
     this.#getConfig = getConfig;
     this.#getActivator = getActivator;
     this.#getTeamsUrl = getTeamsUrl;
+    this.#isMultiAccount = isMultiAccount;
     this.#showWindow = showWindow;
     this.#showError = showError;
   }
@@ -70,7 +77,8 @@ class MeetingNavigation {
       // overwrite the last known good Teams location. A snapshot taken on
       // another surface says nothing about this one, so it is dropped.
       const currentUrl = target.getURL();
-      if (!this.#isMeetingUrl(currentUrl, this.#getTeamsUrl(target))) {
+      const ownHost = this.#ownHostOf(target);
+      if (!this.#isMeetingUrl(currentUrl, ownHost)) {
         this.#preJoinUrl = currentUrl;
       } else if (this.#preJoinTarget !== target) {
         this.#preJoinUrl = null;
@@ -81,14 +89,14 @@ class MeetingNavigation {
       // is preserved when the org allows authenticated join. Only rewrite
       // to the current origin when the current page is actually on a Teams
       // host; otherwise (login page, error page) navigate to the URL as-is.
-      const destination = this.#isValidTeamsUrl(currentUrl, this.#getTeamsUrl(target))
+      const destination = this.#isValidTeamsUrl(currentUrl, ownHost)
         ? new URL(currentUrl).origin + parsed.pathname + parsed.search + parsed.hash
         : parsed.href;
       const script = `window.location.assign(${JSON.stringify(destination)});`;
       this.#showWindow();
       // The window's own focus lands on the root webContents, which sits
       // behind a profile's view.
-      target.focus();
+      if (this.#isMultiAccount()) target.focus();
       await target.executeJavaScript(script, true);
     } catch {
       // Avoid logging the error object: URL query parameters may contain tokens.
@@ -109,21 +117,35 @@ class MeetingNavigation {
       const target = joined && !joinedGone ? joined : this.#getTarget();
       // The target profile's own Teams URL, which can be another host than the
       // global one; its origin is also what makes a snapshot a Teams page.
-      const teamsUrl = this.#getTeamsUrl(target);
+      const teamsUrl = this.#isMultiAccount() ? this.#getTeamsUrl(target) : config.url;
       const url =
-        !joinedGone && this.#isValidTeamsUrl(this.#preJoinUrl, teamsUrl)
+        !joinedGone && this.#isValidTeamsUrl(this.#preJoinUrl, this.#ownHostOf(target))
           ? this.#preJoinUrl
           : teamsUrl;
       // The profile may have been switched away from since joining: bring it
       // back so the navigation is visible.
       this.#getActivator()?.(target);
       this.#showWindow();
-      target.focus();
+      if (this.#isMultiAccount()) target.focus();
       await target.loadURL(url, { userAgent: config.chromeUserAgent });
+      // Multi-account: the snapshot has done its job. Keeping it would let a
+      // later Return, after switching profile, reload this old page and pull
+      // the user back to this profile. A failed load keeps it so Return can be
+      // retried. Without multi-account the snapshot stays, as it always did.
+      if (this.#isMultiAccount()) {
+        this.#preJoinUrl = null;
+        this.#preJoinTarget = null;
+      }
     } catch {
       console.error("[RETURN_TO_TEAMS] Navigation failed");
       this.#showError("Error", "Failed to return to Teams.");
     }
+  }
+
+  // The profile's own Teams URL, only when multi-account is on: it is what
+  // lets a page on a profile's custom host count as a Teams page or a meeting.
+  #ownHostOf(target) {
+    return this.#isMultiAccount() ? this.#getTeamsUrl(target) : undefined;
   }
 
   // The pattern only knows the public Teams hosts, but Join rewrites a meeting

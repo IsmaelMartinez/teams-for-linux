@@ -35,7 +35,7 @@ class FakeWebContents {
   }
 }
 
-function build(t, initialTarget, getActivator = () => null, getTeamsUrl) {
+function build(t, initialTarget, getActivator = () => null, getTeamsUrl, multi = true) {
   t.mock.method(console, "error", () => {});
   const state = { target: initialTarget, shown: 0, errors: [] };
   const nav = new MeetingNavigation({
@@ -43,6 +43,7 @@ function build(t, initialTarget, getActivator = () => null, getTeamsUrl) {
     getConfig: () => CONFIG,
     getActivator,
     ...(getTeamsUrl ? { getTeamsUrl } : {}),
+    isMultiAccount: () => multi,
     showWindow: () => {
       state.shown += 1;
     },
@@ -300,4 +301,95 @@ test("a meeting path on some other host is not taken for this profile's meeting"
   // The elsewhere page replaced the snapshot (it is no meeting of this profile)
   // and is no Teams page, so Return falls back to the profile's home.
   assert.strictEqual(view.loads[0].url, GOV);
+});
+
+// Return to Teams consumes its snapshot (multi-account): a later Return, after
+// switching profile, must not pull the user back to the profile that joined.
+test("Join A, Return, switch to B, Return: B gets its own URL and A is not activated", async (t) => {
+  const activated = [];
+  const viewA = new FakeWebContents("https://teams.cloud.microsoft/a-page");
+  const viewB = new FakeWebContents("https://teams.cloud.microsoft/b-page");
+  const urls = new Map([[viewA, "https://a.example"], [viewB, "https://b.example"]]);
+  const { nav, state } = build(t, viewA, () => (wc) => activated.push(wc), (wc) => urls.get(wc));
+
+  await nav.join(MEETING);
+  await nav.returnToTeams();
+  assert.deepStrictEqual(viewA.loads.map((l) => l.url), ["https://teams.cloud.microsoft/a-page"]);
+
+  activated.length = 0;
+  state.target = viewB;
+  await nav.returnToTeams();
+
+  assert.deepStrictEqual(viewB.loads.map((l) => l.url), ["https://b.example"]);
+  assert.strictEqual(viewA.loads.length, 1, "A is not reloaded");
+  assert.ok(!activated.includes(viewA), "A is not activated");
+});
+
+test("a failed Return keeps the snapshot so it can be retried", async (t) => {
+  const view = new FakeWebContents("https://teams.cloud.microsoft/page");
+  const { nav } = build(t, view);
+  await nav.join(MEETING);
+  const realLoad = view.loadURL.bind(view);
+  view.loadURL = async () => {
+    throw new Error("ERR_FAILED");
+  };
+  await nav.returnToTeams();
+  view.loadURL = realLoad;
+
+  await nav.returnToTeams();
+
+  assert.strictEqual(view.loads[0].url, "https://teams.cloud.microsoft/page");
+});
+
+// Multi-account off: main's behaviour for each thing the profiles work added.
+test("flag off: Return keeps its snapshot, so a second Return reloads the same page", async (t) => {
+  const view = new FakeWebContents("https://teams.cloud.microsoft/page");
+  const { nav } = build(t, view, () => null, undefined, false);
+
+  await nav.join(MEETING);
+  await nav.returnToTeams();
+  await nav.returnToTeams();
+
+  assert.deepStrictEqual(view.loads.map((l) => l.url), [
+    "https://teams.cloud.microsoft/page",
+    "https://teams.cloud.microsoft/page",
+  ]);
+});
+
+test("flag off: neither Join nor Return focuses the webContents", async (t) => {
+  const events = [];
+  const view = new FakeWebContents("https://teams.cloud.microsoft/page");
+  view.events = events;
+  const { nav } = build(t, view, () => null, undefined, false);
+
+  await nav.join(MEETING);
+  await nav.returnToTeams();
+
+  assert.ok(!events.includes("focus"), events.join());
+});
+
+test("flag off: the configured URL's own host is not a Teams page", async (t) => {
+  const view = new FakeWebContents(`${GOV}/v2/page`);
+  const { nav } = build(t, view, () => null, () => GOV, false);
+
+  await nav.join(MEETING);
+  await nav.returnToTeams();
+
+  // As on main: a non-Teams host is no snapshot, so Return goes to config.url.
+  assert.strictEqual(view.loads[0].url, CONFIG.url);
+  assert.ok(!/gov\.teams/.test(view.scripts[0] ?? ""), "Join does not rewrite onto that host");
+});
+
+test("flag off: a meeting page on the configured host is not recognised as a meeting", async (t) => {
+  const view = new FakeWebContents(`${GOV}/v2/first`);
+  const { nav } = build(t, view, () => null, () => GOV, false);
+
+  await nav.join(MEETING);
+  view.url = `${GOV}/l/meetup-join/19%3ameeting_abc/0`;
+  await nav.join(MEETING);
+  await nav.returnToTeams();
+
+  // main only knows the public pattern, so this page replaced the snapshot; it
+  // is not a Teams page either, so Return falls back to config.url.
+  assert.strictEqual(view.loads[0].url, CONFIG.url);
 });

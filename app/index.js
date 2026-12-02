@@ -845,6 +845,9 @@ async function handleAppReady() {
         console.warn(
           "[ProfileViewManager] main window unavailable after onAppReady; multi-account features disabled for this session"
         );
+        // No view will ever take a held link or install the deep-link target;
+        // stop holding so later links go to the root window.
+        mainAppWindow.releaseStartupHold();
       }
     }
 

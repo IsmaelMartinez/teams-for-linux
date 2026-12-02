@@ -61,3 +61,20 @@ test("an older link is held when nothing newer is, and ignored when the view is 
   assert.strictEqual(hold.offerOlder("http://evil.example/"), false);
   assert.strictEqual(hold.take(), null);
 });
+
+test("release stops holding, returns what was held, and later links fall through", () => {
+  const hold = createLaunchLinkHold({ shouldHold: () => true, isHttpsUrl });
+  hold.offer(LINK);
+
+  assert.strictEqual(hold.release(), LINK);
+  assert.strictEqual(hold.offer(LINK), false, "a later link is no longer held");
+  assert.strictEqual(hold.offerOlder(LINK), false);
+  assert.strictEqual(hold.take(), null);
+});
+
+test("release with nothing held returns null and still stops holding", () => {
+  const hold = createLaunchLinkHold({ shouldHold: () => true, isHttpsUrl });
+
+  assert.strictEqual(hold.release(), null);
+  assert.strictEqual(hold.offer(LINK), false);
+});

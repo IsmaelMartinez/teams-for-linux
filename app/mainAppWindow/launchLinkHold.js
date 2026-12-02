@@ -15,15 +15,16 @@
  * @param {(url: string) => boolean} deps.isHttpsUrl - A view runs with the
  *   full preload, so only https links go there
  * @returns {{offer: (url: string) => boolean, offerOlder: (url: string) => boolean,
- *   take: () => string|null}}
+ *   release: () => string|null, take: () => string|null}}
  */
 function createLaunchLinkHold({ shouldHold, isHttpsUrl }) {
   let held = null;
+  let released = false;
 
   return {
     /** Holds `url` when it belongs to the not-yet-ready view; true if held. */
     offer(url) {
-      if (!isHttpsUrl(url) || !shouldHold()) return false;
+      if (released || !isHttpsUrl(url) || !shouldHold()) return false;
       held = url;
       return true;
     },
@@ -36,9 +37,23 @@ function createLaunchLinkHold({ shouldHold, isHttpsUrl }) {
      * older; false when it is for the root window as usual.
      */
     offerOlder(url) {
-      if (!isHttpsUrl(url) || !shouldHold()) return false;
+      if (released || !isHttpsUrl(url) || !shouldHold()) return false;
       held ??= url;
       return true;
+    },
+
+    /**
+     * Gives up on the view: nothing is held from now on, so links fall through
+     * to the root window. For when the view can never be built. Returns the
+     * link that was held, if any, for the caller to open there instead.
+     *
+     * @returns {string|null}
+     */
+    release() {
+      released = true;
+      const url = held;
+      held = null;
+      return url;
     },
 
     /** Hands over the held link, once. */

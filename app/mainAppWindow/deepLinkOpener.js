@@ -19,6 +19,9 @@ const isGone = (target) => !target || target.isDestroyed();
  * @param {() => {url: string, chromeUserAgent: string}} deps.getConfig
  * @param {() => boolean} deps.isCallActive
  * @param {number} deps.deferDelayMs - Wait after a call ends before a held link opens
+ * @param {() => boolean} [deps.isMultiAccount] - Whether multi-account is on.
+ *   The rechecks after the probe and the destroyed-target drop exist for
+ *   profile views; with it off the sequence is the single window's, as before.
  * @param {(webContents: object) => void} [deps.onTargeted] - Told each time a
  *   link takes a webContents, so an older link still loading there can yield
  * @param {(webContents: object) => string} [deps.getTeamsUrl] - The Teams URL
@@ -40,6 +43,7 @@ function createDeepLinkOpener({
   getActivator = () => null,
   getTeamsUrl = () => getConfig().url,
   onTargeted = () => {},
+  isMultiAccount = () => false,
 }) {
   // Bumped per `open` call: after its await, only the newest call may fall back.
   let generation = 0;
@@ -62,8 +66,9 @@ function createDeepLinkOpener({
     deferred.cancel();
     const mine = ++generation;
 
+    const multi = isMultiAccount();
     const target = pinnedTarget ?? resolveTarget();
-    if (isGone(target)) {
+    if (multi && isGone(target)) {
       console.debug("[DEEPLINK] target closed before the link could open, dropped");
       return;
     }
@@ -85,15 +90,17 @@ function createDeepLinkOpener({
 
     const routed = await router.navigateInPage(target, url, teamsUrl);
 
-    // A released link is not held off by the second-instance cooldown, so a
-    // newer one can arrive during the wait above; it owns the link then.
-    if (mine !== generation) {
-      console.debug("[DEEPLINK] superseded by a newer link, skipped");
-      return;
-    }
-    if (isGone(target)) {
-      console.debug("[DEEPLINK] target closed before the link could open, dropped");
-      return;
+    // Multi-account: a newer link, or the profile's removal, during the probe
+    // ends this one before it touches anything (also when it routed).
+    if (multi) {
+      if (mine !== generation) {
+        console.debug("[DEEPLINK] superseded by a newer link, skipped");
+        return;
+      }
+      if (isGone(target)) {
+        console.debug("[DEEPLINK] target closed before the link could open, dropped");
+        return;
+      }
     }
 
     if (routed) {
@@ -102,6 +109,13 @@ function createDeepLinkOpener({
       const { focused, afterMs } = await router.focusCompose(target, url, teamsUrl);
       const outcome = focused ? `focused after ${afterMs} ms` : "not found";
       console.debug(`[DEEPLINK] compose box ${outcome}`);
+      return;
+    }
+
+    // A released link is not held off by the second-instance cooldown, so a
+    // newer one can arrive during the probe; it owns the fallback then.
+    if (mine !== generation) {
+      console.debug("[DEEPLINK] superseded by a newer link, fallback skipped");
       return;
     }
 

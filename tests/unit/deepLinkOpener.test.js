@@ -34,7 +34,7 @@ class FakeWebContents extends EventEmitter {
 
 // Mirrors how app wires it: the root window's webContents unless multi-account
 // injected a getter for the active profile.
-function build(t, { routedBy = () => false, activator = null, getTeamsUrl, onTargeted } = {}) {
+function build(t, { routedBy = () => false, activator = null, getTeamsUrl, onTargeted, multi = true } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.mock.method(console, "debug", () => {});
   t.mock.method(console, "info", () => {});
@@ -63,6 +63,7 @@ function build(t, { routedBy = () => false, activator = null, getTeamsUrl, onTar
     getActivator: () => activator,
     ...(getTeamsUrl ? { getTeamsUrl } : {}),
     ...(onTargeted ? { onTargeted } : {}),
+    isMultiAccount: () => multi,
   });
   return { root, targets, state, routed, teamsUrls, opener, tick: (ms) => t.mock.timers.tick(ms) };
 }
@@ -499,4 +500,53 @@ test("a link whose target is already gone does not tell the observer", async (t)
   await opener.open(LINK, gone);
 
   assert.deepStrictEqual(told, []);
+});
+
+// Multi-account off: the single window's sequence, exactly as on main.
+test("flag off: a link that routes in page is not dropped by the post-probe rechecks", async (t) => {
+  const events = [];
+  let opener;
+  const built = build(t, {
+    multi: false,
+    routedBy: (webContents, url) => {
+      if (url === LINK) opener.open("https://teams.cloud.microsoft/l/chat/0/0?users=new@b.com"); // newer link mid-probe
+      return url === LINK;
+    },
+  });
+  opener = built.opener;
+  built.root.events = events;
+
+  await opener.open(LINK);
+  await settle();
+
+  assert.deepStrictEqual(events.filter((e) => e.startsWith("focus")), [], "no focus without multi-account");
+  // main did not recheck the generation for a routed link; it reached compose focus
+  assert.ok(built.teamsUrls.some(([kind]) => kind === "compose"));
+});
+
+test("flag off: a destroyed root is not pre-checked, the load is simply attempted", async (t) => {
+  const { root, opener } = build(t, { multi: false });
+  root.destroy();
+
+  await opener.open(LINK);
+
+  assert.strictEqual(root.loads.length, 1);
+});
+
+test("flag off: a superseded link still skips its fallback, as on main", async (t) => {
+  let opener;
+  const built = build(t, {
+    multi: false,
+    routedBy: (_wc, url) => {
+      if (url === LINK) opener.open("https://teams.cloud.microsoft/l/chat/0/0?users=new@b.com");
+      return false;
+    },
+  });
+  opener = built.opener;
+
+  await opener.open(LINK);
+  await settle();
+
+  assert.strictEqual(built.root.loads.length, 1, "only the newer link loads");
+  assert.ok(built.root.loads[0].url.includes("new@b.com"));
 });

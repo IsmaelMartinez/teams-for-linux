@@ -522,6 +522,7 @@ const { open: openDeepLink, deferred: deferredDeepLink } = createDeepLinkOpener(
   getActivator: getDeepLinkActivator,
   getTeamsUrl: getDeepLinkTeamsUrl,
   onTargeted: (webContents) => deepLinkTargetedHook?.(webContents),
+  isMultiAccount: () => Boolean(config.multiAccount?.enabled),
   resolveTarget: resolveDeepLinkTarget,
   getConfig: () => config,
   isCallActive: () => callRegistry.active,
@@ -811,12 +812,17 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   // detect this, clear stale auth state, and reload to force a clean
   // interactive login. Detection itself lives in maybeScheduleAuthRecovery
   // so the forwarded window-error path can reuse it.
+  // Without multi-account every call counts on the root window, as the old
+  // single flag did: whichever renderer reports it, the root's navigation
+  // resets it.
+  const callSender = (sender) =>
+    config.multiAccount?.enabled ? (sender ?? window.webContents) : window.webContents;
   app.on('teams-call-connected', (sender) => {
-    callRegistry.connected(sender ?? window.webContents);
+    callRegistry.connected(callSender(sender));
     resetMidCallAuthState();
   });
   app.on('teams-call-disconnected', (sender) => {
-    callRegistry.disconnected(sender ?? window.webContents);
+    callRegistry.disconnected(callSender(sender));
     resetMidCallAuthState();
     if (recoveryQueuedForCallEnd) {
       // Recovery clears the session and reloads at the same deadline; a link
@@ -906,6 +912,20 @@ const launchLinkHold = createLaunchLinkHold({
  * @returns {string|null}
  */
 exports.takeColdStartLink = launchLinkHold.take;
+
+/**
+ * Stops holding links for a view that will never exist (multi-account is on
+ * but its views could not be built), so they go to the root window as usual;
+ * a link already held is opened there now.
+ */
+exports.releaseStartupHold = function releaseStartupHold() {
+  const url = launchLinkHold.release();
+  if (url && window && !window.isDestroyed()) {
+    openDeepLink(url, window.webContents).catch(() => {
+      console.debug('[DEEPLINK] navigation failed');
+    });
+  }
+};
 
 /**
  * Multi-account: supplies the webContents external links open in (the active
