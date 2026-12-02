@@ -22,6 +22,9 @@ class MeetingNavigation {
   #showError;
   #preJoinUrl = null;
   #preJoinTarget = null;
+  // Bumped by every Join, so a Return that was awaiting its load can tell
+  // whether a newer Join replaced the snapshot it was about to clear.
+  #snapshotVersion = 0;
 
   /**
    * @param {object} deps
@@ -84,6 +87,7 @@ class MeetingNavigation {
         this.#preJoinUrl = null;
       }
       this.#preJoinTarget = target;
+      this.#snapshotVersion += 1;
 
       // Navigate inside the loaded Teams SPA (same-origin) so the app shell
       // is preserved when the org allows authenticated join. Only rewrite
@@ -127,12 +131,14 @@ class MeetingNavigation {
       this.#getActivator()?.(target);
       this.#showWindow();
       if (this.#isMultiAccount()) target.focus();
+      const version = this.#snapshotVersion;
       await target.loadURL(url, { userAgent: config.chromeUserAgent });
       // Multi-account: the snapshot has done its job. Keeping it would let a
       // later Return, after switching profile, reload this old page and pull
       // the user back to this profile. A failed load keeps it so Return can be
       // retried. Without multi-account the snapshot stays, as it always did.
-      if (this.#isMultiAccount()) {
+      // Only if no Join landed during the load: its snapshot is newer.
+      if (this.#isMultiAccount() && version === this.#snapshotVersion) {
         this.#preJoinUrl = null;
         this.#preJoinTarget = null;
       }

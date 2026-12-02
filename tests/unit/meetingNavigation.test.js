@@ -393,3 +393,26 @@ test("flag off: a meeting page on the configured host is not recognised as a mee
   // is not a Teams page either, so Return falls back to config.url.
   assert.strictEqual(view.loads[0].url, CONFIG.url);
 });
+
+test("a Join landing while Return's load is pending keeps its newer snapshot", async (t) => {
+  const viewA = new FakeWebContents("https://teams.cloud.microsoft/a-page");
+  const viewB = new FakeWebContents("https://teams.cloud.microsoft/b-page");
+  const { nav, state } = build(t, viewA);
+  await nav.join(MEETING);
+
+  let finishLoad;
+  viewA.loadURL = (url, options) => {
+    viewA.loads.push({ url, options });
+    return new Promise((resolve) => (finishLoad = resolve));
+  };
+  const returning = nav.returnToTeams(); // A's Return, load pending
+  await new Promise((resolve) => setImmediate(resolve));
+
+  state.target = viewB; // the user switches and joins another meeting
+  await nav.join(MEETING);
+  finishLoad();
+  await returning;
+  await nav.returnToTeams();
+
+  assert.deepStrictEqual(viewB.loads.map((l) => l.url), ["https://teams.cloud.microsoft/b-page"]);
+});
