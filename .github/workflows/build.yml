@@ -468,6 +468,28 @@ jobs:
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.rpm' --dir rpms
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'latest-linux*.yml' --dir meta
 
+      # Another main run with the same version can replace the draft's rpms, so
+      # only sign files this run built.
+      - name: Download this run's Linux checksums
+        if: steps.draft.outputs.tag
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: checksums-linux_*
+          path: built
+          merge-multiple: true
+
+      - name: Check the rpms are this run's
+        if: steps.draft.outputs.tag
+        run: |
+          set -euo pipefail
+          for f in rpms/*.rpm; do
+            line="$(sha256sum "$f" | cut -d' ' -f1)  $(basename "$f")"
+            if ! grep -qxF "$line" built/*.txt; then
+              echo "::error::$(basename "$f") in the draft is not the one this run built"
+              exit 1
+            fi
+          done
+
       - name: Install rpm
         if: steps.draft.outputs.tag
         run: |
@@ -494,10 +516,13 @@ jobs:
             echo "%_gpg_sign_cmd_extra_args --pinentry-mode loopback --passphrase-file $passfile"
           } > "$HOME/.rpmmacros"
           gpg --batch --armor --export "$fpr" > "$RUNNER_TEMP/rpm-signing.asc"
-          sudo rpm --import "$RUNNER_TEMP/rpm-signing.asc"
+          # rpm on Ubuntu keeps a per-user database, so import and verify against one explicit path.
+          rpmdb="$RUNNER_TEMP/rpmdb"
+          mkdir -p "$rpmdb"
+          rpmkeys --dbpath "$rpmdb" --import "$RUNNER_TEMP/rpm-signing.asc"
           for f in rpms/*.rpm; do
             rpmsign --addsign "$f"
-            out=$(rpm -K "$f")
+            out=$(rpmkeys --dbpath "$rpmdb" -K "$f")
             echo "$out"
             grep -q "digests signatures OK" <<< "$out"
           done
