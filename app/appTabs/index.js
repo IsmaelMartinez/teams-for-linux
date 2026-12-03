@@ -23,6 +23,20 @@ html {
   overflow: hidden !important;
 }`;
 
+// History shortcuts, as for the Teams page (onBeforeInput in mainAppWindow):
+// on macOS Option+Left/Right moves the caret by word in text fields, so macOS
+// uses Cmd+[ / Cmd+] and other platforms the browser-standard Alt+Left/Right.
+const IS_MAC = process.platform === "darwin";
+const HISTORY_KEYS = IS_MAC
+  ? { back: "[", forward: "]" }
+  : { back: "ArrowLeft", forward: "ArrowRight" };
+
+function isHistoryModifier(input) {
+  return IS_MAC
+    ? input.meta && !input.control && !input.alt && !input.shift
+    : input.alt && !input.control && !input.meta && !input.shift;
+}
+
 function defaultOpenExternal(url) {
   if (!isSafeExternalUrl(url)) return;
   shell.openExternal(url).catch(() => {
@@ -317,10 +331,10 @@ class AppTabsManager {
     } else if (ctrl && !input.alt && !input.shift && (key === "w" || key === "W")) {
       event.preventDefault();
       this.close(tab.id);
-    } else if (input.alt && !ctrl && !input.shift && key === "ArrowLeft") {
+    } else if (isHistoryModifier(input) && key === HISTORY_KEYS.back) {
       event.preventDefault();
       if (history.canGoBack()) history.goBack();
-    } else if (input.alt && !ctrl && !input.shift && key === "ArrowRight") {
+    } else if (isHistoryModifier(input) && key === HISTORY_KEYS.forward) {
       event.preventDefault();
       if (history.canGoForward()) history.goForward();
     }
