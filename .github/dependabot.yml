@@ -44,4 +44,10 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    groups:
+      # init, autobuild and analyze must share one version or CodeQL fails, so
+      # they are bumped together (#3288, #3289, #3290 each failed alone).
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
     open-pull-requests-limit: 5
