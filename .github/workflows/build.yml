@@ -445,8 +445,17 @@ jobs:
             exit 0
           fi
           version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -r .version)
-          if [ "$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" != "true" ]; then
-            echo "v$version is not a draft release; leaving it unchanged"
+          # A lookup error fails the job rather than shipping unsigned rpms.
+          if ! is_draft=$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1); then
+            if [ "$is_draft" = "release not found" ]; then
+              echo "No release v$version; nothing to sign"
+              exit 0
+            fi
+            echo "$is_draft"
+            exit 1
+          fi
+          if [ "$is_draft" != "true" ]; then
+            echo "v$version is already published; leaving it unchanged"
             exit 0
           fi
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
@@ -455,7 +464,9 @@ jobs:
         if: steps.draft.outputs.tag
         env:
           TAG: ${{ steps.draft.outputs.tag }}
-        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.rpm' --dir rpms
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.rpm' --dir rpms
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'latest-linux*.yml' --dir meta
 
       - name: Install rpm
         if: steps.draft.outputs.tag
@@ -486,14 +497,37 @@ jobs:
           sudo rpm --import "$RUNNER_TEMP/rpm-signing.asc"
           for f in rpms/*.rpm; do
             rpmsign --addsign "$f"
-            rpm -K "$f" | tee /dev/stderr | grep -q "digests signatures OK"
+            out=$(rpm -K "$f")
+            echo "$out"
+            grep -q "digests signatures OK" <<< "$out"
+          done
+
+      # electron-builder lists each rpm's sha512 and size in latest-linux*.yml;
+      # point those entries at the signed files.
+      - name: Update the rpm entries in latest-linux*.yml
+        if: steps.draft.outputs.tag
+        run: |
+          set -euo pipefail
+          for f in rpms/*.rpm; do
+            name=$(basename "$f")
+            sha=$(openssl dgst -sha512 -binary "$f" | base64 | tr -d '\n')
+            size=$(wc -c < "$f" | tr -d ' ')
+            for y in meta/*.yml; do
+              awk -v n="$name" -v s="$sha" -v z="$size" '
+                /^[^ ]/ { inrpm = 0 }
+                /^  - url: / { inrpm = ($3 == n) }
+                inrpm && /^    sha512: / { $0 = "    sha512: " s }
+                inrpm && /^    size: / { $0 = "    size: " z }
+                { print }' "$y" > "$y.new"
+              mv "$y.new" "$y"
+            done
           done
 
       - name: Replace the rpms in the draft release
         if: steps.draft.outputs.tag
         env:
           TAG: ${{ steps.draft.outputs.tag }}
-        run: gh release upload "$TAG" rpms/*.rpm --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" rpms/*.rpm meta/*.yml --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Record signed rpm checksums
         if: steps.draft.outputs.tag
