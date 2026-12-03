@@ -192,7 +192,14 @@ const allowedChannels = new Set([
   'aggregate-badge-rendered',
   // main → renderer only (webContents.send); not gated by this validator,
   // listed so the allowlist stays authoritative per AGENTS.md.
-  'render-aggregate-badge'
+  'render-aggregate-badge',
+
+  // App tab bar (app/appTabs): Microsoft 365 apps from the Teams app launcher
+  // open as tabs. select/close come from the bar page only; app-tabs-state is
+  // main → renderer (send direction, listed for an authoritative allowlist).
+  'app-tabs-select',
+  'app-tabs-close',
+  'app-tabs-state'
 ]);
 
 const DANGEROUS_PROPS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -273,6 +280,8 @@ const appPageOnlyChannels = new Set([
   'graph-api-get-mail-messages',
   'graph-api-search-people',
   'graph-api-send-chat-message',
+  'app-tabs-select',
+  'app-tabs-close',
 ]);
 
 const APP_ROOT = path.join(__dirname, '..');

@@ -1,0 +1,120 @@
+:root {
+  /* Keep in step with TAB_BAR_HEIGHT in index.js. */
+  --bar-height: 34px;
+  --bar-bg: #f0f0f0;
+  --tab-fg: #424242;
+  --tab-hover-bg: #e4e4e4;
+  --tab-active-bg: #ffffff;
+  --tab-active-fg: #242424;
+  --accent: #5b5fc7;
+  --divider: #d1d1d1;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bar-bg: #0a0a0a;
+    --tab-fg: #adadad;
+    --tab-hover-bg: #1f1f1f;
+    --tab-active-bg: #292929;
+    --tab-active-fg: #ffffff;
+    --accent: #7f85f5;
+    --divider: #2e2e2e;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: var(--bar-height);
+  overflow: hidden;
+  background: var(--bar-bg);
+  font: 13px "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Ubuntu, sans-serif;
+  user-select: none;
+}
+
+.tabs {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  padding: 0 6px;
+  gap: 2px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 220px;
+  margin-top: 4px;
+  padding: 0 6px 0 10px;
+  border: none;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--tab-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: var(--tab-hover-bg);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--tab-active-bg);
+  color: var(--tab-active-fg);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+.teams-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.7;
+}
+
+.close:hover {
+  background: var(--tab-hover-bg);
+  opacity: 1;
+}
