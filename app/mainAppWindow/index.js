@@ -39,6 +39,7 @@ const {
 } = require("../helpers/teamsHosts");
 const { keepMsalEncryptionCookiePersistent } = require("./msalCookiePersistence");
 const { isUrlPreviewRequest } = require("./urlPreviewBlock");
+const { AppTabsManager, isM365AppUrl } = require("../appTabs");
 const {
   inAppLinkWindowOptions,
   isInAppSignInUrl,
@@ -56,6 +57,7 @@ const DEFAULT_SCREEN_SHARING_THUMBNAIL_CONFIG = {
 };
 
 let iconChooser;
+let appTabs = null;
 let intune;
 let isControlPressed = false;
 // ProfilesManager handle threaded through onAppReady so the Menus
@@ -1297,6 +1299,11 @@ function onNewWindow(details) {
     // open-externally behaviour via secureOpenLink below.
     triggerPopupRecovery('Direct login popup intercepted');
     return { action: "deny" };
+  } else if (appTabs && isM365AppUrl(details.url)) {
+    // App launcher links (Outlook, Word, OneDrive, ...) open as tabs in the
+    // app tab bar, sharing the Teams sign-in, instead of the default browser.
+    appTabs.open(details.url);
+    return { action: "deny" };
   }
 
   return secureOpenLink(details);
@@ -1385,6 +1392,7 @@ function addEventHandlers() {
   });
 
   window.on("page-title-updated", onPageTitleUpdated);
+  appTabs = new AppTabsManager(window, { userAgent: config.chromeUserAgent });
   window.webContents.setWindowOpenHandler(onNewWindow);
   // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)
   // and in-app sign-in popups on their sign-in hosts (openerWebPreferences.js).
