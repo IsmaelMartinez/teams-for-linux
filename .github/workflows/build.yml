@@ -417,6 +417,96 @@ jobs:
           retention-days: 30
           compression-level: 6
 
+  # Signs the release rpms with the project's OpenPGP key, because RPM 6
+  # refuses unsigned packages by default (Fedora enables that from Fedora 45,
+  # #3311). Like attest, it checks out nothing and runs no project code, so the
+  # key is never exposed to dependency install scripts. It signs the rpms in the
+  # draft release in place, leaves published releases alone, and skips itself
+  # until the RPM_GPG_PRIVATE_KEY secret exists in the rpm-signing environment.
+  sign_rpm:
+    if: github.ref == 'refs/heads/main'
+    needs: [linux_x64, linux_arm64]
+    runs-on: ubuntu-latest
+    environment: rpm-signing
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Find the draft release
+        id: draft
+        env:
+          HAS_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "No RPM_GPG_PRIVATE_KEY secret; rpms stay unsigned"
+            exit 0
+          fi
+          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -r .version)
+          if [ "$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" != "true" ]; then
+            echo "v$version is not a draft release; leaving it unchanged"
+            exit 0
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download the rpms
+        if: steps.draft.outputs.tag
+        env:
+          TAG: ${{ steps.draft.outputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.rpm' --dir rpms
+
+      - name: Install rpm
+        if: steps.draft.outputs.tag
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rpm
+
+      - name: Sign and verify the rpms
+        if: steps.draft.outputs.tag
+        env:
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s\n' "$RPM_GPG_PRIVATE_KEY" | gpg --batch --import
+          fpr=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+          passfile="$RUNNER_TEMP/gpg-passphrase"
+          ( umask 077; printf '%s' "${RPM_GPG_PASSPHRASE:-}" > "$passfile" )
+          # rpm 4.18 on the runner defaults %__gpg to gpg2, which is not installed.
+          {
+            echo "%__gpg /usr/bin/gpg"
+            echo "%_gpg_name $fpr"
+            echo "%_gpg_sign_cmd_extra_args --pinentry-mode loopback --passphrase-file $passfile"
+          } > "$HOME/.rpmmacros"
+          gpg --batch --armor --export "$fpr" > "$RUNNER_TEMP/rpm-signing.asc"
+          sudo rpm --import "$RUNNER_TEMP/rpm-signing.asc"
+          for f in rpms/*.rpm; do
+            rpmsign --addsign "$f"
+            rpm -K "$f" | tee /dev/stderr | grep -q "digests signatures OK"
+          done
+
+      - name: Replace the rpms in the draft release
+        if: steps.draft.outputs.tag
+        env:
+          TAG: ${{ steps.draft.outputs.tag }}
+        run: gh release upload "$TAG" rpms/*.rpm --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Record signed rpm checksums
+        if: steps.draft.outputs.tag
+        run: (cd rpms && sha256sum -- *.rpm) > checksums-rpm-signed.txt
+
+      - name: Upload signed rpm checksums
+        if: steps.draft.outputs.tag
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checksums-rpm-signed
+          path: checksums-rpm-signed.txt
+          retention-days: 1
+
   # Attests the SHA-256 of every release file the build jobs recorded. It checks
   # out nothing and runs no project code, so the only identity able to sign
   # (id-token) is never exposed to dependency install scripts. It runs under the
@@ -424,7 +514,7 @@ jobs:
   # and is skipped when any build job fails.
   attest:
     if: github.ref == 'refs/heads/main'
-    needs: [linux_x64, linux_arm64, dmg, exe]
+    needs: [linux_x64, linux_arm64, dmg, exe, sign_rpm]
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -443,7 +533,16 @@ jobs:
         run: |
           set -euo pipefail
           ls checksums
-          cat checksums/*.txt > subject.checksums.txt
+          signed=checksums/checksums-rpm-signed.txt
+          if [ -f "$signed" ]; then
+            # sign_rpm replaced the built rpms in the release, so attest the signed ones.
+            for f in checksums/*.txt; do
+              [ "$f" = "$signed" ] || grep -v '\.rpm$' "$f" || true
+            done > subject.checksums.txt
+            cat "$signed" >> subject.checksums.txt
+          else
+            cat checksums/*.txt > subject.checksums.txt
+          fi
           cat subject.checksums.txt
 
       - name: Attest build provenance
