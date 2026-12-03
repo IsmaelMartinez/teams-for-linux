@@ -49,30 +49,41 @@ body {
 .tab {
   display: flex;
   align-items: center;
-  gap: 6px;
   min-width: 0;
   max-width: 220px;
   margin-top: 4px;
-  padding: 0 6px 0 10px;
-  border: none;
+  padding-right: 4px;
   border-radius: 6px 6px 0 0;
-  background: transparent;
   color: var(--tab-fg);
-  font: inherit;
-  cursor: pointer;
 }
 
 .tab:hover {
   background: var(--tab-hover-bg);
 }
 
-.tab[aria-selected="true"] {
+.tab.selected {
   background: var(--tab-active-bg);
   color: var(--tab-active-fg);
   box-shadow: inset 0 2px 0 var(--accent);
 }
 
-.tab:focus-visible {
+.tab-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px 0 10px;
+  border: none;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab-select:focus-visible,
+.close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -102,6 +113,10 @@ body {
 
 .close {
   flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;

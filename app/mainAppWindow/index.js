@@ -872,7 +872,16 @@ exports.getWindow = function () {
 };
 
 exports.performIncomingCallAction = function (action) {
-  return browserWindowManager?.performIncomingCallAction(action) === true;
+  const handled = browserWindowManager?.performIncomingCallAction(action) === true;
+  // An accepted call opens in Teams; an app tab on top would hide it.
+  if (handled && action !== "DECLINE") appTabs?.showTeams();
+  return handled;
+};
+
+// Bring Teams in front of any open app tab, for Teams-targeted actions such
+// as a notification click.
+exports.showTeamsTab = function () {
+  appTabs?.showTeams();
 };
 
 exports.bindDisplayMediaHandler = bindDisplayMediaHandler;
@@ -925,6 +934,8 @@ async function openDeepLink(url) {
   // the release delay before `did-navigate` would get to cancel it.
   deferredDeepLink.cancel();
   const generation = ++deepLinkGeneration;
+  // The link targets Teams; an app tab on top would hide it.
+  appTabs?.showTeams();
 
   const routed = await deepLinkRouter.navigateInPage(window, url, config.url);
   if (routed) {
@@ -1392,7 +1403,11 @@ function addEventHandlers() {
   });
 
   window.on("page-title-updated", onPageTitleUpdated);
-  appTabs = new AppTabsManager(window, { userAgent: config.chromeUserAgent });
+  appTabs = new AppTabsManager(window, {
+    userAgent: config.chromeUserAgent,
+    // Links leaving an app tab honour urlHandling.defaultHandler, as Teams' do.
+    openExternal: (url) => openInBrowser({ url }),
+  });
   window.webContents.setWindowOpenHandler(onNewWindow);
   // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)
   // and in-app sign-in popups on their sign-in hosts (openerWebPreferences.js).

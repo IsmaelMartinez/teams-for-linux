@@ -1,6 +1,7 @@
 const { WebContentsView, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const { isM365AppUrl, launchKeyOf } = require("./m365Urls");
+const { registerAppTabContents } = require("./registry");
 const { isSafeExternalUrl } = require("../helpers/externalUrl");
 const { isAuthLoginUrl } = require("../helpers/teamsHosts");
 
@@ -22,6 +23,13 @@ html {
   overflow: hidden !important;
 }`;
 
+function defaultOpenExternal(url) {
+  if (!isSafeExternalUrl(url)) return;
+  shell.openExternal(url).catch(() => {
+    console.error("[APP_TABS] Could not open link externally");
+  });
+}
+
 /**
  * App tab bar: Microsoft 365 apps from the Teams app launcher (Outlook, Word,
  * ...) open as tabs inside the main window instead of the default browser.
@@ -42,14 +50,18 @@ class AppTabsManager {
   #insetCssKey = null;
   #nextId = 1;
   #listeners = [];
+  #openExternal;
 
   /**
    * @param {Electron.BrowserWindow} window - The main Teams window
-   * @param {{ userAgent?: string }} options
+   * @param {{ userAgent?: string, openExternal?: (url: string) => void }} options
+   *   openExternal opens a link that leaves the app, honouring the configured
+   *   URL handler (urlHandling.defaultHandler). Defaults to shell.openExternal.
    */
-  constructor(window, { userAgent } = {}) {
+  constructor(window, { userAgent, openExternal } = {}) {
     this.#window = window;
     this.#userAgent = userAgent;
+    this.#openExternal = openExternal ?? defaultOpenExternal;
 
     const relayout = () => this.#layout();
     this.#listen(window, "resize", relayout);
@@ -59,13 +71,15 @@ class AppTabsManager {
     // insertCSS does not survive a navigation, so a Teams reload re-applies it.
     this.#listen(window.webContents, "dom-ready", () => {
       this.#insetCssKey = null;
-      this.#applyTeamsInset();
+      void this.#applyTeamsInset();
     });
 
     // Select a tab from the bar: "teams" or an app tab id.
     ipcMain.on("app-tabs-select", this.#onSelect);
     // Close an app tab from its X in the bar.
     ipcMain.on("app-tabs-close", this.#onClose);
+    // A Teams web notification was clicked: show Teams, not the app tab on top.
+    ipcMain.on("notification-web-clicked", this.#onTeamsNotificationClick);
 
     window.once("closed", () => this.#dispose());
   }
@@ -103,7 +117,10 @@ class AppTabsManager {
     this.#tabs.push(tab);
 
     const { webContents } = view;
+    // Lets the permission handlers grant app tabs their narrow permission set.
+    registerAppTabContents(webContents);
     this.#attachWindowOpenPolicy(webContents);
+    webContents.on("before-input-event", (event, input) => this.#onTabInput(event, input, tab));
     webContents.on("page-title-updated", (_event, title) => {
       tab.title = title;
       this.#pushState();
@@ -124,6 +141,14 @@ class AppTabsManager {
       });
 
     this.select(tab.id);
+  }
+
+  /**
+   * Bring Teams to the front, for actions aimed at Teams (a notification
+   * click, a Teams link) that would otherwise land behind an app tab.
+   */
+  showTeams() {
+    if (this.#activeId !== TEAMS_TAB_ID) this.select(TEAMS_TAB_ID);
   }
 
   /** @param {string} id - "teams" or an app tab id */
@@ -186,7 +211,7 @@ class AppTabsManager {
     } else if (this.#barView) {
       this.#barView.setVisible(false);
     }
-    this.#applyTeamsInset();
+    void this.#applyTeamsInset();
   }
 
   #ensureBar() {
@@ -265,17 +290,40 @@ class AppTabsManager {
         this.open(url);
         return { action: "deny" };
       }
-      if (isSafeExternalUrl(url)) {
-        shell.openExternal(url).catch(() => {
-          console.error("[APP_TABS] Could not open link externally");
-        });
-      }
+      this.#openExternal(url);
       return { action: "deny" };
     });
     // Popups inherit the tab's safe webPreferences; give them the same policy.
     webContents.on("did-create-window", (child) => {
       this.#attachWindowOpenPolicy(child.webContents);
     });
+  }
+
+  // --- Keyboard ------------------------------------------------------------
+
+  // Browser shortcuts act on the app tab that has focus. preventDefault also
+  // stops the matching menu accelerator (Ctrl+R would reload Teams).
+  #onTabInput(event, input, tab) {
+    if (input.type !== "keyDown") return;
+    const { webContents } = tab.view;
+    const history = webContents.navigationHistory;
+    const ctrl = input.control || input.meta;
+    const key = input.key;
+
+    if ((ctrl && !input.alt && (key === "r" || key === "R")) || key === "F5") {
+      event.preventDefault();
+      if (input.shift) webContents.reloadIgnoringCache();
+      else webContents.reload();
+    } else if (ctrl && !input.alt && !input.shift && (key === "w" || key === "W")) {
+      event.preventDefault();
+      this.close(tab.id);
+    } else if (input.alt && !ctrl && !input.shift && key === "ArrowLeft") {
+      event.preventDefault();
+      if (history.canGoBack()) history.goBack();
+    } else if (input.alt && !ctrl && !input.shift && key === "ArrowRight") {
+      event.preventDefault();
+      if (history.canGoForward()) history.goForward();
+    }
   }
 
   // --- IPC and teardown --------------------------------------------------
@@ -290,6 +338,10 @@ class AppTabsManager {
 
   #onClose = (event, id) => {
     if (this.#fromBar(event) && typeof id === "string") this.close(id);
+  };
+
+  #onTeamsNotificationClick = (event) => {
+    if (event.sender === this.#window.webContents) this.showTeams();
   };
 
   #listen(emitter, eventName, handler) {
@@ -309,6 +361,7 @@ class AppTabsManager {
   #dispose() {
     ipcMain.removeListener("app-tabs-select", this.#onSelect);
     ipcMain.removeListener("app-tabs-close", this.#onClose);
+    ipcMain.removeListener("notification-web-clicked", this.#onTeamsNotificationClick);
     for (const remove of this.#listeners) {
       try {
         remove();

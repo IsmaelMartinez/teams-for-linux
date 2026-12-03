@@ -3,13 +3,20 @@
 Microsoft 365 apps opened from the Teams app launcher (Outlook, Word, Excel, OneDrive/SharePoint, Planner, To Do, Loop, ...) open as tabs in a bar across the top of the main window, instead of in the default browser.
 
 - **[index.js](index.js)**: `AppTabsManager`. Owns one `WebContentsView` per app tab plus the tab bar view, lays them out below the bar, and insets the Teams page by the bar's height while the bar is shown. The bar is hidden while no app tab is open, so Teams looks unchanged until the first one opens.
-- **[m365Urls.js](m365Urls.js)**: Which links count as Microsoft 365 apps, and the key that makes a second click on the same app switch to its open tab.
+- **[m365Urls.js](m365Urls.js)**: Which links count as Microsoft 365 apps, and the key that makes a second click on the same link switch to its open tab. The key keeps the query, so two different documents always get their own tab.
+- **[registry.js](registry.js)**: Which webContents are app tabs, and the narrow permission set they get (used by `security/permissions.js`).
 - **[tabbar.html](tabbar.html)**, **[tabbar.css](tabbar.css)**, **[tabbar.js](tabbar.js)**: The tab bar page. Follows the system light/dark theme.
 - **[preload.js](preload.js)**: The bar's narrow IPC bridge (`app-tabs-select`, `app-tabs-close`, `app-tabs-state`).
 
+## Behaviour
+
+- Teams-targeted actions bring Teams in front of any app tab: notification clicks, Teams deep links and accepting an incoming call.
+- Keyboard: in an app tab, Ctrl+R / F5 reloads the tab (Shift bypasses the cache), Alt+Left / Alt+Right go back and forward, and Ctrl+W closes it. In the bar, Tab reaches each tab and its close button; Delete on a focused tab closes it. Middle-click closes a tab.
+- Links leaving an app tab use `urlHandling.defaultHandler` when it is set, as links from Teams do.
+
 ## Security
 
-App tabs share the Teams session so the sign-in carries over, but get no preload and run with `contextIsolation` and the sandbox on, like an ordinary browser tab. Inside a tab, further Microsoft 365 links open as tabs, `about:blank` popups (such as Outlook's pop-out compose) open as their own window, and anything else goes to the default browser. The bar is a local, sandboxed page; its channels are accepted only from local app pages and only from the bar's own `webContents`.
+App tabs share the Teams session so the sign-in carries over, but get no preload and run with `contextIsolation` and the sandbox on, like an ordinary browser tab. Inside a tab, further Microsoft 365 links open as tabs, `about:blank` popups (such as Outlook's pop-out compose) open as their own window, and anything else goes to the default browser. App tabs share the session's permission handlers; a Microsoft 365 page in an app tab is additionally granted notifications, camera/microphone, clipboard and full screen, and nothing else (no screen capture, device APIs or external apps). The bar is a local, sandboxed page; its channels are accepted only from local app pages and only from the bar's own `webContents`.
 
 ## Known limitations
 
