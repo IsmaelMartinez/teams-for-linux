@@ -44,7 +44,13 @@ jobs:
             exit 1
           fi
 
-      - name: Audit dependencies
+      # The shipped app's dependencies fail on high; build tooling (electron-builder,
+      # node-gyp) only on critical, since its tar advisories are fixed only in tar 8,
+      # which neither supports yet (electron-builder#10683, node-gyp#3395).
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit all dependencies
         run: npm audit --audit-level=critical
 
   e2e_tests:
