@@ -59,6 +59,28 @@ describe('Certificate validation - fingerprint matching', () => {
 		assert.strictEqual(getCallbackValue(), false);
 	});
 
+	it('names auth.customCACertificateFingerprints in the untrusted CA log message', () => {
+		const messages = [];
+		const originalError = console.error;
+		console.error = (...args) => {
+			messages.push(args.join(' '));
+		};
+		try {
+			const { arg, getCallbackValue } = createArg({
+				certificate: createCert('AA:BB:CC'),
+				config: { customCACertsFingerprints: ['XX:YY:ZZ'] },
+			});
+			onAppCertificateError(arg);
+			assert.strictEqual(getCallbackValue(), false);
+			assert.ok(
+				messages.some((msg) => msg.includes('auth.customCACertificateFingerprints')),
+				`expected log to name auth.customCACertificateFingerprints, got: ${messages.join(' | ')}`
+			);
+		} finally {
+			console.error = originalError;
+		}
+	});
+
 	it('rejects certificate when allowlist is empty', () => {
 		const { arg, getCallbackValue } = createArg({
 			certificate: createCert('AA:BB:CC'),

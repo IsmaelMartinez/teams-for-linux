@@ -6,7 +6,7 @@
  * @param {Object} arg - Certificate error details
  * @param {string} arg.error - The certificate error type
  * @param {Electron.Certificate} arg.certificate - The failing certificate
- * @param {Object} arg.config - App configuration containing auth.customCACertsFingerprints
+ * @param {Object} arg.config - App configuration containing auth.customCACertificateFingerprints
  * @param {Electron.Event} arg.event - The certificate error event
  * @param {Function} arg.callback - Callback to accept/reject the certificate
  */
@@ -24,7 +24,7 @@ exports.onAppCertificateError = function onAppCertificateError(arg) {
     } else {
       console.error("[CERT] Certificate authority not in allowlist for request");
       console.error(
-        "[CERT] To trust this certificate, add the following fingerprint to customCACertsFingerprints in config: " +
+        "[CERT] To trust this certificate, add the following fingerprint to auth.customCACertificateFingerprints in config: " +
           unknownIssuerCert.fingerprint
       );
       arg.callback(false);
