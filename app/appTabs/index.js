@@ -37,6 +37,25 @@ function isHistoryModifier(input) {
     : input.alt && !input.control && !input.meta && !input.shift;
 }
 
+/**
+ * Which app tab shortcut a key press is, if any.
+ * @param {Electron.Input} input
+ * @returns {"reload"|"hard-reload"|"close"|"back"|"forward"|null}
+ */
+function tabShortcutOf(input) {
+  if (input.type !== "keyDown") return null;
+  const key = input.key.toLowerCase();
+  const ctrl = (input.control || input.meta) && !input.alt;
+  if (key === "f5" || (ctrl && key === "r")) {
+    return input.shift ? "hard-reload" : "reload";
+  }
+  if (ctrl && !input.shift && key === "w") return "close";
+  if (!isHistoryModifier(input)) return null;
+  if (input.key === HISTORY_KEYS.back) return "back";
+  if (input.key === HISTORY_KEYS.forward) return "forward";
+  return null;
+}
+
 function defaultOpenExternal(url) {
   if (!isSafeExternalUrl(url)) return;
   shell.openExternal(url).catch(() => {
@@ -318,25 +337,27 @@ class AppTabsManager {
   // Browser shortcuts act on the app tab that has focus. preventDefault also
   // stops the matching menu accelerator (Ctrl+R would reload Teams).
   #onTabInput(event, input, tab) {
-    if (input.type !== "keyDown") return;
+    const shortcut = tabShortcutOf(input);
+    if (!shortcut) return;
+    event.preventDefault();
     const { webContents } = tab.view;
     const history = webContents.navigationHistory;
-    const ctrl = input.control || input.meta;
-    const key = input.key;
-
-    if ((ctrl && !input.alt && (key === "r" || key === "R")) || key === "F5") {
-      event.preventDefault();
-      if (input.shift) webContents.reloadIgnoringCache();
-      else webContents.reload();
-    } else if (ctrl && !input.alt && !input.shift && (key === "w" || key === "W")) {
-      event.preventDefault();
-      this.close(tab.id);
-    } else if (isHistoryModifier(input) && key === HISTORY_KEYS.back) {
-      event.preventDefault();
-      if (history.canGoBack()) history.goBack();
-    } else if (isHistoryModifier(input) && key === HISTORY_KEYS.forward) {
-      event.preventDefault();
-      if (history.canGoForward()) history.goForward();
+    switch (shortcut) {
+      case "reload":
+        webContents.reload();
+        break;
+      case "hard-reload":
+        webContents.reloadIgnoringCache();
+        break;
+      case "close":
+        this.close(tab.id);
+        break;
+      case "back":
+        if (history.canGoBack()) history.goBack();
+        break;
+      case "forward":
+        if (history.canGoForward()) history.goForward();
+        break;
     }
   }
 
@@ -393,4 +414,4 @@ class AppTabsManager {
   }
 }
 
-module.exports = { AppTabsManager, TAB_BAR_HEIGHT, isM365AppUrl };
+module.exports = { AppTabsManager, TAB_BAR_HEIGHT, isM365AppUrl, tabShortcutOf };
