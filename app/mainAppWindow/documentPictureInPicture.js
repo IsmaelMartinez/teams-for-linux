@@ -13,6 +13,7 @@
  */
 
 const { randomUUID } = require("node:crypto");
+const { OPENER_MATCHED_WEB_PREFERENCES } = require("./openerWebPreferences");
 
 // Random per launch and handed to the browser tool through the config, so only
 // Teams' own scripts know it. With a fixed name, any cross-origin frame inside
@@ -44,24 +45,6 @@ const PIP_MAX_HEIGHT = 600;
 const PIP_DEFAULT_WIDTH = 400;
 const PIP_DEFAULT_HEIGHT = 300;
 const PIP_MIN_SIZE = 100;
-
-// The popup must be sandboxed exactly like its opener. Teams windows and
-// profile views run with `sandbox: false`, while a popup created through
-// `overrideBrowserWindowOptions` otherwise gets Electron's default of
-// `sandbox: true`. With the two differing, Chromium has to start the popup in
-// a new renderer process and in a new browsing context group, so the opener
-// link is dropped: `window.open()` returns `null` and Teams, which renders its
-// call controls into the returned window, leaves an empty window behind
-// (Electron 45; earlier versions kept the opener). Only `sandbox` has to
-// match; context isolation and node integration are pinned to their secure
-// values so a changed default can never hand the popup more, and no preload is
-// set. `sandbox: false` belongs to the window, not to the blank document, so
-// lockDocumentPictureInPictureWindow keeps the window on about:blank.
-const PIP_WEB_PREFERENCES = Object.freeze({
-  sandbox: false,
-  contextIsolation: true,
-  nodeIntegration: false,
-});
 
 function clampDimension(value, fallback, max) {
   const number = Math.round(Number(value));
@@ -107,7 +90,9 @@ class DocumentPictureInPictureWindows {
         alwaysOnTop: true,
         autoHideMenuBar: true,
         fullscreenable: false,
-        webPreferences: { ...PIP_WEB_PREFERENCES },
+        // Must match the unsandboxed opener (openerWebPreferences.js); the
+        // window is kept on about:blank by lockDocumentPictureInPictureWindow.
+        webPreferences: { ...OPENER_MATCHED_WEB_PREFERENCES },
       },
     };
   }

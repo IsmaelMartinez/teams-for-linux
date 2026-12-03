@@ -41,6 +41,11 @@ const { keepMsalEncryptionCookiePersistent } = require("./msalCookiePersistence"
 const { isUrlPreviewRequest } = require("./urlPreviewBlock");
 const { AppTabsManager, isM365AppUrl } = require("../appTabs");
 const {
+  inAppLinkWindowOptions,
+  isInAppSignInUrl,
+  lockInAppSignInWindow,
+} = require("./openerWebPreferences");
+const {
   isDocumentPictureInPictureRequest,
   documentPictureInPictureWindows,
   lockDocumentPictureInPictureWindow,
@@ -1389,10 +1394,13 @@ function addEventHandlers() {
   window.on("page-title-updated", onPageTitleUpdated);
   appTabs = new AppTabsManager(window, { userAgent: config.chromeUserAgent });
   window.webContents.setWindowOpenHandler(onNewWindow);
-  // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js).
+  // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)
+  // and in-app sign-in popups on their sign-in hosts (openerWebPreferences.js).
   window.webContents.on("did-create-window", (child, details) => {
     if (isDocumentPictureInPictureRequest(details, config)) {
       lockDocumentPictureInPictureWindow(child.webContents);
+    } else if (isInAppSignInUrl(details.url)) {
+      lockInAppSignInWindow(child.webContents);
     }
   });
   documentPictureInPictureWindows.watchOpener(window.webContents, config);
@@ -1483,11 +1491,7 @@ function secureOpenLink(details) {
     action === 1
       ? {
           action: "allow",
-          overrideBrowserWindowOptions: {
-            modal: true,
-            useContentSize: true,
-            parent: window,
-          },
+          overrideBrowserWindowOptions: inAppLinkWindowOptions(window, details.url),
         }
       : { action: "deny" };
 
