@@ -261,9 +261,13 @@ mkdir -p ~/.config/teams-for-linux/
 Example basic configuration:
 ```json
 {
-  "minimizeToTray": true,
-  "startInTray": false,
-  "enableDesktopNotifications": true
+  "window": {
+    "closeOnCross": false,
+    "minimized": false
+  },
+  "notifications": {
+    "enabled": true
+  }
 }
 ```
 
@@ -297,7 +301,7 @@ See [Multiple Instances](multiple-instances.md) for detailed setup.
 
 ```bash
 # Enable debug logging
-teams-for-linux --logConfig='{"level":"debug"}'
+teams-for-linux --logConfig.transports.console.level=debug
 
 # Show developer tools with Electron logging
 ELECTRON_ENABLE_LOGGING=true teams-for-linux

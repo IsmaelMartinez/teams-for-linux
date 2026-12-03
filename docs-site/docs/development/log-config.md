@@ -99,7 +99,7 @@ You can also configure logging via command line arguments:
 
 ```bash
 # Enable debug logging
-teams-for-linux --logConfig='{"transports":{"console":{"level":"debug"}}}'
+teams-for-linux --logConfig.transports.console.level=debug
 
 # Disable all logging
 teams-for-linux --logConfig=false
@@ -149,7 +149,7 @@ When using file transport, you can configure:
 To diagnose logging issues, temporarily enable debug mode:
 
 ```bash
-teams-for-linux --logConfig='{"transports":{"console":{"level":"debug"}}}'
+teams-for-linux --logConfig.transports.console.level=debug
 ```
 
 ## Limitations

@@ -1377,7 +1377,7 @@ The cache management feature automatically cleans cache files when they grow too
 Enable debug logging to monitor cache activities:
 
 ```bash
-teams-for-linux --logConfig='{"level":"debug"}'
+teams-for-linux --logConfig.transports.console.level=debug
 ```
 
 **Option 1: Safe cleanup (won't sign you out)**
