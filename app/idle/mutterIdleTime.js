@@ -25,6 +25,7 @@ class MutterIdleTime {
   #replyTimeoutMs;
   #bus = null;
   #disabled = false;
+  #rejectPending = null;
 
   /**
    * @param {object} [options]
@@ -47,7 +48,7 @@ class MutterIdleTime {
     if (this.#disabled || this.#platform !== "linux") return null;
 
     try {
-      this.#bus ??= this.#getBus();
+      this.#bus ??= this.#openBus();
       const idleMs = Number(await this.#invoke());
       if (!Number.isFinite(idleMs) || idleMs < 0) {
         throw new TypeError("unexpected GetIdletime reply");
@@ -55,6 +56,7 @@ class MutterIdleTime {
       return Math.floor(idleMs / 1000);
     } catch (error) {
       this.#disabled = true;
+      this.#bus = null;
       console.debug("[IDLE] Mutter idle time unavailable, not asking again", {
         message: error?.message ?? String(error),
       });
@@ -62,12 +64,39 @@ class MutterIdleTime {
     }
   }
 
+  #openBus() {
+    const bus = this.#getBus();
+    // A failed connect arrives as an async error event, which the catch in
+    // getIdleSeconds never sees; without the listener it would take the app
+    // down through the uncaughtException handler.
+    bus.connection?.on("error", (error) => {
+      this.#disabled = true;
+      this.#bus = null;
+      if (this.#rejectPending) {
+        // getIdleSeconds logs this one when the pending call rejects
+        this.#rejectPending(error);
+      } else {
+        console.debug("[IDLE] Session bus connection failed, not asking Mutter again", {
+          message: error?.message ?? String(error),
+        });
+      }
+    });
+    return bus;
+  }
+
   #invoke() {
     return new Promise((resolve, reject) => {
+      const settle = (fn, value) => {
+        clearTimeout(timer);
+        this.#rejectPending = null;
+        fn(value);
+      };
       const timer = setTimeout(
-        () => reject(new Error("no reply from Mutter")),
+        () => settle(reject, new Error("no reply from Mutter")),
         this.#replyTimeoutMs,
       );
+      this.#rejectPending = (error) =>
+        settle(reject, new Error(error?.message || "session bus connection failed"));
       this.#bus.invoke(
         {
           destination: DESTINATION,
@@ -76,13 +105,12 @@ class MutterIdleTime {
           member: MEMBER,
         },
         (error, idleMs) => {
-          clearTimeout(timer);
           if (error) {
             // dbus-native reports method errors as an array of reply args
             const message = Array.isArray(error) ? error.join(" ") : error.message;
-            reject(new Error(message || "GetIdletime failed"));
+            settle(reject, new Error(message || "GetIdletime failed"));
           } else {
-            resolve(idleMs);
+            settle(resolve, idleMs);
           }
         },
       );

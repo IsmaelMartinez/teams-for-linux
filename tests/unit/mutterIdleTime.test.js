@@ -3,6 +3,8 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 
+const { EventEmitter } = require('node:events');
+
 const MutterIdleTime = require('../../app/idle/mutterIdleTime');
 
 function busReplying(...replies) {
@@ -93,5 +95,51 @@ describe('MutterIdleTime.getIdleSeconds', () => {
 		const source = new MutterIdleTime({ getBus: () => bus, platform: 'linux' });
 
 		assert.strictEqual(await source.getIdleSeconds(), null);
+	});
+
+	// dbus-native reports a failed connect (stale DBUS_SESSION_BUS_ADDRESS,
+	// refused socket) as an async 'error' event on bus.connection. Unhandled, it
+	// reaches the app's uncaughtException handler and exits the app.
+	it('survives a bus connection error while a call is pending', async () => {
+		const connection = new EventEmitter();
+		let opened = 0;
+		const bus = {
+			connection,
+			invoke() {
+				setImmediate(() => connection.emit('error', new Error('connect ENOENT')));
+			},
+		};
+		const source = new MutterIdleTime({
+			getBus: () => {
+				opened += 1;
+				return bus;
+			},
+			platform: 'linux',
+			replyTimeoutMs: 60000,
+		});
+
+		// Settles from the error event, not from the 60 s reply timeout
+		assert.strictEqual(await source.getIdleSeconds(), null);
+		assert.strictEqual(await source.getIdleSeconds(), null);
+		assert.strictEqual(opened, 1);
+	});
+
+	it('survives a bus connection error between calls', async () => {
+		const connection = new EventEmitter();
+		const bus = { ...busReplying(ok(1000)), connection };
+		let opened = 0;
+		const source = new MutterIdleTime({
+			getBus: () => {
+				opened += 1;
+				return bus;
+			},
+			platform: 'linux',
+		});
+
+		assert.strictEqual(await source.getIdleSeconds(), 1);
+		assert.doesNotThrow(() => connection.emit('error', new Error('socket closed')));
+		assert.strictEqual(await source.getIdleSeconds(), null);
+		assert.strictEqual(opened, 1);
+		assert.strictEqual(bus.calls.length, 1);
 	});
 });
