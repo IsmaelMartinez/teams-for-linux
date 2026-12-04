@@ -284,6 +284,18 @@ Both locations sit ahead of `/usr/share/applications` in `XDG_DATA_DIRS`, so the
     *   Ensure your internet connection is stable.
     *   If you are behind a corporate proxy, ensure it is correctly configured in your system settings and that Teams for Linux can access the internet through it.
 
+#### Issue: "Okta FastPass requires network permission"
+
+**Description:** Signing in through Okta shows "Unable to sign in. The browser is blocking communication with Okta Verify", even though Okta Verify is running.
+
+**Cause:** FastPass reaches Okta Verify over `localhost`. Chromium asks the app before a public page may do that, and Teams for Linux only says yes for Teams and Microsoft sign-in pages. Run the app from a terminal to confirm: the log shows `[PERMISSIONS] Denied permission for an untrusted origin { permission: 'loopback-network' ... }` with a hint naming the option below.
+
+**Solution:** Add your Okta sign-in origin to `auth.allowLoopbackFor` in `config.json` and restart ([details](configuration.md#okta-fastpass-and-other-local-sign-in-apps)):
+
+```json
+{ "auth": { "allowLoopbackFor": ["https://yourorg.okta.com"] } }
+```
+
 #### Issue: Oauth Services require internal Electron window
 
 **Description:** Some OAuth services (for example, GitHub) require that authentication windows open inside Electron, but by default Teams for Linux opens links in an external browser.
