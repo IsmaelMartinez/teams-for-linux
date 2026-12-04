@@ -58,7 +58,7 @@
     "electron-store": "11.0.2",
     "electron-updater": "^6.8.11",
     "electron-window-state": "5.0.3",
-    "mqtt": "^5.16.1",
+    "mqtt": "^5.17.0",
     "yargs": "^18.2.0"
   },
   "devDependencies": {
@@ -67,7 +67,7 @@
     "@playwright/test": "1.65.1",
     "electron": "45.5.0",
     "electron-builder": "26.15.7",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "http-server": "^14.1.1",
     "xml2js": "^0.6.2"
