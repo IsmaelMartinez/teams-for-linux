@@ -43,6 +43,7 @@ const {
 } = require("../helpers/teamsHosts");
 const { keepMsalEncryptionCookiePersistent } = require("./msalCookiePersistence");
 const { isUrlPreviewRequest } = require("./urlPreviewBlock");
+const { AppTabsManager, isM365AppUrl } = require("../appTabs");
 const {
   inAppLinkWindowOptions,
   isInAppSignInUrl,
@@ -60,6 +61,7 @@ const DEFAULT_SCREEN_SHARING_THUMBNAIL_CONFIG = {
 };
 
 let iconChooser;
+let appTabs = null;
 let intune;
 let isControlPressed = false;
 // ProfilesManager handle threaded through onAppReady so the Menus
@@ -926,6 +928,8 @@ exports.takeColdStartLink = launchLinkHold.take;
 exports.releaseStartupHold = function releaseStartupHold() {
   const url = launchLinkHold.release();
   if (url && window && !window.isDestroyed()) {
+    // The link targets Teams; an app tab on top would hide it.
+    appTabs?.showTeams();
     openDeepLink(url, window.webContents).catch(() => {
       console.debug('[DEEPLINK] navigation failed');
     });
@@ -1005,7 +1009,16 @@ exports.getWindow = function () {
 };
 
 exports.performIncomingCallAction = function (action) {
-  return browserWindowManager?.performIncomingCallAction(action) === true;
+  const handled = browserWindowManager?.performIncomingCallAction(action) === true;
+  // An accepted call opens in Teams; an app tab on top would hide it.
+  if (handled && action !== "DECLINE") appTabs?.showTeams();
+  return handled;
+};
+
+// Bring Teams in front of any open app tab, for Teams-targeted actions such
+// as a notification click.
+exports.showTeamsTab = function () {
+  appTabs?.showTeams();
 };
 
 exports.bindDisplayMediaHandler = bindDisplayMediaHandler;
@@ -1040,6 +1053,8 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
       // held for its first load instead of landing on the root window.
       if (!launchLinkHold.offer(url)) {
         target = resolveDeepLinkTarget();
+        // The link targets Teams; an app tab on top would hide it.
+        appTabs?.showTeams();
         openDeepLink(url, target).catch(() => {
           console.debug("[DEEPLINK] navigation failed");
         });
@@ -1401,6 +1416,11 @@ function onNewWindow(details) {
     // open-externally behaviour via secureOpenLink below.
     triggerPopupRecovery('Direct login popup intercepted');
     return { action: "deny" };
+  } else if (appTabs && isM365AppUrl(details.url)) {
+    // App launcher links (Outlook, Word, OneDrive, ...) open as tabs in the
+    // app tab bar, sharing the Teams sign-in, instead of the default browser.
+    appTabs.open(details.url);
+    return { action: "deny" };
   }
 
   return secureOpenLink(details);
@@ -1489,6 +1509,11 @@ function addEventHandlers() {
   });
 
   window.on("page-title-updated", onPageTitleUpdated);
+  appTabs = new AppTabsManager(window, {
+    userAgent: config.chromeUserAgent,
+    // Links leaving an app tab honour urlHandling.defaultHandler, as Teams' do.
+    openExternal: (url) => openInBrowser({ url }),
+  });
   window.webContents.setWindowOpenHandler(onNewWindow);
   // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)
   // and in-app sign-in popups on their sign-in hosts (openerWebPreferences.js).
