@@ -525,6 +525,22 @@ InTune SSO uses a nested `auth.intune` configuration:
 
 Report-only Content Security Policy headers are automatically stripped for all non-Teams domains. This is necessary because Electron's `contextIsolation: false` setting (required for Teams DOM access) erroneously enforces report-only CSP as blocking, which breaks third-party SSO providers like Symantec VIP. No configuration is needed.
 
+#### Okta FastPass and other local sign-in apps
+
+Okta FastPass talks to the Okta Verify app on your machine over `localhost`. Teams for Linux only grants that to Teams and Microsoft sign-in pages, so an Okta sign-in page shows "Okta FastPass requires network permission". List the sign-in origin to allow it.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `auth.allowLoopbackFor` | `array` | `[]` | Exact https origins allowed to reach apps on this machine over localhost. Grants only that permission, never camera, microphone, notifications or opening other apps. No wildcards, paths or plain http. Restart to apply |
+
+```json
+{
+  "auth": {
+    "allowLoopbackFor": ["https://yourorg.okta.com"]
+  }
+}
+```
+
 #### WebAuthn / FIDO2 Security Keys
 
 Hardware security key authentication (YubiKey, SoloKeys, etc.) for Microsoft Entra ID login. On Linux, Electron's Chromium lacks native WebAuthn hardware support, so this module intercepts `navigator.credentials` calls and routes them to `fido2-tools`. On macOS and Windows, Electron handles WebAuthn natively and this feature is not needed.
