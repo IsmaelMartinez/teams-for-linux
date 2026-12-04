@@ -112,7 +112,7 @@ Sleep is decided per tab rather than by a fixed limit on the number of tabs. Whi
   - Selecting it creates a new view and loads the recorded URL, so it comes back signed in from the shared session.
   - The Teams tab and the selected tab never go to sleep.
 - **Keep awake, per tab.** Each tab has a "Keep this tab awake" toggle in its context menu (right-click, or `Shift+F10` / the Menu key on a focused tab), and a kept-awake tab shows a small marker in the bar.
-  - The choice is remembered per account and per host, so the next Outlook tab in that account is kept awake too. It is stored with `electron-store` under the profile's id, alongside other per-profile state, and seeded from `appTabs.keepAwakeHosts`.
+  - The choice is remembered per account and per host, so the next Outlook tab in that account is kept awake too. It is stored with `electron-store` under the profile's id, alongside other per-profile state, and seeded from `appTabs.keepAwakeHosts`. Removing a profile deletes its entries.
   - A kept-awake tab is never put to sleep, and its notifications and live updates keep working while it is hidden.
 - **No hard cap.** There is no limit on the number of open tabs. Memory is bounded by what the user keeps awake: sleeping tabs cost only their entry in the bar.
 - **Measurement.** Electron has no discard API, so unloading means closing and recreating the view. The e2e case records `process.getProcessMemoryInfo` before and after an unload.
@@ -122,7 +122,7 @@ Sleep is decided per tab rather than by a fixed limit on the number of tabs. Whi
 - The bar UI.
 - Notification clicks, deep links and incoming-call actions switch back to the Teams tab.
 - Keyboard shortcuts:
-  - `Ctrl+W` closes a tab.
+  - `Ctrl+W` closes a tab. A user close (the X, middle-click, `Ctrl+W`) uses `webContents.close({ waitForBeforeUnload: true })`. When the page objects, a `will-prevent-unload` handler asks Leave or Stay, and the tab leaves the bar only once its webContents is destroyed. The sleep close sets a flag on the tab first, so the prompt never shows for a hidden tab.
   - `F5` and `Ctrl+R` reload the tab, not Teams.
   - `Alt+←` and `Alt+→` go back and forward (`Cmd+[` and `Cmd+]` on macOS).
 - Light and dark themes.

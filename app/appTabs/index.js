@@ -1,4 +1,4 @@
-const { WebContentsView, ipcMain, shell } = require("electron");
+const { WebContentsView, dialog, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const { isM365AppUrl, launchKeyOf } = require("./m365Urls");
 const { registerAppTabContents } = require("./registry");
@@ -84,6 +84,7 @@ class AppTabsManager {
   #nextId = 1;
   #listeners = [];
   #openExternal;
+  #disposed = false;
 
   /**
    * @param {Electron.BrowserWindow} window - The main Teams window
@@ -162,6 +163,12 @@ class AppTabsManager {
       tab.favicon = favicons.find((icon) => icon.startsWith("https:")) ?? null;
       this.#pushState();
     });
+    // Without a handler a page's beforeunload (an unsent draft, unsaved
+    // changes) cancels a close or reload silently; ask the user instead.
+    webContents.on("will-prevent-unload", (event) => this.#confirmLeave(event, tab));
+    // A tab leaves the bar only once its page has actually closed, so a close
+    // the user cancels at the prompt keeps it.
+    webContents.once("destroyed", () => this.#removeTab(tab));
 
     view.setVisible(false);
     this.#window.contentView.addChildView(view);
@@ -205,14 +212,50 @@ class AppTabsManager {
     this.#pushState();
   }
 
-  /** @param {string} id - An app tab id */
+  /**
+   * Ask an app tab to close. The page's beforeunload runs first; when it
+   * objects (unsaved work) the user is asked to leave or stay, and the tab is
+   * removed from the bar only once its contents are destroyed.
+   * @param {string} id - An app tab id
+   */
   close(id) {
-    const index = this.#tabs.findIndex((tab) => tab.id === id);
-    if (index === -1) return;
-    const [tab] = this.#tabs.splice(index, 1);
-    this.#destroyTab(tab);
+    const tab = this.#tabs.find((candidate) => candidate.id === id);
+    if (!tab) return;
+    if (tab.view.webContents.isDestroyed()) {
+      this.#removeTab(tab);
+      return;
+    }
+    tab.view.webContents.close({ waitForBeforeUnload: true });
+  }
 
-    if (this.#activeId === id) {
+  #confirmLeave(event, tab) {
+    // Show the page the prompt is about, which may be a background tab.
+    if (this.#activeId !== tab.id) this.select(tab.id);
+    const choice = dialog.showMessageBoxSync(this.#window, {
+      type: "question",
+      buttons: ["Leave", "Stay"],
+      defaultId: 1,
+      cancelId: 1,
+      title: "Leave page?",
+      message: "Leave this page?",
+      detail: "Changes you made may not be saved.",
+    });
+    // preventDefault ignores the page's beforeunload, letting the close or
+    // reload go ahead.
+    if (choice === 0) event.preventDefault();
+  }
+
+  #removeTab(tab) {
+    const index = this.#tabs.indexOf(tab);
+    if (index === -1 || this.#disposed) return;
+    this.#tabs.splice(index, 1);
+    try {
+      this.#window.contentView.removeChildView(tab.view);
+    } catch {
+      // The window is already gone.
+    }
+
+    if (this.#activeId === tab.id) {
       // Fall back to the tab on the left, as browsers do; Teams if none.
       const neighbour = this.#tabs[Math.max(0, index - 1)];
       this.#activeId = neighbour ? neighbour.id : TEAMS_TAB_ID;
@@ -384,16 +427,8 @@ class AppTabsManager {
     this.#listeners.push(() => emitter.removeListener(eventName, handler));
   }
 
-  #destroyTab(tab) {
-    try {
-      this.#window.contentView.removeChildView(tab.view);
-    } catch {
-      // The window is already gone.
-    }
-    if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
-  }
-
   #dispose() {
+    this.#disposed = true;
     ipcMain.removeListener("app-tabs-select", this.#onSelect);
     ipcMain.removeListener("app-tabs-close", this.#onClose);
     ipcMain.removeListener("notification-web-clicked", this.#onTeamsNotificationClick);
