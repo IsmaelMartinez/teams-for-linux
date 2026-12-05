@@ -14,6 +14,505 @@
   <url type="bugtracker">https://github.com/IsmaelMartinez/teams-for-linux/issues</url>
   <launchable type="desktop-id">com.github.IsmaelMartinez.teams_for_linux.desktop</launchable>
   <releases>
+    <release version="2.35.0" date="2026-12-05">
+      <description>
+        <ul>
+          <li>#2476: custom stickers MVP (#2550)</li>
+          <li>add discoverable user themes (#3081)</li>
+          <li>add session D-Bus controls and Teams state signals (#3059)</li>
+          <li>auth: add auth.allowLoopbackFor for Okta FastPass (#3295)</li>
+          <li>auth: add auth.basic.hosts to choose which servers receive basic auth credentials (#3242)</li>
+          <li>auth: experimental browser backend for phone passkeys on Linux (#3260)</li>
+          <li>auth: pre-fill Microsoft web sign-in credentials (#2761) (#2798)</li>
+          <li>ci: open the Flathub beta bump PR automatically after a pre-release (#2930) (b2029d5), closes #2880</li>
+          <li>clientCertificate: add Linux smartcard PIN dialog and secure prompt (#2659)</li>
+          <li>config: add platform.disableUrlPreviews to keep pasted links as plain URLs (#3234)</li>
+          <li>config: add shortcuts and storage namespaces, deprecate their flat names (#2859)</li>
+          <li>config: add the ten remaining new nested namespaces and deprecate their flat names (#2897)</li>
+          <li>config: add toNestedConfigFile to migrate flat keys to nested (#2914)</li>
+          <li>config: default followSystemTheme to true (#2566)</li>
+          <li>config: generate config docs + schema from a single source (#2597 Phase 1) (#2604)</li>
+          <li>config: move the last 18 flat options into notifications, idleDetection, network and auth (#3142) (659b81a), closes #3140 #2842</li>
+          <li>config: offer the migrated config from the Settings menu (#2915)</li>
+          <li>config: show deprecated options once at startup and honour nested names from CLI and env (#3143)</li>
+          <li>copy a chosen app icon into the user icon theme (#3031)</li>
+          <li>dbus: add ResetStatus to clear forced presence (#3230)</li>
+          <li>dbus: add SetStatus presence control (#3178)</li>
+          <li>dbus: publish call participants and who is speaking (#3214)</li>
+          <li>dbus: support distinct service names for separate instances (#3094)</li>
+          <li>deeplink: put the caret in the compose box after an in-page route (#2991)</li>
+          <li>deps: upgrade to Electron 44.9.0 and drop the armv7l builds (#2995)</li>
+          <li>docs: interactive config explorer (#2597 Phase 2) (#2606)</li>
+          <li>download: save options, policy-block notification, device-switch guard (#2652)</li>
+          <li>downloads: drive taskbar progress bar during downloads (#2512) (#2514)</li>
+          <li>downloads: notify on download completion (#2512) (#2513)</li>
+          <li>linux: background portal integration for Flatpak (#2815) (#2826)</li>
+          <li>logging: name slow-link chunk failures and time the initial load (#3009)</li>
+          <li>macos: Dock presence overlay and Apple Silicon performance switches (#2653)</li>
+          <li>media: add media.microphone.ignoreSystemMute to decouple Teams mute from OS mic mute (#2695)</li>
+          <li>menu: add Open config file and Open config folder to Settings (#2893)</li>
+          <li>menus: add a menu option to choose a custom app icon (#2895)</li>
+          <li>mqtt: add configurable media topic names and mute/unmute commands (#2608)</li>
+          <li>mqtt: add leave command to hang up the active call (#3002)</li>
+          <li>mqtt: emit camera-state-changed from renderer for MQTT publishing (#2582)</li>
+          <li>mqtt: meeting-started detection first pass (#2587) (#2757)</li>
+          <li>mqtt: publish incoming-call topic for ring/invite events (#2572)</li>
+          <li>mqtt: publish microphone state to {topicPrefix}/microphone (#2497)</li>
+          <li>mqtt: publish the ringing call's caller to incoming-call/caller (#3022)</li>
+          <li>multi-account: a notification click switches to the profile that raised it (ADR-020 Phase 2) (#3218)</li>
+          <li>multi-account: Add-profile dialog with first-run bootstrap fix (#2496)</li>
+          <li>multi-account: aggregate unread across profiles into one tray badge (ADR-020 Phase 2) (#2980)</li>
+          <li>multi-account: attribute descendants + profile-view window-open policy (ADR-020 Phase 2) (#2916)</li>
+          <li>multi-account: bottom-left profile switcher pill (ADR-020 Phase 1c.2) (#2661)</li>
+          <li>multi-account: Manage-profiles dialog with rename + remove (#2510)</li>
+          <li>multi-account: per-profile notification and sound switches (#3198)</li>
+          <li>multi-account: pin profiles + Ctrl+Alt+1…5 switch shortcuts (ADR-020 Phase 1c.2) (#2787)</li>
+          <li>multi-account: sender→profile attribution map (ADR-020 Phase 2 foundation) (#2865)</li>
+          <li>multi-account: unread indicators on the switcher pill (#3130)</li>
+          <li>notifications: add electron.clickAction config for window restore (#2660)</li>
+          <li>notifications: add notifications.timeoutType opt-in (#2521)</li>
+          <li>notifications: size, position, margin and style options for custom toasts (#3201)</li>
+          <li>run native wayland by default on deb, rpm and appimage (#3129)</li>
+          <li>screen-sharing: double-click a picker tile to start sharing (#3036)</li>
+          <li>screenSharing: full-window picker overlay with detail panel (#2524) (#2543)</li>
+          <li>tray: overlay the presence status on the tray icon (#3102)</li>
+          <li>triage-bot: seed .github/hats.md taxonomy (#2548)</li>
+          <li>webauthn: FIDO2 hardware security key support for Linux (#802) (#2357)</li>
+          <li>webauthn: log timeout, phase timings and page aborts (#2785)</li>
+          <li>webauthn: show a prompt while waiting for a security key touch (#2779)</li>
+          <li>window: add an integrated title bar with client-side decorations (#3174)</li>
+          <li>window: add minimizeOnClose option (#2623)</li>
+          <li>#2383: also setDesktopName so --class reaches X11 + Wayland (#2569)</li>
+          <li>#2534: route getDisplayMedia through in-app picker on Wayland (f38f28e), closes #2534</li>
+          <li>auth: cover MCAS proxy suffix in cookie-domain matching (#2488)</li>
+          <li>auth: default keepMsalCacheEncryptionCookie to on (#2850)</li>
+          <li>auth: don't divert main-frame navigations through about:blank handler (#2605) (0853c9d), closes #2591</li>
+          <li>auth: forward pre-login-noise auth signals to reauth recovery (#2688)</li>
+          <li>auth: gate in-app reauth recovery behind reauthRecovery.enabled (#2633)</li>
+          <li>auth: gate worker UPR recovery behind reauthRecovery opt-in (#2629)</li>
+          <li>auth: intercept login popups to trigger in-app recovery (#2622)</li>
+          <li>auth: keep msal cookie persistence on when a partial auth block omits it (#2928)</li>
+          <li>auth: Keep msal.cache.encryption cookie on restart (#2780)</li>
+          <li>auth: keep msal.cache.encryption persistent on every profile session (#3193)</li>
+          <li>auth: load teams again when sign-out lands on microsoft's signed-out page (#3169)</li>
+          <li>build: exclude the compiled cbor-extract from the package instead of deleting it after packing (#3209)</li>
+          <li>build: macOS Build System &amp; architecture (#2900)</li>
+          <li>build: ship the prebuilt cbor-extract instead of the runner-compiled copy (#3194)</li>
+          <li>cap the window icon so x11 does not drop it (#3030)</li>
+          <li>certificate: apply customCACertsFingerprints to every TLS verification (#2778)</li>
+          <li>ci: bump electron-builder 26.15.3 -&amp;gt; 26.15.7 to fix DOA snap builds (#2756)</li>
+          <li>ci: extract Electron binary with system unzip (e2e) (#2594)</li>
+          <li>ci: install elfutils for the flatpak smoke build (#2856)</li>
+          <li>ci: pin electron-builder to 26.8.1 to restore Windows exe build (#2697)</li>
+          <li>ci: use honest release-please PR header (#2648)</li>
+          <li>config: deep-merge object option defaults and system/user config (#3014)</li>
+          <li>config: say where to find Show Updated Config in the deprecation warning (#3217)</li>
+          <li>connection: clear service workers after a main-frame ERR_FAILED (#3145)</li>
+          <li>connection: don't reload when Teams redirects the initial load (#3154) (d988e1b), closes #3152</li>
+          <li>customCSS: swallow expected executeJavaScript rejections (#2540)</li>
+          <li>deeplink: keep a running call through the fallback, on any Teams host (#2988)</li>
+          <li>deeplink: route /meet/ links in page instead of reloading (#3267)</li>
+          <li>deeplink: take a document title change as in-page route consumption (#2985)</li>
+          <li>deps: bump cross-spawn to 7.1.2 for GHSA-ghv9-86vm-4v8m (#3298)</li>
+          <li>deps: bump docs-site deps to patched versions (Dependabot) (#2674)</li>
+          <li>deps: bump electron to 45.3.2 to stop the screen share crash (#3213)</li>
+          <li>deps: bump nanoid in docs-site lockfile to clear advisory #211 (#2827)</li>
+          <li>deps: bump qs and ws in docs-site to resolve security alerts (#2573)</li>
+          <li>deps: bump transitive mermaid to 11.15.0 (4 medium CVEs) (#2525)</li>
+          <li>deps: refresh docs-site lockfile to clear http-proxy-middleware advisory (#2823)</li>
+          <li>docs-site: override tinypool to 2.x for GHSA-5gmw-xhrv-c9v3 / GHSA-85c8-ppgw-ccpr (#3104)</li>
+          <li>downloads: disable QUIC to fix concurrent SharePoint downloads (#2518) (#2520)</li>
+          <li>drag-drop: restore File.path on dropped files for Teams uploads (#2679)</li>
+          <li>flatpak: keep the background portal from deleting autostart entries (#2937)</li>
+          <li>frameless: update no-drag selectors for Teams top-bar restructure (#2704)</li>
+          <li>graph: follow @odata.nextLink so get-calendar returns every event (#3207)</li>
+          <li>idle: stop hard-exiting on SIGINT/SIGTERM so shutdown flushes storage (#2743)</li>
+          <li>intune: stop waiting on a broker that never answers (#3255)</li>
+          <li>ipc: contain errors thrown by IPC event listeners (#3241)</li>
+          <li>ipc: make a pending once() listener removable through the security wrapper (#3055)</li>
+          <li>links: catch openExternal rejection so unknown schemes don't exit the app (#3049)</li>
+          <li>links: limit links opened outside the app to web, mail, phone and Teams schemes (#3240)</li>
+          <li>lint: lint the whole repo and fix the errors it surfaces (#3015)</li>
+          <li>logging: down-level pre-login auth-noise from renderer (#2564) (8de3b2d), closes #2560</li>
+          <li>logging: keep config strings, MQTT topics and link URLs out of the logs (#3249)</li>
+          <li>logging: remove #2587 debug instrumentation that shipped in 2.15.0 (#2814)</li>
+          <li>logging: run renderer log fields through full PII sanitizer (#2562) (bff6d22), closes #2560</li>
+          <li>logging: stop logging notification text and page DOM (#2819)</li>
+          <li>macos: use 256x256 source for the dock icon (#2563) (8f96c66), closes #2560</li>
+          <li>mainAppWindow: clear every profile partition on startup (#2868)</li>
+          <li>media: give the Document PiP popup a per-launch frame name (#3111)</li>
+          <li>media: let the user resize and maximize the meeting pop-out (#3251)</li>
+          <li>media: match the PiP popup's sandbox to its opener and keep it on about:blank (#3254)</li>
+          <li>media: restore audio-level mute detection (#3125)</li>
+          <li>media: restore meeting pop-out by replacing Document Picture-in-Picture (#3107) (7dee649), closes #3106</li>
+          <li>menus: clear every profile partition on Quit (Clear Storage) (#2864)</li>
+          <li>menus: honour clearStorageData when quitting with clear storage (#2861)</li>
+          <li>menus: limit hidden-menubar accelerators to profile switching (#2821) (#2824)</li>
+          <li>mqtt: recognize phone and call-queue calls as incoming calls (#3021) (a17c77f), closes #3019</li>
+          <li>multi-account: inject the screen-sharing script into profile views (#2981)</li>
+          <li>multi-account: keep overlay views sized to the window after maximize/restore (#3257)</li>
+          <li>multi-account: keep profile views attached so switched-to profiles take input (#3061)</li>
+          <li>multi-account: open external links and Join Meeting in the active profile (#3262)</li>
+          <li>multi-account: rebind screen-share handler per profile session (#2533) (f980dfc), closes #2529</li>
+          <li>multi-account: refocus the active profile when the window regains focus (#3065)</li>
+          <li>multi-account: window title follows the active profile (#3069)</li>
+          <li>name nested CA option in untrusted cert log (#3307) (cb94933), closes #3305</li>
+          <li>navigation: keep back/forward working after Teams top-bar restructure (#2672)</li>
+          <li>net: add timeout to connectivity probes to prevent hang after resume (#2635)</li>
+          <li>network: bound the connectivity sweep so a hung probe cannot stall startup (#2816)</li>
+          <li>network: don't show blank page on network drop, and dont reload on network resume (#2969)</li>
+          <li>network: treat ERR_TIMED_OUT as recoverable so the retry loop survives (#2876) (21a8ed2), closes #2875</li>
+          <li>notifications: keep electron notifications alive so clicks from the list still work (#3126)</li>
+          <li>notifications: load sender avatars for electron notifications (#2809)</li>
+          <li>notifications: relay notification clicks so Teams opens the sending chat (#2903)</li>
+          <li>notifications: show Teams for Linux as the notification title on Linux (#2898)</li>
+          <li>notifications: use options.title for web and custom paths (#2789)</li>
+          <li>packaging: declare ALSA and libgbm in the .deb Depends (#3070)</li>
+          <li>packaging: recommend fido2-tools in deb and rpm packages (#2887)</li>
+          <li>paste: restore File.path on pasted files so Teams uploads accept them (#2790)</li>
+          <li>preload: serialize object-shaped unhandled rejections (#2561) (6720768), closes #2560</li>
+          <li>prevent double notification sound and handle dismiss event (#2411) (#2414)</li>
+          <li>protocol: handle web+msteams links from the Teams launcher (#3162)</li>
+          <li>publish unread count over LauncherEntry with packaging-aware desktop URI (badge) (#2970)</li>
+          <li>resolve SonarCloud bug and vulnerability findings (#2766)</li>
+          <li>restore --ozone-platform=x11 default in package.json (#2511)</li>
+          <li>screen-sharing: pass picker source directly to avoid Wayland ID mismatch (#2755)</li>
+          <li>screen-sharing: use the full resolution when screen sharing (#2935) (3f95932), closes #2933</li>
+          <li>security: block webview attach and validate sticker import bytes (#3053)</li>
+          <li>security: grant device permissions only to Teams, sign-in and app pages (#3185)</li>
+          <li>security: harden the preload IPC surface and keep credentials out of the renderer (#3184)</li>
+          <li>security: recognize MCAS-proxied Teams origins (#3237)</li>
+          <li>security: stop leaking ipcRenderer and pin picker IPC to app pages (#3054)</li>
+          <li>snap: bundle libpipewire so Wayland screen sharing uses PipeWire (#3181)</li>
+          <li>snap: isolate fontconfig cache to prevent square font rendering (#3103)</li>
+          <li>snap: pin electron-builder to 26.14.0 to restore snap launch (#2686)</li>
+          <li>snap: revert core22 -&amp;gt; core24 migration (#2758) (#2906)</li>
+          <li>snap: stop the desktop launcher aborting before Electron starts (#2948)</li>
+          <li>sonar: exclude declarative config schema from duplication checks (#2793)</li>
+          <li>speakingindicator: move the indicator above the sticker button (#3211)</li>
+          <li>startup: disable UsePortalAccentColor on Linux so the OS dark theme is followed (#3071) (d308758), closes #3023</li>
+          <li>theme: revert followSystemTheme default to false (#2732)</li>
+          <li>theme: stop setting followOsTheme to prevent GraphQL rejection (#2673)</li>
+          <li>tray: clear badge reliably by widening title observation and fixing update race (#2643)</li>
+          <li>ui: point dialog placeholders at teams.cloud.microsoft (#2797)</li>
+          <li>webauthn: allow extra login origins via auth.webauthn.extraOrigins (#2945)</li>
+          <li>webauthn: ask for a single security key touch (#2889) (7291364), closes #2922</li>
+          <li>webauthn: give reconstructed authenticator responses their real prototypes (#2890)</li>
+          <li>webauthn: hide webauthn from the page when no key backend will answer (#3245)</li>
+          <li>webauthn: keep native WebAuthn when a security key is plugged in (#3264)</li>
+          <li>webauthn: log a hint when a subframe is skipped from the allowlist (#3052)</li>
+          <li>webauthn: resolve discoverable sign-ins via credential management (#2917)</li>
+          <li>webauthn: return PublicKeyCredential-compatible responses (#2878)</li>
+          <li>webauthn: sign the iframe's own origin for relayed ceremonies (#2828) (#2829)</li>
+          <li>webauthn: survive the FIDO2 PIN landing on an exited child (#2921)</li>
+          <li>webauthn: wait for a security key instead of failing when none is plugged in (#3168)</li>
+          <li>window: enforce a minimum window size to prevent a 1x1 restore (#3003)</li>
+          <li>window: show app.title in the window title to tell instances apart (#3038)</li>
+          <li>windows: match in-app link popups' sandbox to their opener (#3285)</li>
+          <li>bound timestamp polling, cache tray base icon, parallelise cache scans (#2837)</li>
+          <li>deeplink: route deep links in page instead of reloading (#2950)</li>
+          <li>config: aggregate deprecation warnings into one message (#2858)</li>
+          <li>config: remove six deprecated config keys (#2567)</li>
+          <li>dialogs: use shared createDialogWindow in JoinMeetingDialog (#2507)</li>
+          <li>ipc: remove IPC handlers and page methods that nothing calls (#3247)</li>
+          <li>multi-account: scope custom-background URL per instance; close out Phase 1 audit docs (#2626)</li>
+          <li>remove explicit ozone-platform default (#2506)</li>
+          <li>security: name every Teams and Microsoft host list in one module (#3273)</li>
+          <li>startup: check disable-features tokens through a Set (#3079)</li>
+          <li>add missing commands and CI gotchas to CLAUDE.md (#2882)</li>
+          <li>add privacy and data protection statement (#2742) (189a26d), closes #2741</li>
+          <li>add vylen linux install/remove instruction (#2559)</li>
+          <li>ADR catch-up, research index retirement and documentation sweep (#3196)</li>
+          <li>adr: add ADR 028 rejecting OTC pre-fill on third-party IdPs (#2881) (d639b42), closes #2869</li>
+          <li>adr: add ADR-028 to the docs sidebar (#2884) (cfe4ce9), closes #2609</li>
+          <li>adr: add the unsandboxed popup rule to ADR-035 (#3244)</li>
+          <li>adr: ADR-025 config option naming convention (#2836)</li>
+          <li>adr: ADR-026 performance audit outcomes (#2838)</li>
+          <li>adr: ADR-029 configuration schema as single source of truth (#2956)</li>
+          <li>adr: ADR-030 Graph API access via the Teams session token (#2957)</li>
+          <li>adr: ADR-031 keep the ozone-platform x11 default on Wayland (#2958)</li>
+          <li>adr: ADR-032 opt-in secondary window for calls, supersedes ADR-010 (#3000)</li>
+          <li>adr: fold the FIDO2 touch prompt research into ADR-021 (#2952)</li>
+          <li>adr: leave the rename mechanism undecided in ADR-025 (#2843)</li>
+          <li>adr: mark ADR-018 superseded now the triage bot is retired (#3191)</li>
+          <li>adr: record why the flat-name removal moved to 2.36.0 (#3222)</li>
+          <li>adr: update statuses for ADR-012, 014, 019, 020, 021, 022 and refresh the index (#2955)</li>
+          <li>appimage: note that libfuse2 is no longer required from 2.30.0 (#3186)</li>
+          <li>certificate: document NSS trust store for TLS-inspecting proxies (#2776)</li>
+          <li>claude: add homepage convention (#2519)</li>
+          <li>config: config-file validation, generated docs and explorer for #2597 phases 3a/4 (#2642)</li>
+          <li>config: phase 0 of config/docs UX initiative (#2597) (#2602)</li>
+          <li>config: record #2597 phase 3b plan, migration as optional companion (#2657)</li>
+          <li>correct stale ADR status and upstream claims, add multi-account roadmap entry (#2923)</li>
+          <li>dbus: explain how to write a device bridge on the control API (#3153)</li>
+          <li>describe versions relative to the release stream instead of hard-coded numbers (#3199)</li>
+          <li>documentation cleanup and HA discovery docs (#2575)</li>
+          <li>fix dead Electron accelerator links (#3228)</li>
+          <li>fix debug --logConfig flag and sample config.json (#3306)</li>
+          <li>flatpak: document the TimeoutStopSec workaround for the slow shutdown (#3223)</li>
+          <li>idle: document driving the idle state file on Wayland (#2873) (d57d352), closes #2851</li>
+          <li>install: document the beta apt/rpm channel for pre-releases (#2638) (d53d0f3), closes #2637</li>
+          <li>link the community headset bridge and fix two shortcut rows (#3195)</li>
+          <li>move CLAUDE.md to AGENTS.md (ADR-036) (#3197)</li>
+          <li>move repository install instructions to the dedicated webpage (#2619)</li>
+          <li>mqtt: retire the incoming-call plan now meeting-start detection has shipped (#2954)</li>
+          <li>multiple-instances: link a community KDE tray tool for separate instances (#3020)</li>
+          <li>notifications,wayland: GNOME workaround for #2411, restore ozone x11 default (#2547)</li>
+          <li>release: describe the automated Flathub beta bump (#2989)</li>
+          <li>research documentation cleanup (#2769)</li>
+          <li>research: documentation, contributing, and config UX (#2598)</li>
+          <li>research: FIDO2 touch-prompt feasibility note (#2631) (#2634)</li>
+          <li>research: prune stale research and surface orphaned docs in sidebar (#2503)</li>
+          <li>research: retire the custom stickers external-sources research (#2953)</li>
+          <li>research: smartcard/NSS PIN dialog feasibility for client-cert auth (#2641) (0cbd31a), closes #2639</li>
+          <li>roadmap: capture 2026-05-07 ozone-platform default reset session (#2509)</li>
+          <li>roadmap: note in-review download, macOS, and device-switch work (#2655)</li>
+          <li>roadmap: phone passkeys now work through the browser backend (#3271)</li>
+          <li>roadmap: record smartcard PIN dialog under awaiting user feedback (#2739)</li>
+          <li>roadmap: track WebAuthn on Linux and the Flatpak libfido2 bundle (#3024) (d6a427e), closes #3008</li>
+          <li>roadmap: trim to themes, principles, and parked work (#2539)</li>
+          <li>security: align the security docs with the code and drop the unused token encryption path (#3248)</li>
+          <li>troubleshooting: add Ubuntu Unity system-tray workaround (#2680) (#2693)</li>
+          <li>troubleshooting: add XWayland screen sharing issue (#3088)</li>
+          <li>troubleshooting: describe the insert-key prompt on the stuck passkey screen (#3227)</li>
+          <li>troubleshooting: document Google sign-in user-agent workaround (#2670)</li>
+          <li>troubleshooting: document hardware-observe fix for snap netlink denials (#3097) (d1643b4), closes #3096</li>
+          <li>troubleshooting: explain the stuck passkey sign-in screen (#3109)</li>
+          <li>troubleshooting: link browser extensions that open calendar meeting links in the app (#3268)</li>
+          <li>troubleshooting: note tenants that only accept a passkey or security key (#3243)</li>
+          <li>troubleshooting: update fontconfig cache clearing steps (#3093)</li>
+          <li>update ADR-026 and roadmap for merged portal and perf work (#2857)</li>
+          <li>update camera topic and MQTT status to shipped (#2585)</li>
+          <li>bump checkout to Node 24 and make e2e non-blocking for packaging (#2595)</li>
+          <li>clear the awaiting-feedback label on inline replies from fork PRs (#2993)</li>
+          <li>docs: bound the docs build with timeout-minutes (#2852)</li>
+          <li>fail the audit on high advisories in production dependencies (#3308)</li>
+          <li>flatpak: fix the smoke build's app module and use Flathub's builder (#3118)</li>
+          <li>flatpak: smoke build on release tags, document the beta remote (#2853)</li>
+          <li>gate packaging jobs on e2e_tests (#2545)</li>
+          <li>group the codeql-action bumps so init, autobuild and analyze move together (#3313)</li>
+          <li>guard release-please PR output against empty step env (#3017)</li>
+          <li>labels: ignore maintainer replies and cover PRs in awaiting-feedback removal (#2896)</li>
+          <li>release-please: flag draft releases in the created-release comment (#2700)</li>
+          <li>release: attest release artifacts and pin the remaining actions (#3272)</li>
+          <li>sign the release rpms so RPM 6 installs them (#3316)</li>
+          <li>snap: pin arm64 snapcraft below 9.0.0 to fix the snap build (#2649)</li>
+          <li>snap: pin snapcraft to 8.x in release workflow (#2696)</li>
+          <li>snap: set the store credential only on the steps that publish (#3246)</li>
+          <li>stale: exempt good first issue and help wanted issues from auto-close (#2960)</li>
+          <li>preload: guard modulesRequiringIpc against regression (#1902) (#2546)</li>
+          <li>add osv-scanner configuration (#2846)</li>
+          <li>config: move the flat-name removal from 2.32.0 to 2.36.0 (#3219)</li>
+          <li>deps-dev: bump @humanfs/node from 0.16.7 to 0.16.8 (#2941)</li>
+          <li>deps-dev: bump @playwright/test in the minor-and-patch group (#2526)</li>
+          <li>deps-dev: bump @playwright/test in the minor-and-patch group (#2977)</li>
+          <li>deps-dev: bump @xmldom/xmldom from 0.8.13 to 0.8.15 (#2943)</li>
+          <li>deps-dev: bump brace-expansion from 1.1.18 to 1.1.21 (#3040)</li>
+          <li>deps-dev: bump electron (#3283)</li>
+          <li>deps-dev: bump electron from 41.6.1 to 41.7.1 (#2583)</li>
+          <li>deps-dev: bump electron from 41.7.1 to 42.3.0 (#2589)</li>
+          <li>deps-dev: bump electron from 42.5.1 to 42.7.0 (#2740)</li>
+          <li>deps-dev: bump electron from 42.9.3 to 43.7.0 (#2975) (7657aa8), closes #2927</li>
+          <li>deps-dev: bump electron from 44.9.0 to 44.9.1 (#3137)</li>
+          <li>deps-dev: bump electron in the minor-and-patch group (#2685)</li>
+          <li>deps-dev: bump eslint (#3170)</li>
+          <li>deps-dev: bump follow-redirects from 1.16.0 to 1.16.1 (#3122)</li>
+          <li>deps-dev: bump follow-redirects from 1.16.1 to 1.16.2 (#3159)</li>
+          <li>deps-dev: bump globals (#3062)</li>
+          <li>deps-dev: bump http-cache-semantics from 4.2.0 to 4.3.0 (#3072)</li>
+          <li>deps-dev: bump qs from 6.14.2 to 6.15.2 (#2568)</li>
+          <li>deps-dev: bump qs from 6.16.0 to 6.17.1 (#3156)</li>
+          <li>deps-dev: bump the minor-and-patch group with 2 updates (#2612)</li>
+          <li>deps-dev: bump the minor-and-patch group with 2 updates (#2709)</li>
+          <li>deps-dev: bump the minor-and-patch group with 2 updates (#2820)</li>
+          <li>deps-dev: bump the minor-and-patch group with 2 updates (#2961)</li>
+          <li>deps-dev: bump the minor-and-patch group with 2 updates (#3100)</li>
+          <li>deps-dev: bump the minor-and-patch group with 3 updates (#2690)</li>
+          <li>deps-dev: bump the minor-and-patch group with 3 updates (#3250)</li>
+          <li>deps-dev: bump the minor-and-patch group with 4 updates (#2658)</li>
+          <li>deps-dev: bump tmp from 0.2.5 to 0.2.6 (#2584)</li>
+          <li>deps-dev: bump typescript from 6.0.3 to 7.0.2 in /docs-site (#2727)</li>
+          <li>deps-dev: bump undici from 6.26.0 to 6.27.0 (#2675)</li>
+          <li>deps-dev: bump undici from 6.28.0 to 6.29.0 (#3039)</li>
+          <li>deps-dev: bump undici from 6.29.0 to 6.29.1 (#3135)</li>
+          <li>deps: bump @babel/plugin-transform-modules-systemjs in /docs-site (#2517)</li>
+          <li>deps: bump @easyops-cn/docusaurus-search-local (#2784)</li>
+          <li>deps: bump @homebridge/dbus-native in the minor-and-patch group (#2574)</li>
+          <li>deps: bump @swc/html from 1.15.43 to 1.16.2 in /docs-site (#2965)</li>
+          <li>deps: bump actions/checkout from 4 to 7 (#2689)</li>
+          <li>deps: bump actions/checkout from 7.0.0 to 7.0.1 (#2773)</li>
+          <li>deps: bump actions/deploy-pages from 5.0.0 to 5.0.1 (#3045)</li>
+          <li>deps: bump actions/setup-node from 6.3.0 to 6.4.0 (#2614)</li>
+          <li>deps: bump actions/setup-node from 6.4.0 to 7.0.0 (#2772)</li>
+          <li>deps: bump actions/setup-node from 7.0.0 to 7.1.0 (#3163)</li>
+          <li>deps: bump actions/stale from 9 to 11 (#2771)</li>
+          <li>deps: bump actions/upload-artifact from 7.0.0 to 7.0.1 (#2613)</li>
+          <li>deps: bump actions/upload-artifact from 7.0.1 to 7.0.2 (#3166)</li>
+          <li>deps: bump app-builder-lib and electron-builder (#2750)</li>
+          <li>deps: bump body-parser from 1.20.5 to 1.20.6 in /docs-site (#2735)</li>
+          <li>deps: bump body-parser from 1.20.6 to 1.20.9 in /docs-site (#3139)</li>
+          <li>deps: bump brace-expansion from 5.0.5 to 5.0.6 in /docs-site (#2553)</li>
+          <li>deps: bump brace-expansion from 5.0.6 to 5.0.7 in /docs-site (#2733)</li>
+          <li>deps: bump brace-expansion from 5.0.7 to 5.0.8 in /docs-site (#2749)</li>
+          <li>deps: bump brace-expansion from 5.0.8 to 5.0.9 in /docs-site (#2802)</li>
+          <li>deps: bump brace-expansion from 5.0.9 to 5.0.12 in /docs-site (#3041)</li>
+          <li>deps: bump browserslist from 4.28.6 to 4.28.8 in /docs-site (#2940)</li>
+          <li>deps: bump builder-util-runtime and electron-builder (#2752)</li>
+          <li>deps: bump canonical/setup-lxd (#3046)</li>
+          <li>deps: bump canonical/setup-lxd (#3165)</li>
+          <li>deps: bump canonical/setup-lxd (#3291)</li>
+          <li>deps: bump canonical/setup-lxd action pin (#2615)</li>
+          <li>deps: bump colord from 2.9.3 to 2.10.0 in /docs-site (#2966)</li>
+          <li>deps: bump compression from 1.8.1 to 1.8.2 in /docs-site (#3073)</li>
+          <li>deps: bump cross-spawn from 7.0.6 to 7.1.2 in /docs-site (#3303)</li>
+          <li>deps: bump dompurify from 3.4.0 to 3.4.11 in /docs-site (#2664)</li>
+          <li>deps: bump dompurify from 3.4.11 to 3.4.12 in /docs-site (#2751)</li>
+          <li>deps: bump dompurify from 3.4.12 to 3.4.13 in /docs-site (#2805)</li>
+          <li>deps: bump dompurify from 3.4.13 to 3.4.16 in /docs-site (#3042)</li>
+          <li>deps: bump dompurify from 3.4.16 to 3.4.17 in /docs-site (#3132)</li>
+          <li>deps: bump dompurify from 3.4.17 to 3.5.1 in /docs-site (#3320)</li>
+          <li>deps: bump electron from 41.5.0 to 41.6.1 (#2549)</li>
+          <li>deps: bump electron-store from 11.0.2 to 12.0.0 (#3115)</li>
+          <li>deps: bump fast-uri and svgo in root and docs-site lockfiles (#2748)</li>
+          <li>deps: bump fast-uri from 3.1.0 to 3.1.2 (#2515)</li>
+          <li>deps: bump fast-uri from 3.1.0 to 3.1.2 in /docs-site (#2516)</li>
+          <li>deps: bump fast-uri from 3.1.4 to 3.1.5 (#2800)</li>
+          <li>deps: bump fast-uri from 3.1.4 to 3.1.5 in /docs-site (#2804)</li>
+          <li>deps: bump fast-uri from 3.1.5 to 3.1.7 (#2942)</li>
+          <li>deps: bump fast-uri from 3.1.8 to 3.1.9 (#3131)</li>
+          <li>deps: bump fast-uri from 3.1.8 to 3.1.9 in /docs-site (#3136)</li>
+          <li>deps: bump fast-uri to 3.1.8 to clear Dependabot alerts (#3051)</li>
+          <li>deps: bump follow-redirects from 1.16.0 to 1.16.1 in /docs-site (#3123)</li>
+          <li>deps: bump follow-redirects from 1.16.1 to 1.16.2 in /docs-site (#3160)</li>
+          <li>deps: bump github/codeql-action from 3 to 4.37.3 (#2774)</li>
+          <li>deps: bump github/codeql-action from 4.37.3 to 4.37.8 (#2910)</li>
+          <li>deps: bump github/codeql-action from 4.37.8 to 4.37.9 (#2932)</li>
+          <li>deps: bump github/codeql-action from 4.37.9 to 4.38.2 (#3047)</li>
+          <li>deps: bump github/codeql-action from 4.38.2 to 4.39.1 (#3167)</li>
+          <li>deps: bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml (#2908)</li>
+          <li>deps: bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml (#3043)</li>
+          <li>deps: bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml (#3292)</li>
+          <li>deps: bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml (#2909)</li>
+          <li>deps: bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml (#3044)</li>
+          <li>deps: bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml (#3164)</li>
+          <li>deps: bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml (#3318)</li>
+          <li>deps: bump http-cache-semantics from 4.2.0 to 4.3.0 in /docs-site (#3077)</li>
+          <li>deps: bump http-proxy-middleware in /docs-site (#3296)</li>
+          <li>deps: bump image-size from 2.0.2 to 2.0.4 in /docs-site (#3006)</li>
+          <li>deps: bump ip-address from 10.1.0 to 10.2.0 (#2504)</li>
+          <li>deps: bump ip-address from 10.2.0 to 10.4.0 (#2788)</li>
+          <li>deps: bump ip-address from 10.4.0 to 10.7.2 (#3029)</li>
+          <li>deps: bump ip-address from 10.7.2 to 10.7.5 (#3134)</li>
+          <li>deps: bump joi from 17.13.4 to 17.13.7 in /docs-site (#2967)</li>
+          <li>deps: bump joi from 17.13.7 to 17.13.8 in /docs-site (#3074)</li>
+          <li>deps: bump joi from 17.13.8 to 17.13.9 in /docs-site (#3179)</li>
+          <li>deps: bump js-yaml from 3.14.2 to 3.15.0 in /docs-site (#2725)</li>
+          <li>deps: bump js-yaml from 4.1.1 to 4.2.0 (#2665)</li>
+          <li>deps: bump js-yaml from 4.3.0 to 4.3.1 (#2808)</li>
+          <li>deps: bump js-yaml from 4.3.0 to 4.3.1 in /docs-site (#2807)</li>
+          <li>deps: bump js-yaml from 4.3.1 to 4.3.2 in both lockfiles (#2972)</li>
+          <li>deps: bump katex and mermaid in /docs-site (#3224)</li>
+          <li>deps: bump launch-editor from 2.13.0 to 2.14.1 in /docs-site (#2668)</li>
+          <li>deps: bump launch-editor from 2.14.1 to 2.14.2 in /docs-site (#3124)</li>
+          <li>deps: bump mermaid from 11.15.0 to 11.16.1 in /docs-site (#2806)</li>
+          <li>deps: bump minimatch from 10.2.5 to 11.0.5 in /docs-site (#3190)</li>
+          <li>deps: bump minimatch from 11.0.5 to 11.0.10 in /docs-site (#3293)</li>
+          <li>deps: bump mqtt in the minor-and-patch group (#2997)</li>
+          <li>deps: bump postcss from 8.5.13 to 8.5.23 in /docs-site (#2753)</li>
+          <li>deps: bump postcss-selector-parser in /docs-site (#3147)</li>
+          <li>deps: bump proxy-addr from 2.0.7 to 2.0.8 in /docs-site (#3076)</li>
+          <li>deps: bump qs from 6.16.0 to 6.17.1 in /docs-site (#3157)</li>
+          <li>deps: bump shell-quote from 1.10.0 to 1.12.0 in /docs-site (#3078)</li>
+          <li>deps: bump shell-quote from 1.8.3 to 1.8.4 in /docs-site (#2644)</li>
+          <li>deps: bump shell-quote from 1.8.4 to 1.10.0 in /docs-site (#2736)</li>
+          <li>deps: bump source-map-js from 1.2.1 to 1.2.2 in /docs-site (#3075)</li>
+          <li>deps: bump svgo from 3.3.4 to 3.3.5 in /docs-site (#2968)</li>
+          <li>deps: bump terser from 5.46.0 to 5.51.4 in /docs-site (#3302)</li>
+          <li>deps: bump the codeql-action group with 3 updates (#3317)</li>
+          <li>deps: bump the minor-and-patch group across 1 directory with 7 updates (#2726)</li>
+          <li>deps: bump the minor-and-patch group in /docs-site with 2 updates (#2528)</li>
+          <li>deps: bump the minor-and-patch group in /docs-site with 2 updates (#2765)</li>
+          <li>deps: bump the minor-and-patch group in /docs-site with 2 updates (#2978)</li>
+          <li>deps: bump the minor-and-patch group in /docs-site with 2 updates (#3116)</li>
+          <li>deps: bump the minor-and-patch group in /docs-site with 3 updates (#2616)</li>
+          <li>deps: bump the minor-and-patch group with 2 updates (#2555)</li>
+          <li>deps: bump the minor-and-patch group with 2 updates (#2716)</li>
+          <li>deps: bump the minor-and-patch group with 2 updates (#2723)</li>
+          <li>deps: bump the minor-and-patch group with 2 updates (#2925)</li>
+          <li>deps: bump the minor-and-patch group with 2 updates (#3026)</li>
+          <li>deps: bump the minor-and-patch group with 2 updates (#3146)</li>
+          <li>deps: bump the minor-and-patch group with 2 updates (#3319)</li>
+          <li>deps: bump the minor-and-patch group with 3 updates (#2783)</li>
+          <li>deps: bump the minor-and-patch group with 3 updates (#3114)</li>
+          <li>deps: bump the minor-and-patch group with 3 updates (#3205)</li>
+          <li>deps: bump the minor-and-patch group with 4 updates (#2630)</li>
+          <li>deps: bump the minor-and-patch group with 4 updates (#2901)</li>
+          <li>deps: bump the minor-and-patch group with 6 updates (#2764)</li>
+          <li>deps: bump undici from 7.24.1 to 7.28.0 in /docs-site (#2676)</li>
+          <li>deps: bump undici from 7.28.0 to 7.29.0 (#2799)</li>
+          <li>deps: bump undici from 7.28.0 to 7.29.0 in /docs-site (#2801)</li>
+          <li>deps: bump undici from 7.29.0 to 7.30.0 in /docs-site (#3028)</li>
+          <li>deps: bump undici from 7.30.0 to 7.30.1 in /docs-site (#3138)</li>
+          <li>deps: bump webpack-dev-middleware in /docs-site (#3301)</li>
+          <li>deps: bump webpack-dev-server from 5.2.3 to 5.2.4 in /docs-site (#2554)</li>
+          <li>deps: bump webpack-dev-server from 5.2.4 to 5.2.5 in /docs-site (#2669)</li>
+          <li>deps: bump webpack-dev-server from 5.2.5 to 5.2.6 in /docs-site (#2734)</li>
+          <li>deps: bump websocket-driver from 0.7.4 to 0.7.5 in /docs-site (#2729)</li>
+          <li>deps: bump ws from 7.5.10 to 7.5.11 in /docs-site (#2667)</li>
+          <li>deps: bump ws from 7.5.11 to 7.5.14 in /docs-site (#3300)</li>
+          <li>deps: bump ws from 8.19.0 to 8.20.1 (#2557)</li>
+          <li>deps: bump ws from 8.20.1 to 8.21.0 (#2666)</li>
+          <li>deps: bump ws from 8.21.0 to 8.23.1 (#3299)</li>
+          <li>deps: refresh brace-expansion in the lockfile (#2847)</li>
+          <li>deps: update qs and fast-uri to clear six Dependabot alerts (#2951)</li>
+          <li>github: add pull request template (#2544)</li>
+          <li>logging: demote noisy warns and block MS telemetry beacons (#2532)</li>
+          <li>main: release 2.10.0 (#2505)</li>
+          <li>main: release 2.11.0 (#2558)</li>
+          <li>main: release 2.11.1 (#2588)</li>
+          <li>main: release 2.12.0 (#2596)</li>
+          <li>main: release 2.13.0 (#2678)</li>
+          <li>main: release 2.14.0 (#2698)</li>
+          <li>main: release 2.14.1 (#2754)</li>
+          <li>main: release 2.15.0 (#2763)</li>
+          <li>main: release 2.16.0 (#2803)</li>
+          <li>main: release 2.17.0 (#2855)</li>
+          <li>main: release 2.17.1 (#2879)</li>
+          <li>main: release 2.18.0 (#2883)</li>
+          <li>main: release 2.18.1 (#2904)</li>
+          <li>main: release 2.19.0 (#2911)</li>
+          <li>main: release 2.20.0 (#2929)</li>
+          <li>main: release 2.20.1 (#2949)</li>
+          <li>main: release 2.21.0 (#2973)</li>
+          <li>main: release 2.22.0 (#2974)</li>
+          <li>main: release 2.23.0 (#2987)</li>
+          <li>main: release 2.24.0 (#3010)</li>
+          <li>main: release 2.25.0 (#3056)</li>
+          <li>main: release 2.26.0 (#3090)</li>
+          <li>main: release 2.27.0 (#3110)</li>
+          <li>main: release 2.28.0 (#3117)</li>
+          <li>main: release 2.29.0 (#3133)</li>
+          <li>main: release 2.30.0 (#3158)</li>
+          <li>main: release 2.31.0 (#3189)</li>
+          <li>main: release 2.31.1 (#3208)</li>
+          <li>main: release 2.32.0 (#3210)</li>
+          <li>main: release 2.32.1 (#3220)</li>
+          <li>main: release 2.33.0 (#3221)</li>
+          <li>main: release 2.33.1 (#3256)</li>
+          <li>main: release 2.34.0 (#3270)</li>
+          <li>main: release 2.9.0 (#2471)</li>
+          <li>remove redundant code comments that restate the code (#2728)</li>
+          <li>remove shipped mqtt-microphone-state-research doc (#2581)</li>
+          <li>remove simili-bot trial files (#2586)</li>
+          <li>remove the finished smartcard PIN spike script (#3200)</li>
+          <li>snap: migrate base core22 -&amp;gt; core24 via the snapcraft config key (#2758)</li>
+          <li>sonar: clear docker and String.raw findings (#2818) (#2825)</li>
+          <li>sonar: clear the code-smell tail (#2813)</li>
+          <li>stop committing .claude/settings.local.json (#3280)</li>
+          <li>update CLAUDE.md for ready → release ready label rename (#2576)</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.34.0" date="2026-12-05">
       <description>
         <ul>
