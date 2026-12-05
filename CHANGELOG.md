@@ -1,5 +1,61 @@
 # Changelog
 
+## [2.34.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.33.1...v2.34.0) (2026-12-05)
+
+
+### Features
+
+* **auth:** add auth.allowLoopbackFor for Okta FastPass ([#3295](https://github.com/IsmaelMartinez/teams-for-linux/issues/3295)) ([42548fd](https://github.com/IsmaelMartinez/teams-for-linux/commit/42548fd595261e8fac0eae31de990ec0eecb2b4c))
+* **auth:** experimental browser backend for phone passkeys on Linux ([#3260](https://github.com/IsmaelMartinez/teams-for-linux/issues/3260)) ([f32a37c](https://github.com/IsmaelMartinez/teams-for-linux/commit/f32a37c5d2caa0c57339abf44f0f521805ba9f9e))
+* **dbus:** add ResetStatus to clear forced presence ([#3230](https://github.com/IsmaelMartinez/teams-for-linux/issues/3230)) ([b4d3e1e](https://github.com/IsmaelMartinez/teams-for-linux/commit/b4d3e1e80c828e42ba09fba4ba7b1d561b8b1f5d))
+
+
+### Bug Fixes
+
+* **deps:** bump cross-spawn to 7.1.2 for GHSA-ghv9-86vm-4v8m ([#3298](https://github.com/IsmaelMartinez/teams-for-linux/issues/3298)) ([2b60b3a](https://github.com/IsmaelMartinez/teams-for-linux/commit/2b60b3a872ff5d30ffdf77846c0605bb420b070b))
+* **multi-account:** open external links and Join Meeting in the active profile ([#3262](https://github.com/IsmaelMartinez/teams-for-linux/issues/3262)) ([244ebb1](https://github.com/IsmaelMartinez/teams-for-linux/commit/244ebb1a48fa04711b85fb36776e6d791c95d6be))
+* name nested CA option in untrusted cert log ([#3307](https://github.com/IsmaelMartinez/teams-for-linux/issues/3307)) ([cb94933](https://github.com/IsmaelMartinez/teams-for-linux/commit/cb949335744799e6648d43bdeee1ecd51afacd4f)), closes [#3305](https://github.com/IsmaelMartinez/teams-for-linux/issues/3305)
+* **windows:** match in-app link popups' sandbox to their opener ([#3285](https://github.com/IsmaelMartinez/teams-for-linux/issues/3285)) ([4e712b7](https://github.com/IsmaelMartinez/teams-for-linux/commit/4e712b7d5199620d5283f26e761fde5ae425ffd6))
+
+
+### Code Improvements
+
+* **security:** name every Teams and Microsoft host list in one module ([#3273](https://github.com/IsmaelMartinez/teams-for-linux/issues/3273)) ([c3ccc73](https://github.com/IsmaelMartinez/teams-for-linux/commit/c3ccc73f97f75dac5352927a018e413bd14568a1))
+
+
+### Documentation
+
+* fix debug --logConfig flag and sample config.json ([#3306](https://github.com/IsmaelMartinez/teams-for-linux/issues/3306)) ([0c31d95](https://github.com/IsmaelMartinez/teams-for-linux/commit/0c31d95252443c93e8339c07540a0b0e10729f04))
+* **roadmap:** phone passkeys now work through the browser backend ([#3271](https://github.com/IsmaelMartinez/teams-for-linux/issues/3271)) ([26a156d](https://github.com/IsmaelMartinez/teams-for-linux/commit/26a156d756b866df7fa1b22c43becd854c778315))
+* **troubleshooting:** link browser extensions that open calendar meeting links in the app ([#3268](https://github.com/IsmaelMartinez/teams-for-linux/issues/3268)) ([dd92921](https://github.com/IsmaelMartinez/teams-for-linux/commit/dd92921a9f6d03e217d9107575b4ddb14465de3b))
+
+
+### CI/CD
+
+* fail the audit on high advisories in production dependencies ([#3308](https://github.com/IsmaelMartinez/teams-for-linux/issues/3308)) ([8851784](https://github.com/IsmaelMartinez/teams-for-linux/commit/885178479ea1428e13d7bac09f3e554eb7c87e11))
+* group the codeql-action bumps so init, autobuild and analyze move together ([#3313](https://github.com/IsmaelMartinez/teams-for-linux/issues/3313)) ([145da3e](https://github.com/IsmaelMartinez/teams-for-linux/commit/145da3ea0687abd0f5d78d6cb6f5073624584b2d))
+* **release:** attest release artifacts and pin the remaining actions ([#3272](https://github.com/IsmaelMartinez/teams-for-linux/issues/3272)) ([0cbdc5b](https://github.com/IsmaelMartinez/teams-for-linux/commit/0cbdc5b8513c79263ed678143c313cab01c9199c))
+* sign the release rpms so RPM 6 installs them ([#3316](https://github.com/IsmaelMartinez/teams-for-linux/issues/3316)) ([8e473c5](https://github.com/IsmaelMartinez/teams-for-linux/commit/8e473c519db46174df5c59276bf5407f03847ce8))
+
+
+### Maintenance
+
+* **deps-dev:** bump electron ([#3283](https://github.com/IsmaelMartinez/teams-for-linux/issues/3283)) ([df16d52](https://github.com/IsmaelMartinez/teams-for-linux/commit/df16d524656c90fd75bd4e1a87443bfe6861cd77))
+* **deps:** bump canonical/setup-lxd ([#3291](https://github.com/IsmaelMartinez/teams-for-linux/issues/3291)) ([178b700](https://github.com/IsmaelMartinez/teams-for-linux/commit/178b70046e5a3f760e0bbfc23320b18253da9817))
+* **deps:** bump cross-spawn from 7.0.6 to 7.1.2 in /docs-site ([#3303](https://github.com/IsmaelMartinez/teams-for-linux/issues/3303)) ([4aec1c1](https://github.com/IsmaelMartinez/teams-for-linux/commit/4aec1c138fefc695534a32ffa53ad17a9e7295ae))
+* **deps:** bump dompurify from 3.4.17 to 3.5.1 in /docs-site ([#3320](https://github.com/IsmaelMartinez/teams-for-linux/issues/3320)) ([58ac37c](https://github.com/IsmaelMartinez/teams-for-linux/commit/58ac37c70ec764b7a584d43e6978174418513894))
+* **deps:** bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml ([#3292](https://github.com/IsmaelMartinez/teams-for-linux/issues/3292)) ([35806d9](https://github.com/IsmaelMartinez/teams-for-linux/commit/35806d9662d4e09dec21904efc1983a2f31cbb25))
+* **deps:** bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml ([#3318](https://github.com/IsmaelMartinez/teams-for-linux/issues/3318)) ([733037a](https://github.com/IsmaelMartinez/teams-for-linux/commit/733037ad2c18a2cb6e4284ce02098f5da8b0d99c))
+* **deps:** bump http-proxy-middleware in /docs-site ([#3296](https://github.com/IsmaelMartinez/teams-for-linux/issues/3296)) ([90bfad1](https://github.com/IsmaelMartinez/teams-for-linux/commit/90bfad172e052fabed75dc4515a0520511ce390c))
+* **deps:** bump minimatch from 11.0.5 to 11.0.10 in /docs-site ([#3293](https://github.com/IsmaelMartinez/teams-for-linux/issues/3293)) ([a3ac7ba](https://github.com/IsmaelMartinez/teams-for-linux/commit/a3ac7ba64a9bc7fcd4c36550e23a9c388fa81383))
+* **deps:** bump terser from 5.46.0 to 5.51.4 in /docs-site ([#3302](https://github.com/IsmaelMartinez/teams-for-linux/issues/3302)) ([b0e073c](https://github.com/IsmaelMartinez/teams-for-linux/commit/b0e073cad90bcfadfb13a668f6a0b8ee6dc12816))
+* **deps:** bump the codeql-action group with 3 updates ([#3317](https://github.com/IsmaelMartinez/teams-for-linux/issues/3317)) ([3de9793](https://github.com/IsmaelMartinez/teams-for-linux/commit/3de97934d82cc703b102c0bc597b9ea3281a33fe))
+* **deps:** bump the minor-and-patch group with 2 updates ([#3319](https://github.com/IsmaelMartinez/teams-for-linux/issues/3319)) ([32dd4fb](https://github.com/IsmaelMartinez/teams-for-linux/commit/32dd4fb418048b00c3a754c890de0db04d52417a))
+* **deps:** bump webpack-dev-middleware in /docs-site ([#3301](https://github.com/IsmaelMartinez/teams-for-linux/issues/3301)) ([07d3ecd](https://github.com/IsmaelMartinez/teams-for-linux/commit/07d3ecd4cfa31b84605a274aa68a973216ad55ed))
+* **deps:** bump ws from 7.5.11 to 7.5.14 in /docs-site ([#3300](https://github.com/IsmaelMartinez/teams-for-linux/issues/3300)) ([f0b09da](https://github.com/IsmaelMartinez/teams-for-linux/commit/f0b09dac4a8c76d999ff33f9955fad5c8e788d8d))
+* **deps:** bump ws from 8.21.0 to 8.23.1 ([#3299](https://github.com/IsmaelMartinez/teams-for-linux/issues/3299)) ([f4f8a2d](https://github.com/IsmaelMartinez/teams-for-linux/commit/f4f8a2db7cc2ebcc691d4964923a0f4838e04750))
+* stop committing .claude/settings.local.json ([#3280](https://github.com/IsmaelMartinez/teams-for-linux/issues/3280)) ([d635681](https://github.com/IsmaelMartinez/teams-for-linux/commit/d6356814a8ce361f787e8acd725c757eca688b11))
+
 ## [2.33.1](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.33.0...v2.33.1) (2026-11-26)
 
 
