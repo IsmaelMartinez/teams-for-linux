@@ -14,6 +14,42 @@
   <url type="bugtracker">https://github.com/IsmaelMartinez/teams-for-linux/issues</url>
   <launchable type="desktop-id">com.github.IsmaelMartinez.teams_for_linux.desktop</launchable>
   <releases>
+    <release version="2.34.0" date="2026-12-05">
+      <description>
+        <ul>
+          <li>auth: add auth.allowLoopbackFor for Okta FastPass (#3295)</li>
+          <li>auth: experimental browser backend for phone passkeys on Linux (#3260)</li>
+          <li>dbus: add ResetStatus to clear forced presence (#3230)</li>
+          <li>deps: bump cross-spawn to 7.1.2 for GHSA-ghv9-86vm-4v8m (#3298)</li>
+          <li>multi-account: open external links and Join Meeting in the active profile (#3262)</li>
+          <li>name nested CA option in untrusted cert log (#3307) (cb94933), closes #3305</li>
+          <li>windows: match in-app link popups' sandbox to their opener (#3285)</li>
+          <li>security: name every Teams and Microsoft host list in one module (#3273)</li>
+          <li>fix debug --logConfig flag and sample config.json (#3306)</li>
+          <li>roadmap: phone passkeys now work through the browser backend (#3271)</li>
+          <li>troubleshooting: link browser extensions that open calendar meeting links in the app (#3268)</li>
+          <li>fail the audit on high advisories in production dependencies (#3308)</li>
+          <li>group the codeql-action bumps so init, autobuild and analyze move together (#3313)</li>
+          <li>release: attest release artifacts and pin the remaining actions (#3272)</li>
+          <li>sign the release rpms so RPM 6 installs them (#3316)</li>
+          <li>deps-dev: bump electron (#3283)</li>
+          <li>deps: bump canonical/setup-lxd (#3291)</li>
+          <li>deps: bump cross-spawn from 7.0.6 to 7.1.2 in /docs-site (#3303)</li>
+          <li>deps: bump dompurify from 3.4.17 to 3.5.1 in /docs-site (#3320)</li>
+          <li>deps: bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml (#3292)</li>
+          <li>deps: bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml (#3318)</li>
+          <li>deps: bump http-proxy-middleware in /docs-site (#3296)</li>
+          <li>deps: bump minimatch from 11.0.5 to 11.0.10 in /docs-site (#3293)</li>
+          <li>deps: bump terser from 5.46.0 to 5.51.4 in /docs-site (#3302)</li>
+          <li>deps: bump the codeql-action group with 3 updates (#3317)</li>
+          <li>deps: bump the minor-and-patch group with 2 updates (#3319)</li>
+          <li>deps: bump webpack-dev-middleware in /docs-site (#3301)</li>
+          <li>deps: bump ws from 7.5.11 to 7.5.14 in /docs-site (#3300)</li>
+          <li>deps: bump ws from 8.21.0 to 8.23.1 (#3299)</li>
+          <li>stop committing .claude/settings.local.json (#3280)</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.33.1" date="2026-11-26">
       <description>
         <ul>

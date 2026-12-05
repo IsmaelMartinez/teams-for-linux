@@ -56,6 +56,10 @@
 * **deps:** bump ws from 8.21.0 to 8.23.1 ([#3299](https://github.com/IsmaelMartinez/teams-for-linux/issues/3299)) ([f4f8a2d](https://github.com/IsmaelMartinez/teams-for-linux/commit/f4f8a2db7cc2ebcc691d4964923a0f4838e04750))
 * stop committing .claude/settings.local.json ([#3280](https://github.com/IsmaelMartinez/teams-for-linux/issues/3280)) ([d635681](https://github.com/IsmaelMartinez/teams-for-linux/commit/d6356814a8ce361f787e8acd725c757eca688b11))
 
+### Thanks
+
+Big thanks to @Anubhav-2003, @app/dependabot, @catholicon, @jpenberthy, @meowski007, @radouane-tamouss, @veselov, @vitorhmcorreia, @WorkProg, @xPudda for contributing to this release.
+
 ## [2.33.1](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.33.0...v2.33.1) (2026-11-26)
 
 
