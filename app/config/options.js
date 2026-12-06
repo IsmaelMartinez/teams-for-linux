@@ -1043,7 +1043,7 @@ module.exports = {
             enabled: false,
           },
           calendarExport: {
-            enabled: true,
+            enabled: false,
           },
           meetingStartDetection: {
             enabled: false,
@@ -1051,7 +1051,7 @@ module.exports = {
             resetSeconds: 10,
           },
         },
-        describe: "MQTT configuration for publishing Teams status and call state and receiving action commands. The get-calendar command publishes your calendar events when graphApi.enabled is on and a command topic is set.",
+        describe: "MQTT configuration for publishing Teams status and call state and receiving action commands. The get-calendar command publishes your calendar events once mqtt.calendarExport.enabled and graphApi.enabled are on and a command topic is set.",
         type: "object",
         fields: {
           "enabled": {
@@ -1116,7 +1116,7 @@ module.exports = {
           "calendarExport.enabled": {
             type: "boolean",
             describe:
-              "Let the get-calendar command publish your calendar events to the broker. Needs graphApi.enabled and a command topic; when off, get-calendar commands are refused.",
+              "Let the get-calendar command publish your calendar events to the broker. Off by default, so get-calendar commands are refused until you turn it on; also needs graphApi.enabled and a command topic.",
           },
           "meetingStartDetection.enabled": {
             type: "boolean",
@@ -1160,13 +1160,13 @@ module.exports = {
         default: {
           enabled: false,
         },
-        describe: "Microsoft Graph API integration, used by Quick Chat (contact search and sending messages) and by the MQTT get-calendar command, which publishes your calendar events to the broker.",
+        describe: "Microsoft Graph API integration, used by Quick Chat (contact search and sending messages) and by the MQTT get-calendar command, which publishes your calendar events to the broker once mqtt.calendarExport.enabled is on.",
         type: "object",
         fields: {
           "enabled": {
             type: "boolean",
             describe:
-              "Enable the Microsoft Graph API integration used by Quick Chat and by the MQTT get-calendar command (calendar events are published to the broker).",
+              "Enable the Microsoft Graph API integration used by Quick Chat and by the MQTT get-calendar command (calendar events are published to the broker once mqtt.calendarExport.enabled is on).",
           },
         },
         applyMode: "restart",
