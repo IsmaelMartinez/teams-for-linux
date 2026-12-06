@@ -42,6 +42,7 @@ A command is an action another program can ask for. The MQTT action and D-Bus me
 | `acceptVideo`: Answer the ringing call with video. | none | Answers or declines a ringing call | not available | `AcceptVideo() -> b` |
 | `declineCall`: Decline the ringing call. | none | Answers or declines a ringing call | not available | `DeclineCall() -> b` |
 | `setStatus`: Set your Teams presence. offline can be set but is never observed. | `status` (string, required) | Changes your presence | not available | `SetStatus(s status) -> b` |
+| `resetStatus`: Clear a presence set with setStatus, so Teams shows the status it works out itself. | none | Changes your presence | not available | `ResetStatus() -> b` |
 | `getState`: Return the observed state as one JSON object. | none | Returns observed state | not available | `GetState() -> s` |
 | `getCalendar`: Publish your calendar events between two dates. Needs the Graph API integration. | `startDate` (string, required), `endDate` (string, required) | Exports calendar events | `get-calendar` | not available |
 
@@ -130,6 +131,7 @@ Signatures are D-Bus type signatures (`b` boolean, `s` string, `i` int32). A met
 | `ToggleHandRaise` | `ToggleHandRaise() -> b` | `toggleHandRaise` |
 | `LeaveCall` | `LeaveCall() -> b` | `leaveCall` |
 | `SetStatus` | `SetStatus(s status) -> b` | `setStatus` |
+| `ResetStatus` | `ResetStatus() -> b` | `resetStatus` |
 | `GetState` | `GetState() -> s` | `getState` |
 
 ### Signals

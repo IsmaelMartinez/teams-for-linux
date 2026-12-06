@@ -163,6 +163,9 @@ const shared = {
 			args: [{ name: 'status', type: 'string', required: true, values: PRESENCE_SETTABLE, description: 'The presence to set.' }],
 			effect: 'presence',
 		},
+		resetStatus: {
+			description: 'Clear a presence set with setStatus, so Teams shows the status it works out itself.', args: [], effect: 'presence',
+		},
 		getState: {
 			description: 'Return the observed state as one JSON object.', args: [], effect: 'read-state',
 		},
@@ -297,6 +300,7 @@ const dbus = {
 		ToggleHandRaise: { in: '', out: 'b', command: 'toggleHandRaise' },
 		LeaveCall: { in: '', out: 'b', command: 'leaveCall' },
 		SetStatus: { in: 's', out: 'b', command: 'setStatus' },
+		ResetStatus: { in: '', out: 'b', command: 'resetStatus' },
 		GetState: { in: '', out: 's', command: 'getState' },
 	},
 
