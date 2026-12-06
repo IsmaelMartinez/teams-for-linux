@@ -18,6 +18,7 @@ const {
   clearStorageForPartitions,
 } = require("../utils/storagePartitions");
 const Tray = require("./tray");
+const { markQuitting } = require("../utils/quitGuard");
 const TrayIconChooser = require("../browser/tools/trayIconChooser");
 const themeIcon = require("./themeIcon");
 const { SpellCheckProvider } = require("../spellCheckProvider");
@@ -115,6 +116,7 @@ class Menus {
 
   async quit(clearStorage = false) {
     this.allowQuit = true;
+    markQuitting();
 
     clearStorage =
       clearStorage &&
@@ -334,6 +336,9 @@ class Menus {
         this.hide();
       }
     } else {
+      // Closing here ends the app (closeAppOnCross, or a Quit already under
+      // way), so a call's beforeunload must not be able to cancel it.
+      markQuitting();
       this.tray?.close();
       this.window.webContents.session.flushStorageData();
     }
