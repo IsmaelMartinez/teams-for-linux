@@ -49,7 +49,7 @@ URIs: https://repo.teamsforlinux.de/debian/
 Suites: beta
 Components: main
 Signed-By: /etc/apt/keyrings/teams-for-linux.asc
-Architectures: amd64" | sudo tee /etc/apt/sources.list.d/teams-for-linux.sources'
+Architectures: amd64" | sudo tee /etc/apt/sources.list.d/teams-for-linux-beta.sources'
 sudo apt update && sudo apt install teams-for-linux
 ```
 
