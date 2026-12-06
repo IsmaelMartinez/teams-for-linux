@@ -44,7 +44,7 @@ A command is an action another program can ask for. The MQTT action and D-Bus me
 | `setStatus`: Set your Teams presence. offline can be set but is never observed. | `status` (string, required) | Changes your presence | not available | `SetStatus(s status) -> b` |
 | `resetStatus`: Clear a presence set with setStatus, so Teams shows the status it works out itself. | none | Changes your presence | not available | `ResetStatus() -> b` |
 | `getState`: Return the observed state as one JSON object. | none | Returns observed state | not available | `GetState() -> s` |
-| `getCalendar`: Publish your calendar events between two dates. Needs the Graph API integration. | `startDate` (string, required), `endDate` (string, required) | Exports calendar events | `get-calendar` | not available |
+| `getCalendar`: Publish your calendar events between two dates. Needs the Graph API integration and mqtt.calendarExport.enabled. | `startDate` (string, required), `endDate` (string, required) | Exports calendar events | `get-calendar` | not available |
 
 Neither transport reports whether Teams carried an action out: D-Bus methods return whether it was dispatched, and MQTT sends no reply.
 

@@ -721,7 +721,7 @@
             },
             {
               "title": "get-calendar",
-              "description": "Publish your calendar events between two dates. Needs the Graph API integration.",
+              "description": "Publish your calendar events between two dates. Needs the Graph API integration and mqtt.calendarExport.enabled.",
               "type": "object",
               "required": [
                 "action",
