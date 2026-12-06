@@ -58,6 +58,20 @@ test("toHashRoute routes a channel link", () => {
   );
 });
 
+test("toHashRoute routes a /meet/ link with its passcode", () => {
+  assert.strictEqual(
+    toHashRoute("https://teams.microsoft.com/meet/241?p=secret"),
+    "#/meet/241?p=secret"
+  );
+});
+
+test("toHashRoute accepts the /meet/ fragment form the launcher carries", () => {
+  assert.strictEqual(
+    toHashRoute("https://teams.microsoft.com/#/meet/241?p=secret&anon=true"),
+    "#/meet/241?p=secret&anon=true"
+  );
+});
+
 test("toHashRoute keeps a chat link that names its thread", () => {
   // The widget/launcher form for a conversation without a message to land on;
   // declining it made the client reload, which drops an active call.
@@ -73,7 +87,8 @@ test("toHashRoute declines links the SPA route cannot resolve", () => {
     "https://teams.cloud.microsoft/l/chat/0/0",
     "https://teams.cloud.microsoft/l/chat/0/0?users=",
     "https://teams.cloud.microsoft/l/chat/0/0?topicName=x",
-    "https://teams.microsoft.com/meet/241?p=secret",
+    "https://teams.microsoft.com/meet/",
+    "https://teams.microsoft.com/meet/241/extra?p=secret",
     "https://teams.cloud.microsoft/l/meetup-join/",
     "https://teams.cloud.microsoft/",
     "not-a-url",
@@ -124,9 +139,7 @@ test("findRouterFrame declines while the window is on another origin", () => {
 });
 
 function windowWith(frameUrl, executeJavaScript) {
-  return {
-    webContents: { mainFrame: { url: frameUrl, executeJavaScript } },
-  };
+  return { mainFrame: { url: frameUrl, executeJavaScript } };
 }
 
 test("navigateInPage succeeds when the SPA consumes the fragment", async () => {
@@ -152,6 +165,20 @@ test("navigateInPage hands a meeting route to the loaded SPA", async () => {
 
   assert.strictEqual(await navigateInPage(win, MEETING_LINK, TEAMS_URL), true);
   assert.match(script, /const target = "#\/l\/meetup-join\//);
+});
+
+test("navigateInPage hands a /meet/ route to the loaded SPA", async () => {
+  let script = null;
+  const win = windowWith("https://teams.microsoft.com/v2/", async (source) => {
+    script = source;
+    return true;
+  });
+
+  assert.strictEqual(
+    await navigateInPage(win, "https://teams.microsoft.com/meet/241?p=secret", TEAMS_URL),
+    true
+  );
+  assert.match(script, /const target = "#\/meet\/241\?p=secret"/);
 });
 
 test("navigateInPage short-circuits when the fragment already holds the route", async () => {
@@ -249,7 +276,7 @@ test("navigateInPage declines when the window is torn down mid-flight", async ()
   // Electron throws on a destroyed object rather than returning undefined, so
   // optional chaining would not reach the fallback here.
   const destroyed = {
-    get webContents() {
+    get mainFrame() {
       throw new Error("Object has been destroyed");
     },
   };
@@ -268,7 +295,7 @@ test("navigateInPage declines unsupported link shapes without touching the frame
   });
 
   assert.strictEqual(
-    await navigateInPage(win, "https://teams.microsoft.com/meet/241", TEAMS_URL),
+    await navigateInPage(win, "https://teams.microsoft.com/meet/", TEAMS_URL),
     false
   );
   assert.strictEqual(ran, 0, "an unsupported shape never reaches the frame");

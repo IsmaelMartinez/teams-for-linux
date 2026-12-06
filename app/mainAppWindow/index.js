@@ -22,16 +22,36 @@ const ConnectionManager = require("../connectionManager");
 const ssoPasswordPrefill = require("../ssoPasswordPrefill");
 const BrowserWindowManager = require("../mainAppWindow/browserWindowManager");
 const deepLinkRouter = require("./deepLinkRouter");
-const { DeferredDeepLink } = require("./deferredDeepLink");
+const { createDeepLinkOpener } = require("./deepLinkOpener");
+const { createDeepLinkTarget } = require("./deepLinkTarget");
+const { createCallRegistry } = require("./callRegistry");
+const { createLaunchLinkHold } = require("./launchLinkHold");
 const { resolveLaunchUrl } = require("./protocolLink");
+const { isHttpsUrl } = require("../profilesManager");
 const os = require("node:os");
 const path = require("node:path");
 const { installProfileWindowOpenHandler } = require("./profileWindowOpenPolicy");
 const { reloadIfSignedOut } = require("./signOutReload");
+const { isSafeExternalUrl, schemeOf } = require("../helpers/externalUrl");
+// Host lists and matchers (including the Microsoft Cloud App Security proxy
+// handling) live in helpers/teamsHosts.js.
+const {
+  isTeamsContentUrl,
+  isAuthLoginUrl,
+  isTrustedAuthSource,
+  isAuthCookieDomain,
+} = require("../helpers/teamsHosts");
 const { keepMsalEncryptionCookiePersistent } = require("./msalCookiePersistence");
+const { isUrlPreviewRequest } = require("./urlPreviewBlock");
+const {
+  inAppLinkWindowOptions,
+  isInAppSignInUrl,
+  lockInAppSignInWindow,
+} = require("./openerWebPreferences");
 const {
   isDocumentPictureInPictureRequest,
-  documentPictureInPictureResponse,
+  documentPictureInPictureWindows,
+  lockDocumentPictureInPictureWindow,
 } = require("./documentPictureInPicture");
 
 const DEFAULT_SCREEN_SHARING_THUMBNAIL_CONFIG = {
@@ -244,31 +264,6 @@ function createScreenSharePreviewWindow() {
   });
 }
 
-// Microsoft Cloud App Security proxy suffix. Tenants that route Teams
-// through Defender for Cloud Apps (MCAS) load and store cookies at
-// `*.mcas.ms` rather than the underlying Microsoft domain. Strip the
-// suffix before matching against AUTH_DOMAINS / TEAMS_DOMAINS so the
-// proxied flavour is treated the same as the canonical hostname.
-const MCAS_SUFFIX = '.mcas.ms';
-function stripMcasSuffix(hostname) {
-  return hostname.endsWith(MCAS_SUFFIX)
-    ? hostname.slice(0, -MCAS_SUFFIX.length)
-    : hostname;
-}
-
-// Microsoft auth domains whose cookies should be checked/cleaned
-const AUTH_DOMAINS = [
-  'login.microsoftonline.com',
-  'login.microsoft.com',
-  'teams.microsoft.com',
-  'teams.cloud.microsoft',
-  'microsoft.com',
-  'office.com',
-  'office365.com',
-  'live.com',
-  'microsoftonline.com',
-];
-
 // Azure AD / MSAL / SharePoint auth cookie names
 const AUTH_COOKIE_NAMES = new Set([
   'ESTSAUTH',
@@ -295,7 +290,6 @@ const AUTH_LOCAL_STORAGE_PATTERNS = [
   'tmp.auth.v1.', 'refresh_token', 'msal.token', 'msal.',
   'EncryptionKey', 'authSessionId', 'LogoutState',
   'accessToken', 'idtoken', 'Account', 'Authority', 'ClientInfo',
-  'secure_teams_'
 ];
 
 /**
@@ -311,9 +305,7 @@ async function cleanExpiredAuthCookies(windowSession, forceCleanAll = false) {
     const nowSeconds = Date.now() / 1000;
 
     const authCookies = allCookies.filter(cookie => {
-      const domain = stripMcasSuffix((cookie.domain || '').replace(/^\./, ''));
-      const isAuthDomain = AUTH_DOMAINS.some(d => domain === d || domain.endsWith('.' + d));
-      return isAuthDomain && AUTH_COOKIE_NAMES.has(cookie.name);
+      return isAuthCookieDomain(cookie.domain) && AUTH_COOKIE_NAMES.has(cookie.name);
     });
 
     const expired = authCookies.filter(c => c.expirationDate && c.expirationDate < nowSeconds);
@@ -373,8 +365,6 @@ const AUTH_FAILURE_PATTERNS = ['InteractionRequired', 'interaction_required'];
 // clear-and-reload on its own. Recovery from a UPR happens only through an
 // explicit user action (the banner click, or the mid-call prompt).
 const OPT_IN_AUTH_FAILURE_PATTERNS = ['Uncaught Error: UPR:'];
-// Only trust auth failure signals from Teams/Microsoft origins
-const TRUSTED_AUTH_SOURCES = ['teams.cloud.microsoft', 'teams.microsoft.com', 'login.microsoftonline.com'];
 // Loop guard for the automatic clear-and-reload. A cooldown rather than a
 // single-shot flag: a long-running app can hit a second stale session hours
 // after the first recovery (observed in the field: recovery at 10:55, the
@@ -385,7 +375,15 @@ let lastAuthRecoveryAt = 0;
 const AUTH_RECOVERY_COOLDOWN_MS = 30 * 60 * 1000;
 // Worker UPRs are transient during active calls (#2428); suppress them only while
 // a call is in progress so startup recovery still works for stale-token loops (#2480).
-let callActive = false;
+// A registry rather than a flag: with profiles, one hang-up must not clear
+// another profile's call. `callRegistry.active` is the old boolean.
+const callRegistry = createCallRegistry({
+  onIdle: () => {
+    // The last call left by navigating or being destroyed, with no disconnect
+    // event to follow: a link held for it can open now.
+    if (deferredDeepLink.pending) deferredDeepLink.release();
+  },
+});
 // Timestamp of the last trusted auth-failure signal. Used to correlate login
 // popups with an actually-broken session: while the stale "sign in again"
 // banner is up the renderer keeps emitting failure signatures every few
@@ -444,9 +442,10 @@ function maybeScheduleAuthRecovery(message, sourceId) {
   const isOptInWorkerSignal = isWorkerUpr;
   if (!isReliableSignal && !isOptInWorkerSignal) return;
 
-  // Verify the message originates from a trusted Microsoft source
+  // Only trust auth failure signals from Teams/Microsoft origins. An empty
+  // source (no script URL) is let through.
   const source = sourceId || '';
-  if (source && !TRUSTED_AUTH_SOURCES.some(s => source.includes(s))) return;
+  if (source && !isTrustedAuthSource(source)) return;
 
   // Record the signal even while recovery is cooling down or a call is
   // active, so the login-popup interception can still correlate against a
@@ -456,7 +455,7 @@ function maybeScheduleAuthRecovery(message, sourceId) {
 
   if (Date.now() - lastAuthRecoveryAt < AUTH_RECOVERY_COOLDOWN_MS) return;
 
-  if (callActive) {
+  if (callRegistry.active) {
     handleMidCallAuthSignal(source);
     return;
   }
@@ -499,12 +498,41 @@ let recoveryQueuedForCallEnd = false;
 // the call, so the link waits for the call to end, as auth recovery does.
 // Same teardown delay as the queued recovery.
 const CALL_TEARDOWN_DELAY_MS = 5000;
-const deferredDeepLink = new DeferredDeepLink(
-  (url) => openDeepLink(url).catch(() => console.debug('[DEEPLINK] deferred navigation failed')),
-  CALL_TEARDOWN_DELAY_MS
-);
-// Bumped per `openDeepLink` call: after its await, only the newest call may fall back.
-let deepLinkGeneration = 0;
+// The surface an external link opens on: the root window's webContents unless
+// multi-account injects the active profile's (`setDeepLinkTarget`).
+const deepLinkTarget = createDeepLinkTarget(() => window.webContents);
+const resolveDeepLinkTarget = deepLinkTarget.resolve;
+
+// Brings a webContents' profile to the front (multi-account only; null with the
+// flag off, where there is nothing to switch).
+let deepLinkActivator = null;
+const getDeepLinkActivator = () => deepLinkActivator;
+
+// The Teams URL a webContents' profile is configured with (multi-account only;
+// profiles can name their own host). Falls back to the global `url`.
+let deepLinkUrlResolver = null;
+// Told which webContents each link targets (multi-account only).
+let deepLinkTargetedHook = null;
+function getDeepLinkTeamsUrl(webContents) {
+  try {
+    return deepLinkUrlResolver?.(webContents) || config.url;
+  } catch {
+    console.debug('[DEEPLINK] profile URL lookup failed, using the configured URL');
+    return config.url;
+  }
+}
+
+const { open: openDeepLink, deferred: deferredDeepLink } = createDeepLinkOpener({
+  router: deepLinkRouter,
+  getActivator: getDeepLinkActivator,
+  getTeamsUrl: getDeepLinkTeamsUrl,
+  onTargeted: (webContents) => deepLinkTargetedHook?.(webContents),
+  isMultiAccount: () => Boolean(config.multiAccount?.enabled),
+  resolveTarget: resolveDeepLinkTarget,
+  getConfig: () => config,
+  isCallActive: () => callRegistry.active,
+  deferDelayMs: CALL_TEARDOWN_DELAY_MS,
+});
 // A single transient worker UPR must not prompt (#2428); require the worker
 // signals to persist this long into the same call before treating them as a
 // genuine mid-call auth failure.
@@ -532,7 +560,7 @@ function handleMidCallAuthSignal(source) {
     if (now - firstMidCallWorkerSignalAt < MIDCALL_WORKER_SIGNAL_CONFIRM_MS) return;
   }
 
-  promptMidCallReauth(false);
+  void promptMidCallReauth(false);
 }
 
 /**
@@ -598,11 +626,11 @@ function triggerPopupRecovery(context) {
   const now = Date.now();
   if (now - lastPopupRecoveryAt < POPUP_RECOVERY_DEDUPE_MS) return;
   lastPopupRecoveryAt = now;
-  if (callActive) {
+  if (callRegistry.active) {
     // Recovery would end the active call — let the user decide. force=true:
     // an explicit click re-prompts even after an earlier "Not now".
     console.info(`[AUTH_RECOVERY] ${context} during an active call, asking user`);
-    promptMidCallReauth(true);
+    void promptMidCallReauth(true);
     return;
   }
   console.info(`[AUTH_RECOVERY] ${context}, triggering in-app recovery`);
@@ -766,7 +794,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   connectionManager = new ConnectionManager();
 
   if (iconChooser) {
-    menus = new Menus(window, configGroup, iconChooser.getFile(), connectionManager, profilesManagerRef);
+    menus = new Menus(window, configGroup, iconChooser.getFile(), connectionManager, profilesManagerRef, resolveDeepLinkTarget, getDeepLinkActivator, getDeepLinkTeamsUrl);
     menus.onSpellCheckerLanguageChanged = onSpellCheckerLanguageChanged;
   }
 
@@ -789,18 +817,25 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   // detect this, clear stale auth state, and reload to force a clean
   // interactive login. Detection itself lives in maybeScheduleAuthRecovery
   // so the forwarded window-error path can reuse it.
-  app.on('teams-call-connected', () => {
-    callActive = true;
+  // Without multi-account every call counts on the root window, as the old
+  // single flag did: whichever renderer reports it, the root's navigation
+  // resets it.
+  const callSender = (sender) =>
+    config.multiAccount?.enabled ? (sender ?? window.webContents) : window.webContents;
+  app.on('teams-call-connected', (sender) => {
+    callRegistry.connected(callSender(sender));
     resetMidCallAuthState();
   });
-  app.on('teams-call-disconnected', () => {
-    callActive = false;
+  app.on('teams-call-disconnected', (sender) => {
+    callRegistry.disconnected(callSender(sender));
     resetMidCallAuthState();
     if (recoveryQueuedForCallEnd) {
       // Recovery clears the session and reloads at the same deadline; a link
       // opened alongside it would be replaced mid-load, so recovery wins.
       deferredDeepLink.cancel();
-    } else if (deferredDeepLink.pending) {
+    } else if (deferredDeepLink.pending && !callRegistry.active) {
+      // Only when no renderer is still in a call: a link held for a profile
+      // that is still mid-call keeps waiting for that call.
       console.info('[DEEPLINK] Call ended, opening the deferred link');
       deferredDeepLink.release();
     }
@@ -818,30 +853,122 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
     }
   });
   // Page reload (including renderer crash recovery) resets renderer-side call state,
-  // so clear the flag to avoid getting stuck if 'teams-call-disconnected' was missed.
+  // so the registry drops the root's entry (on the root's own did-navigate) to avoid
+  // getting stuck if 'teams-call-disconnected' was missed.
   // A reload also moots any queued recovery: if the session is still broken,
   // fresh signals will re-trigger detection.
   window.webContents.on('did-navigate', () => {
-    callActive = false;
     resetMidCallAuthState();
     recoveryQueuedForCallEnd = false;
-    // The window moved on: a link still waiting, or released and not yet
-    // opened, would land on top of wherever this navigation went.
-    deferredDeepLink.cancel();
+    // The root window moved on: a link still waiting, or released and not yet
+    // opened, for the root would land on top of wherever this navigation went.
+    // One held for a profile's view is unaffected (and that profile's call
+    // stays registered).
+    deferredDeepLink.cancelIfFor(window.webContents);
   });
   window.webContents.on('console-message', (event) => {
     maybeScheduleAuthRecovery(event.message, event.sourceId);
   });
 
-  login.handleLoginDialogTry(window, config.ssoBasicAuthUser, config.ssoBasicAuthPasswordCommand);
+  login.handleLoginDialogTry(
+    window,
+    config.ssoBasicAuthUser,
+    config.ssoBasicAuthPasswordCommand,
+    config.auth?.basic?.hosts,
+  );
 
-  const url = processArgs(process.argv);
+  let url = processArgs(process.argv);
+  if (launchLinkHold.offerOlder(url)) {
+    // The link belongs in the active profile's view, which does not exist
+    // yet: it is held for the view manager's first load of that view (unless a
+    // second instance delivered a newer one during the awaits above, which
+    // stays), and the root window (Profile 0, hidden behind the view) starts
+    // on its usual page.
+    url = null;
+  }
   connectionManager.start(url, {
     window: window,
     config: config,
   });
 
   applyAppConfiguration(config, window);
+};
+
+// Multi-account on and the stored active profile lives in a WebContentsView
+// rather than on the root window.
+function isActiveProfileOverlay() {
+  if (!config.multiAccount?.enabled || !profilesManagerRef) return false;
+  const active = profilesManagerRef.getActive();
+  return Boolean(active) && active.id !== profilesManagerRef.getLegacyProfile()?.id;
+}
+
+// A link that arrives while the active profile's view is not wired up yet
+// (the launch argument, or a second instance during startup) is held here
+// rather than sent to the root window; see `takeColdStartLink`.
+const launchLinkHold = createLaunchLinkHold({
+  shouldHold: () => !deepLinkTarget.isInstalled() && isActiveProfileOverlay(),
+  isHttpsUrl,
+});
+
+/**
+ * Hands over, once, the https link held back for the active profile's view,
+ * or null when there is none.
+ *
+ * @returns {string|null}
+ */
+exports.takeColdStartLink = launchLinkHold.take;
+
+/**
+ * Stops holding links for a view that will never exist (multi-account is on
+ * but its views could not be built), so they go to the root window as usual;
+ * a link already held is opened there now.
+ */
+exports.releaseStartupHold = function releaseStartupHold() {
+  const url = launchLinkHold.release();
+  if (url && window && !window.isDestroyed()) {
+    openDeepLink(url, window.webContents).catch(() => {
+      console.debug('[DEEPLINK] navigation failed');
+    });
+  }
+};
+
+/**
+ * Multi-account: supplies the webContents external links open in (the active
+ * profile's). The getter may return null; the root window is the fallback.
+ *
+ * @param {() => Electron.WebContents|null} getter
+ */
+exports.setDeepLinkTarget = deepLinkTarget.set;
+
+/**
+ * Multi-account: the Teams URL configured for a webContents' profile, which can
+ * name its own host. The router accepts that origin when routing a link in page.
+ *
+ * @param {(webContents: Electron.WebContents) => string} resolve
+ */
+exports.setDeepLinkUrlResolver = function setDeepLinkUrlResolver(resolve) {
+  deepLinkUrlResolver = typeof resolve === 'function' ? resolve : null;
+};
+
+/**
+ * Multi-account: told which webContents each external link targets, so a launch
+ * link still waiting for the network in that view yields to it.
+ *
+ * @param {(webContents: Electron.WebContents) => void} hook
+ */
+exports.setDeepLinkTargetedHook = function setDeepLinkTargetedHook(hook) {
+  deepLinkTargetedHook = typeof hook === 'function' ? hook : null;
+};
+
+/**
+ * Multi-account: how to bring a webContents' profile to the front, used before
+ * a deferred link or Return to Teams navigates a view that may be hidden by
+ * then. Must not throw (see `createProfileActivator`).
+ *
+ * @param {(webContents: Electron.WebContents) => boolean} activate
+ */
+exports.setDeepLinkActivator = function setDeepLinkActivator(activate) {
+  deepLinkActivator = typeof activate === 'function' ? activate : null;
 };
 
 function onSpellCheckerLanguageChanged(languages) {
@@ -897,6 +1024,7 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
   if (window && !window.isDestroyed()) {
     event.preventDefault();
     const url = processArgs(args);
+    let target = null;
     if (url && allowFurtherRequests) {
       allowFurtherRequests = false;
       setTimeout(() => {
@@ -906,58 +1034,26 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
       // navigation it started, and the main process exits on
       // unhandledRejection. The error is dropped rather than logged because it
       // carries the deep link, and with it the recipient or meeting.
-      openDeepLink(url).catch(() => {
-        console.debug("[DEEPLINK] navigation failed");
-      });
+      // Resolved here, once, and handed down: the link stays on this surface
+      // even if the user switches profile while it waits.
+      // Startup gap: the active profile's view is not ready, so the link is
+      // held for its first load instead of landing on the root window.
+      if (!launchLinkHold.offer(url)) {
+        target = resolveDeepLinkTarget();
+        openDeepLink(url, target).catch(() => {
+          console.debug("[DEEPLINK] navigation failed");
+        });
+      }
     }
 
     restoreWindow();
+    // restoreWindow focuses the root window; a profile's view needs the
+    // keyboard focus itself or typing after the link lands goes nowhere.
+    if (target && target !== window.webContents && !target.isDestroyed()) {
+      target.focus();
+    }
   }
 };
-
-/**
- * Opens a deep link, preferring in-page routing over a full navigation.
- *
- * A full `loadURL` discards the running SPA and cold-boots it, which is the
- * multi-second delay between activating a link and seeing the target. Launcher
- * links route through the loaded SPA instead, and anything it does not consume
- * falls back to the full navigation.
- *
- * @param {string} url - Deep link URL resolved from the launch argument
- */
-async function openDeepLink(url) {
-  // The newest link wins, whichever way it ends up opening: one held from
-  // earlier must not open over it, and the full navigation below can outlast
-  // the release delay before `did-navigate` would get to cancel it.
-  deferredDeepLink.cancel();
-  const generation = ++deepLinkGeneration;
-
-  const routed = await deepLinkRouter.navigateInPage(window, url, config.url);
-  if (routed) {
-    console.debug("[DEEPLINK] routed in page");
-    const { focused, afterMs } = await deepLinkRouter.focusCompose(window, url, config.url);
-    const outcome = focused ? `focused after ${afterMs} ms` : "not found";
-    console.debug(`[DEEPLINK] compose box ${outcome}`);
-    return;
-  }
-
-  // A released link is not held off by the second-instance cooldown, so a
-  // newer one can arrive during the wait above; it owns the fallback then.
-  if (generation !== deepLinkGeneration) {
-    console.debug("[DEEPLINK] superseded by a newer link, fallback skipped");
-    return;
-  }
-
-  if (callActive) {
-    // Only the URL is kept, never logged: it carries the recipient or meeting.
-    console.info("[DEEPLINK] in-page routing unavailable during a call, deferring to the call end");
-    deferredDeepLink.defer(url);
-    return;
-  }
-
-  console.debug("[DEEPLINK] in-page routing unavailable, reloading");
-  await window.loadURL(url, { userAgent: config.chromeUserAgent });
-}
 
 function applyAppConfiguration(config, window) {
   applySpellCheckerConfiguration(config.spellCheckerLanguages, window);
@@ -1162,7 +1258,8 @@ function isMicrosoftTelemetryHost(url) {
 }
 
 function onBeforeRequestHandler(details, callback) {
-  if (isMicrosoftTelemetryHost(details.url)) {
+  if (isMicrosoftTelemetryHost(details.url)
+    || (config.platform?.disableUrlPreviews && isUrlPreviewRequest(details.url))) {
     callback({ cancel: true });
     return;
   }
@@ -1212,53 +1309,6 @@ function onBeforeRequestHandler(details, callback) {
   }
 }
 
-// Teams domains whose enforcing CSP we never touch
-const TEAMS_DOMAINS = [
-  'teams.cloud.microsoft',
-  'teams.microsoft.com',
-  'teams.live.com',
-  'statics.teams.cdn.office.net',
-];
-
-/**
- * Checks whether a URL belongs to a Teams domain.
- * Also handles Microsoft Cloud App Security (MCAS) proxy suffix.
- */
-function isTeamsDomain(url) {
-  try {
-    const hostname = stripMcasSuffix(new URL(url).hostname);
-    return TEAMS_DOMAINS.some(d => hostname === d || hostname.endsWith('.' + d));
-  } catch {
-    return false;
-  }
-}
-
-// Microsoft Identity Platform login hostnames. When Teams opens a popup to
-// one of these it is requesting interactive re-authentication (e.g. the
-// "sign in again" banner). Kept separate from AUTH_DOMAINS because that
-// list includes broad domains used for cookie scoping; this narrower set
-// is only the endpoints that initiate an OAuth/OIDC interactive flow.
-const AUTH_LOGIN_DOMAINS = [
-  'login.microsoftonline.com',
-  'login.microsoft.com',
-  'login.live.com',
-];
-
-/**
- * Returns true when the URL targets a Microsoft Identity Platform login page.
- * Used to intercept re-auth popups that Teams opens from the "sign in again"
- * banner so they complete inside the Electron app instead of opening an
- * external browser window that Electron cannot observe.
- */
-function isAuthLoginUrl(url) {
-  try {
-    const hostname = stripMcasSuffix(new URL(url).hostname);
-    return AUTH_LOGIN_DOMAINS.some(d => hostname === d || hostname.endsWith('.' + d));
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Strips report-only CSP headers for non-Teams domains (#2326).
  *
@@ -1268,17 +1318,12 @@ function isAuthLoginUrl(url) {
  * Report-only headers are safe to strip since they should never block.
  */
 function stripCspForAuthPages(responseHeaders, url) {
-  if (isTeamsDomain(url)) return;
+  if (isTeamsContentUrl(url)) return;
 
   for (const key of Object.keys(responseHeaders)) {
     if (key.toLowerCase() === 'content-security-policy-report-only') {
-      let hostname;
-      try {
-        hostname = new URL(url).hostname;
-      } catch {
-        hostname = 'unknown';
-      }
-      console.debug(`[CSP] Stripping report-only header from: ${hostname}`);
+      // The host is not logged: it can name a tenant's identity provider.
+      console.debug('[CSP] Stripping report-only header from a non-Teams page');
       delete responseHeaders[key];
     }
   }
@@ -1311,7 +1356,7 @@ function onNewWindow(details) {
   // the Document PiP replacement opens an about:blank popup that Teams renders
   // its call controls into.
   if (isDocumentPictureInPictureRequest(details, config)) {
-    return documentPictureInPictureResponse();
+    return documentPictureInPictureWindows.windowOpenResponse(details);
   }
 
   // Breadcrumb for diagnosing which shape of popup the "sign in again"
@@ -1445,6 +1490,16 @@ function addEventHandlers() {
 
   window.on("page-title-updated", onPageTitleUpdated);
   window.webContents.setWindowOpenHandler(onNewWindow);
+  // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)
+  // and in-app sign-in popups on their sign-in hosts (openerWebPreferences.js).
+  window.webContents.on("did-create-window", (child, details) => {
+    if (isDocumentPictureInPictureRequest(details, config)) {
+      lockDocumentPictureInPictureWindow(child.webContents);
+    } else if (isInAppSignInUrl(details.url)) {
+      lockInAppSignInWindow(child.webContents);
+    }
+  });
+  documentPictureInPictureWindows.watchOpener(window.webContents, config);
   window.webContents.session.webRequest.onBeforeRequest(
     { urls: ["https://*/*"] },
     onBeforeRequestHandler
@@ -1532,33 +1587,30 @@ function secureOpenLink(details) {
     action === 1
       ? {
           action: "allow",
-          overrideBrowserWindowOptions: {
-            modal: true,
-            useContentSize: true,
-            parent: window,
-          },
+          overrideBrowserWindowOptions: inAppLinkWindowOptions(window, details.url),
         }
       : { action: "deny" };
 
   if (action === 1) {
-    removePopupWindowMenu();
+    void removePopupWindowMenu();
   }
 
   return returnValue;
 }
 
 function openInBrowser(details) {
+  // The page chooses this URL, and the OS runs whatever is registered for its
+  // scheme, so only the schemes in helpers/externalUrl.js leave the app.
+  const scheme = schemeOf(details.url) ?? "unparseable";
+  if (!isSafeExternalUrl(details.url)) {
+    console.warn("[LINK] Refused to open a link with an unsupported scheme", { scheme });
+    return;
+  }
   if (config.defaultURLHandler.trim() === "") {
     // A scheme with no handling app rejects; uncaught, that reaches the
     // process-wide unhandledRejection handler and exits the app.
     // Only the scheme is logged: the OS error message can echo the URL.
     shell.openExternal(details.url).catch(() => {
-      let scheme = "unparseable";
-      try {
-        scheme = new URL(details.url).protocol;
-      } catch {
-        // keep "unparseable"
-      }
       console.error("[LINK] Could not open link externally", { scheme });
     });
   } else {
@@ -1570,9 +1622,11 @@ function openInBrowser(details) {
   }
 }
 
+// execFile puts the whole command line, link included, in error.message, so
+// only the exit code (or a code such as ENOENT) is logged.
 function openInBrowserErrorHandler(error) {
   if (error) {
-    console.error(`openInBrowserErrorHandler ${error.message}`);
+    console.error("[LINK] The configured URL handler failed", { code: error.code ?? "unknown" });
   }
 }
 

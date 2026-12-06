@@ -22,6 +22,7 @@ const INTERFACE = {
     ToggleHandRaise: ["", "b"],
     LeaveCall: ["", "b"],
     SetStatus: ["s", "b"],
+    ResetStatus: ["", "b"],
     GetState: ["", "s"],
   },
   signals: {
@@ -35,6 +36,7 @@ const INTERFACE = {
     MicrophoneControlChanged: ["s", "state"],
     ScreenSharingChanged: ["b", "sharing"],
     MeetingStartedChanged: ["b", "started"],
+    CallParticipantsChanged: ["s", "participantsJson"],
   },
   // dbus-native 0.7.9 declares every exported property read/write and cannot
   // safely enforce read-only access. State is exposed by GetState + signals,
@@ -129,6 +131,7 @@ class DBusControlService {
             ToggleHandRaise: () => this.dispatch(bus, "toggleHandRaise"),
             LeaveCall: () => this.dispatch(bus, "leaveCall"),
             SetStatus: (status) => this.dispatch(bus, "setStatus", status),
+            ResetStatus: () => this.dispatch(bus, "resetStatus"),
             GetState: () => this.getState(bus),
           }));
           bus.exportInterface(implementation, OBJECT_PATH, INTERFACE);
@@ -199,6 +202,9 @@ class DBusControlService {
       }
       if (!previous || JSON.stringify(previous.incomingCallCaller) !== JSON.stringify(snapshot.incomingCallCaller)) {
         this.sendSignal(bus, "IncomingCallCallerChanged", [JSON.stringify(snapshot.incomingCallCaller ?? null)]);
+      }
+      if (!previous || JSON.stringify(previous.callParticipants) !== JSON.stringify(snapshot.callParticipants)) {
+        this.sendSignal(bus, "CallParticipantsChanged", [JSON.stringify(snapshot.callParticipants ?? null)]);
       }
       this.lastState = snapshot;
     } catch {

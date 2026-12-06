@@ -5,7 +5,7 @@ Provides native screen/window selection and preview window management for Teams 
 ## Components
 
 - **service.js** - ScreenSharingService class for IPC handlers and state management
-- **index.js** - StreamSelector for source selection UI
+- **index.js** - StreamSelector for source selection UI; the picker view re-fits the parent window on `resize` and on the parent contentView's `bounds-changed` (X11 reports the old size on `maximize`/`unmaximize` and may skip `resize`, #2947), and tears itself down if the parent closes
 - **browser.js** - Renderer process UI logic
 - **preload.js** - Context bridge for IPC
 - **injectedScreenSharing.js** - Client-side Teams DOM integration, executed by `mainAppWindow` into the root window and into every multi-account profile view on `did-finish-load` (#2979)
@@ -25,8 +25,6 @@ Manages screen sharing IPC handlers and state.
 - `screen-sharing-started` - Session started event
 - `screen-sharing-stopped` - Session stopped event
 - `get-screen-sharing-status` - Check if sharing active
-- `get-screen-share-stream` - Get active source ID
-- `get-screen-share-screen` - Get screen dimensions
 - `resize-preview-window` - Resize preview
 - `stop-screen-sharing-from-thumbnail` - Stop from preview
 

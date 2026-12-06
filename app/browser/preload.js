@@ -7,6 +7,16 @@
 
 const { ipcRenderer } = require("electron");
 
+// Must run before any page script probes window.PublicKeyCredential: with no
+// security-key backend, Microsoft's sign-in would offer a key and then hang
+// (see app/webauthn/backendStatus.js). A no-op unless the main process set
+// the flag.
+try {
+  require("./tools/webauthnOverride").neutralizeIfNoBackend();
+} catch (err) {
+  console.error("[WEBAUTHN] Could not hide WebAuthn from the page", { errClass: err?.name });
+}
+
 // #2677: Electron removed the non-standard `File.path` from dropped files, so
 // Teams (which uploads by native path) rejects them as "File is missing data".
 // Restore it via webUtils.getPathForFile before Teams's drop handler reads it,
@@ -169,19 +179,6 @@ globalThis.electronAPI = {
     return ipcRenderer.invoke("user-status-changed", data);
   },
 
-  getZoomLevel: (partition) => {
-    if (typeof partition !== 'string' || partition.length > 100) {
-      return Promise.reject(new Error('Invalid partition'));
-    }
-    return ipcRenderer.invoke("get-zoom-level", partition);
-  },
-  saveZoomLevel: (data) => {
-    if (!data || typeof data !== 'object' || typeof data.level !== 'number') {
-      return Promise.reject(new Error('Invalid zoom data'));
-    }
-    return ipcRenderer.invoke("save-zoom-level", data);
-  },
-
   navigateBack: () => ipcRenderer.send("navigate-back"),
   navigateForward: () => ipcRenderer.send("navigate-forward"),
   getNavigationState: () => ipcRenderer.invoke("get-navigation-state"),
@@ -191,14 +188,6 @@ globalThis.electronAPI = {
       return;
     }
     ipcRenderer.on("navigation-state-changed", (_event, ...args) => callback(...args));
-  },
-
-  graphApi: {
-    getUserProfile: () => ipcRenderer.invoke("graph-api-get-user-profile"),
-    getCalendarEvents: (options) => ipcRenderer.invoke("graph-api-get-calendar-events", options),
-    getCalendarView: (start, end, options) => ipcRenderer.invoke("graph-api-get-calendar-view", start, end, options),
-    createCalendarEvent: (event) => ipcRenderer.invoke("graph-api-create-calendar-event", event),
-    getMailMessages: (options) => ipcRenderer.invoke("graph-api-get-mail-messages", options),
   },
 
   openChatWithUser: (email) => {
@@ -503,6 +492,7 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "disableAutogain", path: "./tools/disableAutogain", ipc: false },
       { name: "ignoreSystemMute", path: "./tools/ignoreSystemMute", ipc: false },
       { name: "speakingIndicator", path: "./tools/speakingIndicator", ipc: true },
+      { name: "callParticipants", path: "./tools/callParticipants", ipc: true },
       { name: "cameraResolution", path: "./tools/cameraResolution", ipc: false },
       { name: "cameraAspectRatio", path: "./tools/cameraAspectRatio", ipc: false },
       { name: "navigationButtons", path: "./tools/navigationButtons", ipc: false },

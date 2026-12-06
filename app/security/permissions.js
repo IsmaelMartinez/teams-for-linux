@@ -1,6 +1,8 @@
 const path = require("node:path");
 const { fileURLToPath } = require("node:url");
-const { isTeamsHost } = require("../helpers/teamsHosts");
+const { isPermissionTrustedHost } = require("../helpers/teamsHosts");
+const { isSafeExternalUrl, schemeOf } = require("../helpers/externalUrl");
+const { normalizeOrigin } = require("../webauthn/originAllowlist");
 
 const APP_ROOT = path.join(__dirname, "..");
 
@@ -13,17 +15,9 @@ const APP_ROOT = path.join(__dirname, "..");
 // frame inside a trusted page (Whiteboard, Loop, SharePoint embedded by Teams)
 // only inherits the permissions Chromium already gates per frame with
 // Permissions Policy; the rest (notifications, device APIs, file system) need
-// a trusted requester. Opening external apps follows the same rule, except
-// that any main frame may still open mail and phone links.
-
-const AUTH_LOGIN_HOSTS = [
-  "login.microsoftonline.com",
-  "login.microsoft.com",
-  "login.live.com",
-  "login.microsoftonline.us",
-];
-// GCC High and DoD serve Teams outside the commercial hosts isTeamsHost knows.
-const GOV_TEAMS_DOMAIN = "teams.microsoft.us";
+// a trusted requester. Opening external apps is narrower: a trusted requester
+// may open only the schemes in helpers/externalUrl.js, and any other main
+// frame only mail and phone links.
 
 const FRAME_POLICY_GATED = new Set([
   "media",
@@ -32,6 +26,14 @@ const FRAME_POLICY_GATED = new Set([
   "clipboard-sanitized-write",
   "fullscreen",
 ]);
+
+// Chromium asks before a public page may call 127.0.0.1 (Local Network
+// Access). Okta FastPass needs it to reach Okta Verify. Only the origins a user
+// lists in auth.allowLoopbackFor get it, and nothing else.
+const LOOPBACK_PERMISSIONS = new Set(["loopback-network", "local-network-access"]);
+
+// Names the option, never the origin: a sign-in host identifies the tenant.
+const LOOPBACK_HINT = "Add the sign-in origin to auth.allowLoopbackFor to let it reach local apps such as Okta Verify";
 
 // Schemes any main frame may hand to the system without a trusted requester.
 const OPEN_EXTERNAL_ANY_PAGE = new Set(["mailto:", "tel:"]);
@@ -45,10 +47,6 @@ function originOf(url) {
   } catch {
     return null;
   }
-}
-
-function hostMatches(host, domain) {
-  return host === domain || host.endsWith("." + domain);
 }
 
 /**
@@ -74,33 +72,28 @@ function isTrustedUrl(url, trustedOrigins) {
     }
   }
   if (parsed.protocol !== "https:") return false;
-  const host = parsed.hostname;
-  return (
-    isTeamsHost(host) ||
-    hostMatches(host, GOV_TEAMS_DOMAIN) ||
-    AUTH_LOGIN_HOSTS.some((d) => hostMatches(host, d))
-  );
-}
-
-function schemeOf(url) {
-  try {
-    return new URL(url).protocol;
-  } catch {
-    return null;
-  }
+  return isPermissionTrustedHost(parsed.hostname);
 }
 
 /**
  * Pure decision used by both handlers.
  * @param {{ permission: string, isMainFrame?: boolean, topLevelUrl?: string, requestingUrl?: string, externalURL?: string }} request
  * @param {Set<string>} trustedOrigins
+ * @param {Set<string>} [loopbackOrigins] - origins allowed loopback access only
  * @returns {boolean}
  */
-function isPermissionAllowed({ permission, isMainFrame, topLevelUrl, requestingUrl, externalURL }, trustedOrigins) {
-  if (typeof requestingUrl === "string" && isTrustedUrl(requestingUrl, trustedOrigins)) return true;
+function isPermissionAllowed(
+  { permission, isMainFrame, topLevelUrl, requestingUrl, externalURL },
+  trustedOrigins,
+  loopbackOrigins = new Set(),
+) {
+  const trustedRequester = typeof requestingUrl === "string" && isTrustedUrl(requestingUrl, trustedOrigins);
   if (permission === "openExternal") {
+    if (trustedRequester) return isSafeExternalUrl(externalURL);
     return Boolean(isMainFrame) && OPEN_EXTERNAL_ANY_PAGE.has(schemeOf(externalURL));
   }
+  if (trustedRequester) return true;
+  if (LOOPBACK_PERMISSIONS.has(permission)) return loopbackOrigins.has(originOf(requestingUrl));
   return (
     FRAME_POLICY_GATED.has(permission) &&
     typeof topLevelUrl === "string" &&
@@ -131,9 +124,35 @@ function topLevelUrlOf(webContents) {
 }
 
 /**
+ * Reduce auth.allowLoopbackFor to exact https origins. Malformed entries
+ * are dropped with a warning that gives their count, never their values, since
+ * an identity provider host identifies the tenant.
+ * @param {unknown} entries
+ * @returns {Set<string>}
+ */
+function buildLoopbackOrigins(entries) {
+  const origins = new Set();
+  if (!Array.isArray(entries)) return origins;
+  let rejected = 0;
+  for (const entry of entries) {
+    const origin = normalizeOrigin(entry);
+    if (origin) origins.add(origin);
+    else rejected += 1;
+  }
+  if (rejected > 0) {
+    console.warn("[PERMISSIONS] Ignored malformed auth.allowLoopbackFor entries", {
+      rejected,
+      expected: "exact https origin, e.g. https://yourorg.okta.com",
+    });
+  }
+  return origins;
+}
+
+/**
  * Install permission handlers on the default session and on every session
  * created later (profile partitions).
- * @param {object} config - app config; `url` is trusted alongside the Teams hosts
+ * @param {object} config - app config; `url` is trusted alongside the Teams hosts,
+ *   and `auth.allowLoopbackFor` lists origins allowed to reach local apps
  * @param {Electron.App} app
  * @param {Electron.Session} defaultSession
  * @param {() => string[]} [getProfileUrls] - custom profile URLs, read per request
@@ -141,6 +160,7 @@ function topLevelUrlOf(webContents) {
 function installPermissionHandlers(config, app, defaultSession, getProfileUrls = () => []) {
   const trustedOrigins = () =>
     new Set([config.url, ...getProfileUrls()].map(originOf).filter(Boolean));
+  const loopbackOrigins = buildLoopbackOrigins(config.auth?.allowLoopbackFor);
   const loggedDenials = new Set();
 
   const decide = (webContents, permission, details, requestingUrl) => {
@@ -153,14 +173,24 @@ function installPermissionHandlers(config, app, defaultSession, getProfileUrls =
         externalURL: details?.externalURL,
       },
       trustedOrigins(),
+      loopbackOrigins,
     );
-    const key = `${permission}|${originOf(requestingUrl) ?? "unknown"}`;
+    // A refused link is about the link, not the page: a trusted page is
+    // refused too when the link's scheme is not one the app opens.
+    const refusedLink = permission === "openExternal";
+    const linkScheme = refusedLink ? schemeLabel(details?.externalURL) : "";
+    const key = `${permission}|${originOf(requestingUrl) ?? "unknown"}|${linkScheme}`;
     if (!allowed && loggedDenials.size < MAX_LOGGED_DENIALS && !loggedDenials.has(key)) {
       loggedDenials.add(key);
-      console.warn("[PERMISSIONS] Denied permission for an untrusted origin", {
-        permission,
-        scheme: schemeLabel(requestingUrl),
-      });
+      if (refusedLink) {
+        console.warn("[PERMISSIONS] Refused to open an external link", { scheme: linkScheme });
+      } else {
+        console.warn("[PERMISSIONS] Denied permission for an untrusted origin", {
+          permission,
+          scheme: schemeLabel(requestingUrl),
+          ...(LOOPBACK_PERMISSIONS.has(permission) && { hint: LOOPBACK_HINT }),
+        });
+      }
     }
     return allowed;
   };
@@ -185,4 +215,4 @@ function installPermissionHandlers(config, app, defaultSession, getProfileUrls =
   app.on("session-created", applyTo);
 }
 
-module.exports = { installPermissionHandlers, isPermissionAllowed, isTrustedUrl };
+module.exports = { installPermissionHandlers, isPermissionAllowed, isTrustedUrl, buildLoopbackOrigins };

@@ -445,6 +445,23 @@ Content other than `active` or `inactive` is logged as a warning and ignored, fa
 | `ssoBasicAuthUser` | `string` | `""` | Deprecated, use `auth.basic.user` |
 | `auth.basic.passwordCommand` | `string` | `""` | Command to execute to retrieve password for SSO basic auth |
 | `ssoBasicAuthPasswordCommand` | `string` | `""` | Deprecated, use `auth.basic.passwordCommand` |
+| `auth.basic.hosts` | `array` | `[]` | Hostnames (or parent domains) allowed to receive these credentials or the login dialog, for example your ADFS host. Empty answers any HTTPS server that asks |
+
+The credentials answer an HTTP authentication challenge (Basic or NTLM), and any request the Teams page makes can raise one. Set `auth.basic.hosts` to the servers that should receive them, so no other server is answered:
+
+```json
+{
+  "auth": {
+    "basic": {
+      "user": "DOMAIN\\user",
+      "passwordCommand": "pass show corp/sso",
+      "hosts": ["adfs.example.com"]
+    }
+  }
+}
+```
+
+A proxy that asks for authentication is always answered, and a server reached over cleartext HTTP never is.
 
 #### Web Login Password Pre-fill
 
@@ -508,6 +525,22 @@ InTune SSO uses a nested `auth.intune` configuration:
 
 Report-only Content Security Policy headers are automatically stripped for all non-Teams domains. This is necessary because Electron's `contextIsolation: false` setting (required for Teams DOM access) erroneously enforces report-only CSP as blocking, which breaks third-party SSO providers like Symantec VIP. No configuration is needed.
 
+#### Okta FastPass and other local sign-in apps
+
+Okta FastPass talks to the Okta Verify app on your machine over `localhost`. Teams for Linux only grants that to Teams and Microsoft sign-in pages, so an Okta sign-in page shows "Okta FastPass requires network permission". List the sign-in origin to allow it.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `auth.allowLoopbackFor` | `array` | `[]` | Exact https origins allowed to reach apps on this machine over localhost. Grants only that permission, never camera, microphone, notifications or opening other apps. No wildcards, paths or plain http. Restart to apply |
+
+```json
+{
+  "auth": {
+    "allowLoopbackFor": ["https://yourorg.okta.com"]
+  }
+}
+```
+
 #### WebAuthn / FIDO2 Security Keys
 
 Hardware security key authentication (YubiKey, SoloKeys, etc.) for Microsoft Entra ID login. On Linux, Electron's Chromium lacks native WebAuthn hardware support, so this module intercepts `navigator.credentials` calls and routes them to `fido2-tools`. On macOS and Windows, Electron handles WebAuthn natively and this feature is not needed.
@@ -529,6 +562,8 @@ Requires the `fido2-tools` system package: `sudo apt install fido2-tools` (Debia
 | `auth.webauthn.enabled` | `boolean` | `false` | Enable FIDO2 hardware security key support for WebAuthn authentication on Linux |
 | `auth.webauthn.debug` | `boolean` | `false` | Enable verbose WebAuthn diagnostic logging (useful for beta testers troubleshooting key registration) |
 | `auth.webauthn.extraOrigins` | `array` | `[]` | Extra sign-in origins allowed to use hardware keys, in addition to the built-in Microsoft login origins |
+| `auth.webauthn.backend` | `string` | `"fido2"` | `fido2` (USB keys through `fido2-tools`) or `browser` (experimental: a Chrome, Edge, Chromium, Brave or Vivaldi window answers, which reaches a passkey on a phone) |
+| `auth.webauthn.browserPath` | `string` | `""` | Browser for the `browser` backend: an absolute path or a command on `PATH`; empty = the first of Chrome, Edge, Chromium, Brave, Vivaldi found |
 
 Interception is limited to the Microsoft login origins (`https://login.microsoftonline.com`, `https://login.microsoft.com`, `https://login.live.com`). If your tenant is federated and the key prompt is served by your own identity provider, the ceremony is blocked and the log shows `[WEBAUTHN] Blocked request { reason: 'origin-not-allowed' }`, or, when the identity provider runs in an embedded frame, `[WEBAUTHN] Skipped a subframe outside the login allowlist` and no key prompt at all. The log never names the origin, since it identifies your tenant. To find it, sign in at teams.microsoft.com in a regular browser with its developer tools open, and note the scheme and host of the request that loads the page asking for your key (the address bar shows only the outer page when that step is embedded). Add that origin to `auth.webauthn.extraOrigins` and restart:
 
@@ -544,6 +579,26 @@ Interception is limited to the Microsoft login origins (`https://login.microsoft
 ```
 
 Entries are exact `https` origins: scheme, host and, where the identity provider is not on 443, its port (`https://sso.example.com:8443`). Wildcards, paths and `http` entries are ignored, so a subdomain of a listed origin is not covered and has to be listed in its own right.
+
+##### Passkey on a phone (experimental)
+
+Electron on Linux cannot show the QR code that lets a phone answer a passkey request, so a tenant that accepts only passkeys or security keys cannot be signed in to with a phone passkey. With `"backend": "browser"`, the request is handed to a real Chrome, Edge, Chromium, Brave or Vivaldi: a small browser window opens with an empty throwaway profile, shows the browser's own passkey dialog and QR code, and closes once the phone has answered. `fido2-tools` is not needed for this backend. Closing the window cancels. Passkeys are not registered this way; add them in a browser, on your account's Security info page.
+
+```json
+{
+  "auth": {
+    "webauthn": {
+      "enabled": true,
+      "backend": "browser",
+      "browserPath": "microsoft-edge-stable"
+    }
+  }
+}
+```
+
+Leave `browserPath` empty to use the first browser found. The phone needs Bluetooth on both sides, as in a browser sign-in. Nothing is kept between sign-ins, so each one shows a fresh QR code to scan.
+
+Tested with the AppImage. The deb and rpm packages are not sandboxed either, so they behave the same. It is not expected to work in the Snap or Flatpak: the Snap's strict confinement does not let the app start a browser installed on the host, and the Flatpak would need permission to run commands outside its sandbox, which Flathub rarely grants. See the [module README](https://github.com/IsmaelMartinez/teams-for-linux/blob/main/app/webauthn/README.md#browser-backend-phone-passkeys) for how it works.
 
 #### Certificates
 
@@ -742,7 +797,7 @@ Media settings are organized under the `media` configuration object with subgrou
 | `media.camera.resolution.height` | `number` | - | Target height when mode is `"override"` |
 | `media.camera.autoAdjustAspectRatio.enabled` | `boolean` | `false` | Fixes camera video stretching when moving Teams between monitors with different orientations by reapplying proper aspect ratio constraints |
 | `media.video.menuEnabled` | `boolean` | `false` | Enable menu entry for controlling video elements (PiP mode, video controls) |
-| `media.documentPictureInPicture` | `boolean` | `true` | Let the Teams web Call Monitor ([MC1462921](https://mc.merill.net/message/MC1462921)) show its floating call controls in a small always-on-top window, capped at 800×600. Electron's own Document Picture-in-Picture window closes as soon as it opens, so this replaces the API with a popup the app allows. Set to `false` to fall back to Electron's native API, which leaves the Call Monitor broken. Wayland compositors may not keep the window on top |
+| `media.documentPictureInPicture` | `boolean` | `true` | Let the Teams web Call Monitor ([MC1462921](https://mc.merill.net/message/MC1462921)) show its floating call controls in an always-on-top window. Teams can open or resize it to at most 800×600; you can resize or maximize it freely, and it reopens at the size you last chose until the app restarts. Electron's own Document Picture-in-Picture window closes as soon as it opens, so this replaces the API with a popup the app allows. Set to `false` to fall back to Electron's native API, which leaves the Call Monitor broken. Wayland compositors may not keep the window on top |
 
 **Example Media Configuration:**
 ```json
@@ -983,6 +1038,7 @@ Wayland display server settings are organized under the `wayland` configuration 
 | `spellCheckerLanguages` | `array` | `[]` | Deprecated, use `platform.spellCheckerLanguages` |
 | `platform.disableTimestampOnCopy` | `boolean` | `false` | Controls whether timestamps are included when copying messages |
 | `disableTimestampOnCopy` | `boolean` | `false` | Deprecated, use `platform.disableTimestampOnCopy` |
+| `platform.disableUrlPreviews` | `boolean` | `false` | Keep pasted links as plain URLs: blocks the Teams URL preview lookup that replaces them with the page title and adds a preview card |
 
 :::note Wayland GPU Handling
 When running under Wayland, GPU acceleration is **automatically disabled by default** to prevent blank window issues. To enable GPU acceleration on Wayland, you can explicitly override this behavior using either:
@@ -1321,7 +1377,7 @@ The cache management feature automatically cleans cache files when they grow too
 Enable debug logging to monitor cache activities:
 
 ```bash
-teams-for-linux --logConfig='{"level":"debug"}'
+teams-for-linux --logConfig.transports.console.level=debug
 ```
 
 **Option 1: Safe cleanup (won't sign you out)**
@@ -1422,4 +1478,4 @@ See [Microsoft Teams Keyboard Shortcuts](https://support.microsoft.com/en-us/off
 - **macOS limitation**: Non-QWERTY layouts (Dvorak, AZERTY, Colemak, etc.) are not supported due to [Electron bug #19747](https://github.com/electron/electron/issues/19747)
 - **Linux/Windows**: Works better but may have issues with layout changes during runtime
 
-See [Electron Accelerators](https://www.electronjs.org/docs/latest/api/accelerator) for available key combinations.
+See [Electron Accelerators](https://www.electronjs.org/docs/latest/tutorial/keyboard-shortcuts#accelerators) for available key combinations.

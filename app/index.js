@@ -230,7 +230,7 @@ if (os.platform() === "linux") {
 const downloadManager = new DownloadManager(config, mainAppWindow, jobEmitter, launcherEmitter);
 
 if (isMac) {
-  requestMediaAccess();
+  void requestMediaAccess();
 }
 
 for (const protocolClient of PROTOCOL_SCHEMES) {
@@ -310,11 +310,6 @@ if (gotTheLock) {
       }
     }
   });
-  // Get application version number
-  ipcMain.handle("get-app-version", async () => {
-    return config.appVersion;
-  });
-
   // Navigate back in browser history
   ipcMain.on("navigate-back", (event) => {
     const webContents = event.sender;
@@ -816,6 +811,13 @@ async function handleAppReady() {
           mainAppWindow.injectScreenSharingLogic,
           mainAppWindow.setTitleOverride
         );
+        // A link the app was launched with belongs to the active profile:
+        // hand it over as that view's first load (before initialize creates
+        // the views), and aim external links and Join Meeting at the active
+        // profile from here on.
+        const coldStartLink = mainAppWindow.takeColdStartLink();
+        if (coldStartLink) profileViewManager.setLaunchUrl(coldStartLink);
+        mainAppWindow.setDeepLinkTarget(getControlWebContents);
         profileViewManager.initialize();
         const {
           registerProfileNotificationFlags,
@@ -834,6 +836,9 @@ async function handleAppReady() {
           viewManager: profileViewManager,
           profilesManager,
         });
+        mainAppWindow.setDeepLinkActivator(activateProfile);
+        mainAppWindow.setDeepLinkTargetedHook((wc) => profileViewManager.noteDeepLink(wc));
+        mainAppWindow.setDeepLinkUrlResolver((wc) => profileViewManager.getStartUrl(wc));
         notificationService.setProfileActivator(activateProfile);
         customNotificationManager.setProfileActivator(activateProfile);
         registerWebNotificationClick({ ipcMain, activate: activateProfile });
@@ -843,6 +848,9 @@ async function handleAppReady() {
         console.warn(
           "[ProfileViewManager] main window unavailable after onAppReady; multi-account features disabled for this session"
         );
+        // No view will ever take a held link or install the deep-link target;
+        // stop holding so later links go to the root window.
+        mainAppWindow.releaseStartupHold();
       }
     }
 

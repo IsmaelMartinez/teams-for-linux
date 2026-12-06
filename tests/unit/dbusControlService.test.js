@@ -62,7 +62,7 @@ function fixture(options = {}) {
 	const calls = [];
 	const control = new EventEmitter();
 	control.getState = options.getState || (() => options.state ?? STATE);
-	Object.assign(control, Object.fromEntries(['acceptAudio', 'acceptVideo', 'declineCall', 'toggleMute', 'mute', 'unmute', 'toggleVideo', 'toggleHandRaise', 'leaveCall', 'setStatus'].map((method) => [
+	Object.assign(control, Object.fromEntries(['acceptAudio', 'acceptVideo', 'declineCall', 'toggleMute', 'mute', 'unmute', 'toggleVideo', 'toggleHandRaise', 'leaveCall', 'setStatus', 'resetStatus'].map((method) => [
 		method,
 		(...args) => {
 			calls.push([method, ...args]);
@@ -102,6 +102,7 @@ describe('DBusControlService', () => {
 				ToggleMute: ['', 'b'], Mute: ['b', 'b'], Unmute: ['b', 'b'],
 				ToggleVideo: ['', 'b'], ToggleHandRaise: ['', 'b'], LeaveCall: ['', 'b'],
 				SetStatus: ['s', 'b'],
+				ResetStatus: ['', 'b'],
 				GetState: ['', 's'],
 			},
 			signals: {
@@ -110,6 +111,7 @@ describe('DBusControlService', () => {
 				IncomingCallCallerChanged: ['s', 'callerJson'], CameraChanged: ['b', 'enabled'],
 				MicrophoneChanged: ['s', 'state'], MicrophoneControlChanged: ['s', 'state'],
 				ScreenSharingChanged: ['b', 'sharing'], MeetingStartedChanged: ['b', 'started'],
+				CallParticipantsChanged: ['s', 'participantsJson'],
 			},
 			properties: {},
 		});
@@ -193,11 +195,12 @@ describe('DBusControlService', () => {
 		assert.equal(implementation.DeclineCall(), true);
 		for (const method of ['ToggleMute', 'ToggleVideo', 'ToggleHandRaise', 'LeaveCall']) assert.equal(implementation[method](), true);
 		assert.equal(implementation.SetStatus('busy'), true);
+		assert.equal(implementation.ResetStatus(), true);
 		assert.equal(implementation.Mute(true), true);
 		assert.equal(implementation.Unmute(false), true);
 		assert.deepEqual(calls, [
 			['acceptAudio'], ['acceptVideo'], ['declineCall'],
-			['toggleMute'], ['toggleVideo'], ['toggleHandRaise'], ['leaveCall'], ['setStatus', 'busy'], ['mute', true], ['unmute', false],
+			['toggleMute'], ['toggleVideo'], ['toggleHandRaise'], ['leaveCall'], ['setStatus', 'busy'], ['resetStatus'], ['mute', true], ['unmute', false],
 		]);
 	});
 
@@ -240,6 +243,7 @@ describe('DBusControlService', () => {
 			['StateChanged', 's'], ['PresenceChanged', 'si'], ['InCallChanged', 'b'], ['IncomingCallChanged', 'b'],
 			['CameraChanged', 'b'], ['MicrophoneChanged', 's'], ['MicrophoneControlChanged', 's'],
 			['ScreenSharingChanged', 'b'], ['MeetingStartedChanged', 'b'], ['IncomingCallCallerChanged', 's'],
+			['CallParticipantsChanged', 's'],
 		]);
 		for (const [path, iface, , , args] of bus.sentSignals) { assert.equal(path, OBJECT_PATH); assert.equal(iface, INTERFACE_NAME); assert.ok(Array.isArray(args)); }
 		assert.deepEqual(JSON.parse(bus.sentSignals[0][4][0]), snapshot);

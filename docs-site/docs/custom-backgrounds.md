@@ -178,7 +178,7 @@ For corporate environments with existing web infrastructure:
 Enable debug logging to troubleshoot custom background issues:
 
 ```bash
-teams-for-linux --logConfig='{"level":"debug"}' --customBackground.enabled=true
+teams-for-linux --logConfig.transports.console.level=debug --customBackground.enabled=true
 ```
 
 ## Security Considerations
