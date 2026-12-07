@@ -23,4 +23,5 @@ App tabs share the Teams session so the sign-in carries over, but get no preload
 
 - The Teams inset is CSS on Teams' page (`margin-top` on `<html>`). Teams content sized with `100vh` can lose its bottom edge by the bar's height while the bar is shown.
 - With multi-account profiles enabled, a non-default profile's view covers the bar.
+- Tabs stay loaded until they are closed, at roughly 200 to 260 MB each. Putting hidden tabs to sleep, with a per-tab keep-awake choice, is a planned follow-up ([ADR-038](../../docs-site/docs/development/adr/038-in-app-tabs-for-listed-hosts.md)).
 - Microsoft sign-in cookies that the tenant issues as session-only (no "Stay signed in") are not kept across an app restart, so apps whose sign-in depends on them, such as SharePoint, OneDrive and OneNote, ask again after a restart. This is deliberate: persisting them would bypass the tenant's sign-in policy.

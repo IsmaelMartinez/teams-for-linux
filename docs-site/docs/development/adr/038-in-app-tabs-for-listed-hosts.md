@@ -1,8 +1,8 @@
 ---
-id: 037-in-app-tabs-for-listed-hosts
+id: 038-in-app-tabs-for-listed-hosts
 ---
 
-# ADR 037: Opt-in In-App Tabs for Listed Hosts
+# ADR 038: Opt-in In-App Tabs for Listed Hosts
 
 ## Status
 
@@ -22,6 +22,18 @@ PR #3314 was a first implementation: a tab bar drawn over the Teams window with 
 ## Decision
 
 Add **opt-in in-app tabs**: when enabled, a URL on a host the user listed in `urlHandling.inAppHosts` opens as a tab in a tab bar at the top of the main window. The tab runs in the session of the account that opened it. Everything else keeps today's behaviour.
+
+### Phasing
+
+The work lands in three steps:
+
+1. **`urlHandling.inAppHosts` and its classifier**, carried upstream by #3203 as it stands (child windows for listed hosts).
+2. **Tabs on top of it, in PR #3314.** This covers:
+   - the `tab` result and `appTabs.enabled`
+   - multi-account ownership and the shared layout
+   - the navigation, popup and permission limits below
+   - the user close that waits for `beforeunload`, already in the PR with unit tests
+3. **Sleep and keep-awake, as a follow-up PR.** This covers `appTabs.unloadHiddenAfterMinutes`, `appTabs.keepAwakeHosts`, the per-tab toggle and its store, as described under Memory. Until it lands, tabs stay loaded until the user closes them, and the README says so.
 
 ### Configuration
 
