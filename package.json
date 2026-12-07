@@ -65,11 +65,11 @@
   "devDependencies": {
     "@electron/fuses": "^2.1.3",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "1.65.1",
-    "electron": "45.5.0",
+    "@playwright/test": "1.65.2",
+    "electron": "45.6.1",
     "electron-builder": "26.15.7",
     "eslint": "^10.16.0",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "http-server": "^14.1.1",
     "xml2js": "^0.6.2"
   },
