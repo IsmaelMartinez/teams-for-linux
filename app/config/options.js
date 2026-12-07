@@ -1042,13 +1042,16 @@ module.exports = {
           incomingCallCaller: {
             enabled: false,
           },
+          calendarExport: {
+            enabled: false,
+          },
           meetingStartDetection: {
             enabled: false,
             patterns: ["meeting started", "started the meeting"],
             resetSeconds: 10,
           },
         },
-        describe: "MQTT configuration for publishing Teams status updates and receiving action commands",
+        describe: "MQTT configuration for publishing Teams status and call state and receiving action commands. The get-calendar command publishes your calendar events once mqtt.calendarExport.enabled and graphApi.enabled are on and a command topic is set.",
         type: "object",
         fields: {
           "enabled": {
@@ -1108,22 +1111,27 @@ module.exports = {
           "incomingCallCaller.enabled": {
             type: "boolean",
             describe:
-              "Publish the ringing call's caller (name, number, call queue) as JSON to the incoming-call/caller topic. Off by default because it sends callers' personal details to the broker.",
+              "Publish the ringing call's caller (name, number, call queue) as JSON to the incoming-call/caller topic, and carry it in the D-Bus incoming-call caller signal and state. Off by default because it sends callers' personal details to the broker and the session bus.",
+          },
+          "calendarExport.enabled": {
+            type: "boolean",
+            describe:
+              "Let the get-calendar command publish your calendar events to the broker. Off by default, so get-calendar commands are refused until you turn it on; also needs graphApi.enabled and a command topic.",
           },
           "meetingStartDetection.enabled": {
             type: "boolean",
             describe:
-              "Enable detection of a scheduled meeting starting (Teams' meeting-start banner/toast), published as a pulse to the meeting-started topic (experimental, see issue #2587).",
+              "Enable detection of a scheduled meeting starting (Teams' meeting-start banner/toast), published as a pulse to the meeting-started topic and the D-Bus meeting-started signal and state (experimental, see issue #2587).",
           },
           "meetingStartDetection.patterns": {
             type: "array",
             describe:
-              "Case-insensitive regular expressions for the DOM fallback, matched against banner/toast text. Primary detection uses Teams' internal command stream and needs no patterns; the defaults only cover English Teams, override for other UI languages.",
+              "Case-insensitive regular expressions for the DOM fallback (shared by MQTT and D-Bus meeting-start detection), matched against banner/toast text. Primary detection uses Teams' internal command stream and needs no patterns; the defaults only cover English Teams, override for other UI languages.",
           },
           "meetingStartDetection.resetSeconds": {
             type: "number",
             describe:
-              "Seconds after which the meeting-started topic resets to false if you never join. Joining the call resets it immediately, whichever comes first.",
+              "Seconds after which the meeting-started topic and D-Bus state reset to false if you never join. Joining the call resets it immediately, whichever comes first.",
           },
         },
         applyMode: "restart",
@@ -1152,13 +1160,13 @@ module.exports = {
         default: {
           enabled: false,
         },
-        describe: "Microsoft Graph API integration for enhanced Teams functionality (calendar, user profile, etc.)",
+        describe: "Microsoft Graph API integration, used by Quick Chat (contact search and sending messages) and by the MQTT get-calendar command, which publishes your calendar events to the broker once mqtt.calendarExport.enabled is on.",
         type: "object",
         fields: {
           "enabled": {
             type: "boolean",
             describe:
-              "Enable the Microsoft Graph API integration for calendar and mail access.",
+              "Enable the Microsoft Graph API integration used by Quick Chat and by the MQTT get-calendar command (calendar events are published to the broker once mqtt.calendarExport.enabled is on).",
           },
         },
         applyMode: "restart",
@@ -1434,9 +1442,13 @@ module.exports = {
           defaultHandler: "",
           meetupJoinRegEx: defaults.meetupJoinRegEx,
           openMeetupJoinInApp: true,
+          navigationLock: {
+            enabled: false,
+            extraOrigins: [],
+          },
         },
         describe:
-          "How the app decides which URLs it opens itself and which it hands to the desktop. Replaces the deprecated defaultURLHandler, meetupJoinRegEx and onNewWindowOpenMeetupJoinUrlInApp options.",
+          "How the app decides which URLs it opens itself and which it hands to the desktop. Replaces the deprecated defaultURLHandler, meetupJoinRegEx and onNewWindowOpenMeetupJoinUrlInApp options. urlHandling.navigationLock keeps the Teams window on the sites you trust: with enabled set to true, a navigation or redirect to any other site is blocked and a dialog names it; while it is off, such a navigation is only noted once in the log.",
         type: "object",
         fields: {
           "defaultHandler": {
@@ -1450,6 +1462,16 @@ module.exports = {
           "openMeetupJoinInApp": {
             type: "boolean",
             describe: "Open meetupJoinRegEx URLs in the app instead of the default browser",
+          },
+          "navigationLock.enabled": {
+            type: "boolean",
+            describe:
+              "Block the Teams window, and each multi-account profile view, from navigating to or being redirected to a site outside the trusted ones: Teams, the Microsoft sign-in hosts, your configured URL and profile URLs, the origins in navigationLock.extraOrigins and auth.webauthn.extraOrigins, and the hosts in auth.webLogin.extraHosts. A dialog names each blocked site. Off by default; while off, the first navigation to each such site is only noted in the log.",
+          },
+          "navigationLock.extraOrigins": {
+            type: "array",
+            describe:
+              "Extra sign-in origins the navigation lock lets the Teams window reach, for example your federated identity provider. Exact https origins only: scheme, host and, where the site is not on 443, its port (e.g. 'https://sso.example.com'). Wildcards, paths and http entries are ignored. Only used when navigationLock.enabled is true.",
           },
         },
         applyMode: "restart",
