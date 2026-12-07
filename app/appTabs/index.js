@@ -85,17 +85,32 @@ class AppTabsManager {
   #listeners = [];
   #openExternal;
   #disposed = false;
+  #quitsOnClose;
+  #onQuitCancelled;
+  #quitConfirmed = false;
 
   /**
    * @param {Electron.BrowserWindow} window - The main Teams window
    * @param {{ userAgent?: string, openExternal?: (url: string) => void }} options
    *   openExternal opens a link that leaves the app, honouring the configured
    *   URL handler (urlHandling.defaultHandler). Defaults to shell.openExternal.
+   * @param {() => boolean} [options.quitsOnClose] - Whether closing the window
+   *   now ends the app (a Quit, or closeAppOnCross) rather than hiding it.
+   * @param {() => void} [options.onQuitCancelled] - Called when the user keeps
+   *   a tab with unsaved work open, so the quit that was under way is undone.
    */
-  constructor(window, { userAgent, openExternal } = {}) {
+  constructor(window, { userAgent, openExternal, quitsOnClose, onQuitCancelled } = {}) {
     this.#window = window;
     this.#userAgent = userAgent;
     this.#openExternal = openExternal ?? defaultOpenExternal;
+    this.#quitsOnClose = quitsOnClose ?? (() => false);
+    this.#onQuitCancelled = onQuitCancelled ?? (() => {});
+
+    // Ahead of the other close handlers (Menus hides to the tray or starts
+    // the quit), so tabs with unsaved work are asked before anything is torn
+    // down and the user can still cancel.
+    window.prependListener("close", this.#onWindowClose);
+    this.#listeners.push(() => window.removeListener("close", this.#onWindowClose));
 
     const relayout = () => this.#layout();
     this.#listen(window, "resize", relayout);
@@ -229,7 +244,9 @@ class AppTabsManager {
   }
 
   #confirmLeave(event, tab) {
-    // Show the page the prompt is about, which may be a background tab.
+    // Show the page the prompt is about, which may be a background tab, in a
+    // window that may be hidden in the tray when Quit was chosen there.
+    if (!this.#window.isVisible()) this.#window.show();
     if (this.#activeId !== tab.id) this.select(tab.id);
     const choice = dialog.showMessageBoxSync(this.#window, {
       type: "question",
@@ -242,10 +259,48 @@ class AppTabsManager {
     });
     // preventDefault ignores the page's beforeunload, letting the close or
     // reload go ahead.
-    if (choice === 0) event.preventDefault();
+    if (choice === 0) {
+      event.preventDefault();
+    } else {
+      tab.closeWaiter?.(false);
+    }
+  }
+
+  // --- Quitting with tabs open ------------------------------------------
+
+  #onWindowClose = (event) => {
+    if (this.#quitConfirmed || this.#tabs.length === 0 || !this.#quitsOnClose()) return;
+    // Hold the close until every tab has agreed to unload.
+    event.preventDefault();
+    void this.#closeTabsThenWindow();
+  };
+
+  async #closeTabsThenWindow() {
+    for (const tab of [...this.#tabs]) {
+      if (!(await this.#closeAndWait(tab))) {
+        console.info("[APP_TABS] Quit cancelled to keep a tab with unsaved work");
+        this.#onQuitCancelled();
+        return;
+      }
+    }
+    this.#quitConfirmed = true;
+    if (!this.#window.isDestroyed()) this.#window.close();
+  }
+
+  /** Resolves true once the tab is gone, false if the user chose Stay. */
+  #closeAndWait(tab) {
+    if (tab.view.webContents.isDestroyed()) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      tab.closeWaiter = (closed) => {
+        tab.closeWaiter = null;
+        resolve(closed);
+      };
+      tab.view.webContents.close({ waitForBeforeUnload: true });
+    });
   }
 
   #removeTab(tab) {
+    tab.closeWaiter?.(true);
     const index = this.#tabs.indexOf(tab);
     if (index === -1 || this.#disposed) return;
     this.#tabs.splice(index, 1);

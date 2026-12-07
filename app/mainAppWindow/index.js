@@ -1421,6 +1421,25 @@ function onBeforeSendHeadersHandler(detail, callback) {
   }
 }
 
+// Breadcrumb for diagnosing which shape of popup the "sign in again" banner
+// opens (about:blank-then-navigate vs a direct login URL) — the two take
+// different paths in onNewWindow and only the direct form can be intercepted
+// for recovery. Auth-related popups only, origin only: no path, query, or
+// user-specific data is logged.
+function logAuthPopupBreadcrumb(url) {
+  const isBlank = url.startsWith("about:blank");
+  if (!isBlank && !isAuthLoginUrl(url)) return;
+  let origin = "about:blank";
+  if (!isBlank) {
+    try {
+      origin = new URL(url).origin;
+    } catch {
+      origin = "unparseable";
+    }
+  }
+  console.info('[WINDOW_OPEN] Auth-related popup', { origin });
+}
+
 function onNewWindow(details) {
   // Must precede the about:blank handling below (auth breadcrumb and deny):
   // the Document PiP replacement opens an about:blank popup that Teams renders
@@ -1429,22 +1448,7 @@ function onNewWindow(details) {
     return documentPictureInPictureWindows.windowOpenResponse(details);
   }
 
-  // Breadcrumb for diagnosing which shape of popup the "sign in again"
-  // banner opens (about:blank-then-navigate vs a direct login URL) — the two
-  // take different paths below and only the direct form can be intercepted
-  // for recovery. Auth-related popups only, origin only: no path, query, or
-  // user-specific data is logged.
-  if (details.url.startsWith("about:blank") || isAuthLoginUrl(details.url)) {
-    let origin = "about:blank";
-    if (!details.url.startsWith("about:blank")) {
-      try {
-        origin = new URL(details.url).origin;
-      } catch {
-        origin = "unparseable";
-      }
-    }
-    console.info('[WINDOW_OPEN] Auth-related popup', { origin });
-  }
+  logAuthPopupBreadcrumb(details.url);
 
   if (new RegExp(config.meetupJoinRegEx).test(details.url)) {
     if (config.onNewWindowOpenMeetupJoinUrlInApp && navigationGuard.allowsLoad(details.url)) {
@@ -1568,6 +1572,9 @@ function addEventHandlers() {
     userAgent: config.chromeUserAgent,
     // Links leaving an app tab honour urlHandling.defaultHandler, as Teams' do.
     openExternal: (url) => openInBrowser({ url }),
+    // Quitting asks tabs with unsaved work first; Stay undoes the quit.
+    quitsOnClose: () => Boolean(menus?.quitsOnClose()),
+    onQuitCancelled: () => menus?.cancelQuit(),
   });
   window.webContents.setWindowOpenHandler(onNewWindow);
   bindNavigationGuard(window.webContents);

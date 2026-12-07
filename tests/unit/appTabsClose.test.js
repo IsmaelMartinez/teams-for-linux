@@ -63,6 +63,11 @@ function fakeWindow() {
 	window.contentView.removeChildView = () => {};
 	window.getContentSize = () => [1200, 800];
 	window.isDestroyed = () => false;
+	window.visible = true;
+	window.isVisible = () => window.visible;
+	window.show = () => { window.visible = true; };
+	window.closeCalls = 0;
+	window.close = () => { window.closeCalls += 1; };
 	return window;
 }
 
@@ -107,13 +112,31 @@ describe('AppTabsManager tab close', () => {
 		delete require.cache[managerPath];
 	});
 
+	let quitsOnClose;
+	let quitCancelled;
+
 	beforeEach(() => {
 		views = [];
 		dialogAnswer = 1;
 		dialogCalls = [];
+		quitsOnClose = false;
+		quitCancelled = 0;
 		window = fakeWindow();
-		manager = new AppTabsManager(window, { openExternal: () => {} });
+		manager = new AppTabsManager(window, {
+			openExternal: () => {},
+			quitsOnClose: () => quitsOnClose,
+			onQuitCancelled: () => { quitCancelled += 1; },
+		});
 	});
+
+	// What BrowserWindow does when it is asked to close.
+	function emitWindowClose() {
+		let prevented = false;
+		window.emit('close', { preventDefault: () => { prevented = true; } });
+		return prevented;
+	}
+
+	const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 	function openTab(url) {
 		manager.open(url);
@@ -177,5 +200,53 @@ describe('AppTabsManager tab close', () => {
 		sharepoint.webContents.simulateDestroyed();
 		assert.deepStrictEqual(tabIds(), ['teams', 'app-1']);
 		assert.strictEqual(barState().activeId, 'app-1');
+	});
+
+	describe('when the window closes', () => {
+		it('lets a close that only hides to the tray through', () => {
+			openTab('https://outlook.office.com/mail/');
+			assert.strictEqual(emitWindowClose(), false);
+		});
+
+		it('lets a quit with no tabs open through', () => {
+			quitsOnClose = true;
+			assert.strictEqual(emitWindowClose(), false);
+		});
+
+		it('asks every tab to unload before letting a quit go ahead', async () => {
+			const outlook = openTab('https://outlook.office.com/mail/');
+			const sharepoint = openTab('https://contoso.sharepoint.com/sites/team');
+			quitsOnClose = true;
+
+			assert.strictEqual(emitWindowClose(), true);
+			assert.deepStrictEqual(outlook.webContents.closeCalls, [{ waitForBeforeUnload: true }]);
+			outlook.webContents.simulateDestroyed();
+			await flush();
+			assert.deepStrictEqual(sharepoint.webContents.closeCalls, [{ waitForBeforeUnload: true }]);
+			assert.strictEqual(window.closeCalls, 0);
+
+			sharepoint.webContents.simulateDestroyed();
+			await flush();
+			assert.strictEqual(window.closeCalls, 1);
+			// The repeated close is let through.
+			assert.strictEqual(emitWindowClose(), false);
+			assert.strictEqual(quitCancelled, 0);
+		});
+
+		it('cancels the quit and shows the window when the user chooses Stay', async () => {
+			const outlook = openTab('https://outlook.office.com/mail/');
+			quitsOnClose = true;
+			window.visible = false;
+
+			assert.strictEqual(emitWindowClose(), true);
+			dialogAnswer = 1;
+			outlook.webContents.emit('will-prevent-unload', { preventDefault() {} });
+			await flush();
+
+			assert.strictEqual(window.visible, true);
+			assert.strictEqual(quitCancelled, 1);
+			assert.strictEqual(window.closeCalls, 0);
+			assert.deepStrictEqual(tabIds(), ['teams', 'app-1']);
+		});
 	});
 });
