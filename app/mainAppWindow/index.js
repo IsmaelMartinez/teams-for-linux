@@ -854,10 +854,6 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   }
 
   addEventHandlers();
-  if (menus) {
-    // Quit (Clear Storage) asks the app tabs before deleting anything.
-    menus.confirmTabsClosed = () => appTabs ? appTabs.closeAllForQuit() : Promise.resolve(true);
-  }
 
   // Keep the msal.cache.encryption cookie
   // Run before loading Teams so the cookie gets caught right at the start
@@ -1580,6 +1576,8 @@ function addEventHandlers() {
     quitsOnClose: () => Boolean(menus?.quitsOnClose()),
     onQuitCancelled: () => menus?.cancelQuit(),
   });
+  // Quit (Clear Storage) asks the app tabs before deleting anything.
+  if (menus) menus.confirmTabsClosed = () => appTabs.closeAllForQuit();
   window.webContents.setWindowOpenHandler(onNewWindow);
   bindNavigationGuard(window.webContents);
   // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)

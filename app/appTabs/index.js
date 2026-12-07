@@ -290,7 +290,10 @@ class AppTabsManager {
    * @returns {Promise<boolean>}
    */
   async closeAllForQuit() {
-    for (const tab of [...this.#tabs]) {
+    // A snapshot: each tab that closes is removed from #tabs by #removeTab, so
+    // iterating #tabs itself would skip the tab after every one that closes.
+    const tabs = this.#tabs.slice();
+    for (const tab of tabs) {
       if (!(await this.#closeAndWait(tab))) {
         console.info("[APP_TABS] Quit cancelled to keep a tab with unsaved work");
         return false;
