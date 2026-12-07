@@ -276,15 +276,28 @@ class AppTabsManager {
   };
 
   async #closeTabsThenWindow() {
+    if (!(await this.closeAllForQuit())) {
+      this.#onQuitCancelled();
+      return;
+    }
+    if (!this.#window.isDestroyed()) this.#window.close();
+  }
+
+  /**
+   * Ask every tab to unload, one at a time, before a quit. Resolves false as
+   * soon as the user keeps one (Stay), leaving the rest open; true once all
+   * are gone. Quit (Clear Storage) awaits this before deleting anything.
+   * @returns {Promise<boolean>}
+   */
+  async closeAllForQuit() {
     for (const tab of [...this.#tabs]) {
       if (!(await this.#closeAndWait(tab))) {
         console.info("[APP_TABS] Quit cancelled to keep a tab with unsaved work");
-        this.#onQuitCancelled();
-        return;
+        return false;
       }
     }
     this.#quitConfirmed = true;
-    if (!this.#window.isDestroyed()) this.#window.close();
+    return true;
   }
 
   /** Resolves true once the tab is gone, false if the user chose Stay. */

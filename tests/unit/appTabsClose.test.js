@@ -248,5 +248,27 @@ describe('AppTabsManager tab close', () => {
 			assert.strictEqual(window.closeCalls, 0);
 			assert.deepStrictEqual(tabIds(), ['teams', 'app-1']);
 		});
+
+		it('closeAllForQuit resolves true once every tab is gone, without closing the window', async () => {
+			const outlook = openTab('https://outlook.office.com/mail/');
+			const result = manager.closeAllForQuit();
+			outlook.webContents.simulateDestroyed();
+			assert.strictEqual(await result, true);
+			assert.strictEqual(window.closeCalls, 0);
+			assert.strictEqual(quitCancelled, 0);
+		});
+
+		it('closeAllForQuit resolves false on Stay and leaves the remaining tabs alone', async () => {
+			const outlook = openTab('https://outlook.office.com/mail/');
+			const sharepoint = openTab('https://contoso.sharepoint.com/sites/team');
+			const result = manager.closeAllForQuit();
+			dialogAnswer = 1;
+			outlook.webContents.emit('will-prevent-unload', { preventDefault() {} });
+			assert.strictEqual(await result, false);
+			assert.deepStrictEqual(sharepoint.webContents.closeCalls, []);
+			assert.deepStrictEqual(tabIds(), ['teams', 'app-1', 'app-2']);
+			// The caller (Menus.quit) undoes the quit, not the manager.
+			assert.strictEqual(quitCancelled, 0);
+		});
 	});
 });

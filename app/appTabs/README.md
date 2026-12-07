@@ -13,7 +13,7 @@ Microsoft 365 apps opened from the Teams app launcher (Outlook, Word, Excel, One
 - Teams-targeted actions bring Teams in front of any app tab: notification clicks, Teams deep links and accepting an incoming call.
 - Keyboard: in an app tab, Ctrl+R / F5 reloads the tab (Shift bypasses the cache), Alt+Left / Alt+Right (Cmd+[ / Cmd+] on macOS, where Option+arrows move by word) go back and forward, and Ctrl+W closes it. In the bar, Tab reaches each tab and its close button; Delete on a focused tab closes it. Middle-click closes a tab.
 - Closing a tab lets the page object first: when it has unsaved work (an Outlook draft, an unsaved document) a Leave / Stay prompt appears, and the tab leaves the bar only once its page has closed. A reload in a tab with unsaved work asks the same way.
-- Quitting the app (Quit from the tray or menu, or the window's X with `closeAppOnCross`) asks each tab to unload first, with the same Leave / Stay prompt. Stay cancels the quit and keeps the app and its tray icon. Closing the window to the tray leaves the tabs running.
+- Quitting the app (Quit from the tray or menu, or the window's X with `closeAppOnCross`) asks each tab to unload first, with the same Leave / Stay prompt. Stay cancels the quit and keeps the app and its tray icon. Quit (Clear Storage) asks before anything is deleted, so Stay there keeps the sign-in and data too. Closing the window to the tray leaves the tabs running.
 - Links leaving an app tab use `urlHandling.defaultHandler` when it is set, as links from Teams do.
 
 ## Security

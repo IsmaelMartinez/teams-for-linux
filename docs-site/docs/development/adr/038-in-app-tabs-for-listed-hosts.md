@@ -135,7 +135,7 @@ Sleep is decided per tab rather than by a fixed limit on the number of tabs. Whi
 - Notification clicks, deep links and incoming-call actions switch back to the Teams tab.
 - Keyboard shortcuts:
   - `Ctrl+W` closes a tab. A user close (the X, middle-click, `Ctrl+W`) uses `webContents.close({ waitForBeforeUnload: true })`. When the page objects, a `will-prevent-unload` handler asks Leave or Stay, and the tab leaves the bar only once its webContents is destroyed. The sleep close sets a flag on the tab first, so the prompt never shows for a hidden tab.
-  - Quitting the app asks the same way. A `close` handler on the main window, ahead of the one that hides to the tray or starts the quit, holds a close that would end the app and asks each tab to unload in turn. Stay cancels the quit, so the tray and the window stay. The quit guard lets other pages unload when quitting, but leaves app tabs to ask.
+  - Quitting the app asks the same way. A `close` handler on the main window, ahead of the one that hides to the tray or starts the quit, holds a close that would end the app and asks each tab to unload in turn. Stay cancels the quit, so the tray and the window stay. Quit (Clear Storage) asks the tabs before clearing any partition, so a Stay never leaves the app running on deleted storage. The quit guard lets other pages unload when quitting, but leaves app tabs to ask.
   - `F5` and `Ctrl+R` reload the tab, not Teams.
   - `Alt+←` and `Alt+→` go back and forward (`Cmd+[` and `Cmd+]` on macOS).
 - Light and dark themes.

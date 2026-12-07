@@ -82,6 +82,8 @@ class Menus {
     this.connectionManager = connectionManager;
     this.profilesManager = profilesManager;
     this.allowQuit = false;
+    // Set by mainAppWindow: resolves false when an app tab with unsaved work is kept.
+    this.confirmTabsClosed = null;
     this.documentationWindow = new DocumentationWindow();
     this.gpuInfoWindow = new GpuInfoWindow();
     this.joinMeetingDialog = new JoinMeetingDialog(
@@ -132,6 +134,12 @@ class Menus {
       }) === 0;
 
     if (clearStorage) {
+      // App tabs with unsaved work are asked first: once storage is cleared,
+      // a Stay could not give the user their sign-in or data back.
+      if (this.confirmTabsClosed && !(await this.confirmTabsClosed())) {
+        this.cancelQuit();
+        return;
+      }
       // startupConfig, not configGroup: AppConfiguration keeps the parsed
       // config behind a getter, so reading an option straight off the instance
       // is always undefined and silently clears everything (#2860).
@@ -335,6 +343,8 @@ class Menus {
   // work was kept), so the next close hides to the tray again.
   cancelQuit() {
     this.allowQuit = false;
+    // Set by mainAppWindow: resolves false when an app tab with unsaved work is kept.
+    this.confirmTabsClosed = null;
     clearQuitting();
   }
 
