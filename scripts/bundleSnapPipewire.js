@@ -120,7 +120,9 @@ function isRetryableStatus(status) {
 
 // Only the error code or name is logged, never the message, which may carry a URL.
 function errorCode(error) {
-  return error?.cause?.code ?? error?.code ?? error?.name ?? "unknown";
+  // A timeout is a DOMException whose numeric `code` (23) says less than its name.
+  const code = error?.cause?.code ?? error?.code;
+  return typeof code === "string" ? code : (error?.name ?? "unknown");
 }
 
 /**
@@ -128,10 +130,10 @@ function errorCode(error) {
  * `retryable` when the failure is transient (network error, timeout, 408, 429,
  * 5xx). Any other 4xx is final.
  */
-async function fetchPackageOnce(fileName, fetchFn) {
+async function fetchPackageOnce(fileName, fetchFn, timeoutMs) {
   let response;
   try {
-    response = await fetchFn(packageUrl(fileName), { signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS) });
+    response = await fetchFn(packageUrl(fileName), { signal: AbortSignal.timeout(timeoutMs) });
     if (response.ok) {
       return Buffer.from(await response.arrayBuffer());
     }
@@ -152,11 +154,11 @@ async function fetchPackageOnce(fileName, fetchFn) {
  * retried; a checksum mismatch is not, because it means the file is not the one
  * we pinned. `fetchFn` and `sleep` exist so tests never wait or use the network.
  */
-async function downloadPackage(fileName, expectedSha256, destDir, { fetchFn = fetch, sleep = defaultSleep } = {}) {
+async function downloadPackage(fileName, expectedSha256, destDir, { fetchFn = fetch, sleep = defaultSleep, timeoutMs = ATTEMPT_TIMEOUT_MS } = {}) {
   let data;
   for (let attempt = 1; data === undefined; attempt++) {
     try {
-      data = await fetchPackageOnce(fileName, fetchFn);
+      data = await fetchPackageOnce(fileName, fetchFn, timeoutMs);
     } catch (error) {
       if (!error.retryable || attempt === MAX_ATTEMPTS) {
         throw error;

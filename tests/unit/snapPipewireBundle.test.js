@@ -176,6 +176,45 @@ describe('snap libpipewire bundle (#3180)', () => {
 			assert.strictEqual(calls.length, 2);
 		});
 
+		// A response whose body never arrives until the attempt's signal aborts,
+		// like a Launchpad connection that stalls mid-download.
+		function stalledResponse(options) {
+			return {
+				ok: true,
+				status: 200,
+				arrayBuffer: () =>
+					new Promise((_, reject) => {
+						options.signal.addEventListener('abort', () => reject(options.signal.reason));
+					}),
+			};
+		}
+
+		async function runStalledDownload(attemptsThatStall) {
+			const dir = makeTempDir();
+			let calls = 0;
+			const fetchFn = async (url, options) => (++calls <= attemptsThatStall ? stalledResponse(options) : okResponse());
+			try {
+				const debPath = await downloadPackage('a.deb', PAYLOAD_SHA, dir, { fetchFn, sleep: async () => {}, timeoutMs: 20 });
+				return { content: readFileSync(debPath), calls };
+			} catch (error) {
+				return { error, calls };
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		}
+
+		it('retries when the body read stalls past the timeout', async () => {
+			const { content, calls } = await runStalledDownload(1);
+			assert.deepStrictEqual(content, PAYLOAD);
+			assert.strictEqual(calls, 2);
+		});
+
+		it('gives up when every attempt stalls', async () => {
+			const { error, calls } = await runStalledDownload(MAX_ATTEMPTS);
+			assert.match(error.message, /a\.deb failed \(TimeoutError\)/);
+			assert.strictEqual(calls, MAX_ATTEMPTS);
+		});
+
 		it('does not retry a 404', async () => {
 			const { error, calls, sleeps } = await runDownload([statusResponse(404), okResponse()]);
 			assert.match(error.message, /a\.deb failed with HTTP 404/);
