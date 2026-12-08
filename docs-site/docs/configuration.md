@@ -1323,6 +1323,7 @@ This will execute the following on an incoming call:
 
 > [!NOTE]
 > - Only the property `incomingCallCommand` is necessary, `incomingCallCommandArgs` is completely optional
+> - The caller, subtext and image arguments come from the Teams page, so they never start with a dash and cannot be read by the command as an option
 > - This feature has no connection to the incoming call toast feature. These two features can be used separately
 
 ### Cache Management

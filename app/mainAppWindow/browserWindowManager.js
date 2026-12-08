@@ -279,7 +279,9 @@ class BrowserWindowManager {
 
   /**
    * Sanitizes a string argument for use in spawn() command arguments.
-   * Ensures the value is a string and limits its length to prevent abuse.
+   * Ensures the value is a string, limits its length to prevent abuse, and
+   * never lets it start with a hyphen-minus, so text from the page cannot be
+   * read by the configured command as an option.
    */
   sanitizeCommandArg(value) {
     if (typeof value !== 'string') return '';
@@ -288,7 +290,12 @@ class BrowserWindowManager {
     // (backticks, $, |, ~, ^, =, +, <, >) in case the configured command is a
     // shell script that mishandles its arguments.
     const trimmed = value.substring(0, 500);
-    return trimmed.replaceAll(/[^\p{L}\p{N}\p{M}\p{Zs}\p{P}]/gu, '');
+    const filtered = trimmed.replaceAll(/[^\p{L}\p{N}\p{M}\p{Zs}\p{P}]/gu, '');
+    // Strip leading hyphens only after filtering, so a control character in
+    // front of a dash cannot hide it from this check. A "--" separator is not
+    // inserted instead because it would shift the positional arguments
+    // ($1 $2 $3) that existing user scripts read.
+    return filtered.replace(/^-+/, '');
   }
 
   assignOnIncomingCallCreatedHandler() {
