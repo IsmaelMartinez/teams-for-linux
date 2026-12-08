@@ -228,7 +228,7 @@ module.exports = {
       customBGServiceConfigFetchInterval: {
         default: 0,
         describe:
-          "A numeric value in seconds as poll interval to download background service config download",
+          "No longer has any effect: the custom background service config.json is not downloaded any more",
         type: "number",
         applyMode: "restart",
         deprecated: "use customBackground.configFetchInterval instead",
@@ -1432,7 +1432,7 @@ module.exports = {
           },
           "configFetchInterval": {
             type: "number",
-            describe: "A numeric value in seconds as poll interval to download background service config download",
+            describe: "No longer has any effect: the custom background service config.json is not downloaded any more",
           },
         },
         applyMode: "restart",

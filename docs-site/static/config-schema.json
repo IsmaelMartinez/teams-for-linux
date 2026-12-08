@@ -247,7 +247,7 @@
       "name": "customBGServiceConfigFetchInterval",
       "type": "number",
       "default": 0,
-      "description": "A numeric value in seconds as poll interval to download background service config download",
+      "description": "No longer has any effect: the custom background service config.json is not downloaded any more",
       "applyMode": "restart",
       "deprecated": "use customBackground.configFetchInterval instead"
     },
@@ -1647,7 +1647,7 @@
           "path": "configFetchInterval",
           "type": "number",
           "default": 0,
-          "description": "A numeric value in seconds as poll interval to download background service config download"
+          "description": "No longer has any effect: the custom background service config.json is not downloaded any more"
         }
       ]
     },

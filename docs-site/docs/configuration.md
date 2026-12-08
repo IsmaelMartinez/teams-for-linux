@@ -832,7 +832,7 @@ Media settings are organized under the `media` configuration object with subgrou
 | `isCustomBackgroundEnabled` | `boolean` | `false` | Deprecated, use `customBackground.enabled` |
 | `customBackground.serviceBaseUrl` | `string` | `"http://localhost"` | Base URL of the server which provides custom background images |
 | `customBGServiceBaseUrl` | `string` | `"http://localhost"` | Deprecated, use `customBackground.serviceBaseUrl` |
-| `customBackground.configFetchInterval` | `number` | `0` | Poll interval in seconds to download background service config |
+| `customBackground.configFetchInterval` | `number` | `0` | No longer has any effect, `config.json` is not downloaded any more |
 | `customBGServiceConfigFetchInterval` | `number` | `0` | Deprecated, use `customBackground.configFetchInterval` |
 
 ### Custom Stickers
