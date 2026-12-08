@@ -43,6 +43,7 @@ const {
 } = require("../helpers/teamsHosts");
 const { keepMsalEncryptionCookiePersistent } = require("./msalCookiePersistence");
 const { isUrlPreviewRequest } = require("./urlPreviewBlock");
+const { openHiddenAuthWindow } = require("./hiddenAuthWindow");
 const { createNavigationGuard } = require("../security/navigationGuard");
 const {
   inAppLinkWindowOptions,
@@ -1353,11 +1354,10 @@ function onBeforeRequestHandler(details, callback) {
     callback({ cancel: true });
   } else {
     // Open request in hidden child window for authentication
-    const child = new BrowserWindow({ parent: window, show: false });
-    child.loadURL(details.url);
-    child.once("ready-to-show", () => {
-      child.destroy();
-    });
+    openHiddenAuthWindow(
+      () => new BrowserWindow({ parent: window, show: false }),
+      details.url
+    );
 
     aboutBlankRequestCount -= 1;
     callback({ cancel: true });
