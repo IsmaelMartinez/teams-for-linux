@@ -25,7 +25,9 @@ const ERR_ABORTED_NAME = "ERR_ABORTED";
  * hidden window starts are cancelled: nobody can answer a save dialog there.
  *
  * Only the error code is logged. Electron's load errors carry the full URL,
- * which for sign-in requests includes login hints and state.
+ * which for sign-in requests includes login hints and state. Electron still
+ * prints its own warning with the URL to stderr for a failed main-frame load,
+ * which the app cannot suppress.
  *
  * @param {() => Electron.BrowserWindow} createWindow - Builds the hidden window.
  * @param {string} url - The request to load.
@@ -36,8 +38,9 @@ function openHiddenAuthWindow(createWindow, url) {
   const { session } = webContents;
   let timer = null;
 
-  // Matching on the item's webContents keeps downloads from the Teams window
-  // and profile views, which share this session, untouched.
+  // The hidden window has no partition, so it uses the default session.
+  // Matching on the item's webContents leaves any other window's download on
+  // that session alone.
   const cancelOwnDownloads = (_event, item, sourceContents) => {
     if (sourceContents !== webContents) return;
     item.cancel();
