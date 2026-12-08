@@ -343,8 +343,6 @@ class Menus {
   // work was kept), so the next close hides to the tray again.
   cancelQuit() {
     this.allowQuit = false;
-    // Set by mainAppWindow: resolves false when an app tab with unsaved work is kept.
-    this.confirmTabsClosed = null;
     clearQuitting();
   }
 
