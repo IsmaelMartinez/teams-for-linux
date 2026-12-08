@@ -291,7 +291,8 @@ class CustomStickers {
     button.setAttribute("aria-label", "Open sticker panel");
     button.title = "Stickers";
     button.textContent = "\u{1F642}"; // slightly smiling face
-    button.addEventListener("click", () => {
+    button.addEventListener("click", (event) => {
+      if (!event.isTrusted) return;
       this.#togglePanel().catch((err) =>
         console.error(`${LOG_PREFIX} Toggle failed: ${err.message}`),
       );
@@ -332,8 +333,15 @@ class CustomStickers {
         console.error(`${LOG_PREFIX} URL import failed: ${err.message}`),
       );
     };
-    urlButton.addEventListener("click", triggerImport);
+    // The preload shares its JavaScript world with the page (ADR-035), so page
+    // script can fill the input and dispatch events. Only real user input may
+    // start an import; synthetic events have isTrusted === false.
+    urlButton.addEventListener("click", (event) => {
+      if (!event.isTrusted) return;
+      triggerImport();
+    });
     urlInput.addEventListener("keydown", (event) => {
+      if (!event.isTrusted) return;
       if (event.key === "Enter") {
         event.preventDefault();
         triggerImport();
@@ -378,6 +386,7 @@ class CustomStickers {
       }
     });
     panel.addEventListener("drop", (event) => {
+      if (!event.isTrusted) return;
       panel.classList.remove("tfl-sticker-drop-active");
       const data =
         event.dataTransfer?.getData("text/uri-list") ||
@@ -482,7 +491,8 @@ class CustomStickers {
       img.src = sticker.dataUrl;
       img.alt = sticker.name;
       cell.appendChild(img);
-      cell.addEventListener("click", () => {
+      cell.addEventListener("click", (event) => {
+        if (!event.isTrusted) return;
         this.#sendSticker(sticker).catch((err) =>
           console.error(`${LOG_PREFIX} Send failed: ${err.message}`),
         );
@@ -496,6 +506,7 @@ class CustomStickers {
       deleteBtn.textContent = "×"; // ×
       deleteBtn.addEventListener("click", (event) => {
         event.stopPropagation();
+        if (!event.isTrusted) return;
         this.#deleteSticker(sticker).catch((err) =>
           console.error(`${LOG_PREFIX} Delete failed: ${err.message}`),
         );
