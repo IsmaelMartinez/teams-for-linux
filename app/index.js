@@ -842,11 +842,7 @@ async function handleAppReady() {
       }
     }
 
-    // Linux uses fido2-tools or the browser backend. macOS only has the
-    // browser backend, which hands the ceremony to a real Chromium browser.
-    const webauthnPlatform = process.platform === "linux"
-      || (process.platform === "darwin" && config.auth?.webauthn?.backend === "browser");
-    if (webauthnPlatform && config.auth?.webauthn?.enabled) {
+    if (WebAuthn.isEnabledForPlatform(config)) {
       await WebAuthn.initialize(mainAppWindow.getWindow(), config);
     }
 

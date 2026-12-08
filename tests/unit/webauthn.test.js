@@ -1668,3 +1668,30 @@ describe('WebAuthn browser backend - abort when the page goes away', () => {
 		assert.strictEqual(prevented, false);
 	});
 });
+
+describe('WebAuthn platform gate', () => {
+	const webauthn = require('../../app/webauthn');
+
+	it('enables Linux for either backend', () => {
+		assert.strictEqual(webauthn.isEnabledForPlatform({ auth: { webauthn: { enabled: true } } }, 'linux'), true);
+		assert.strictEqual(webauthn.isEnabledForPlatform(
+			{ auth: { webauthn: { enabled: true, backend: 'browser' } } }, 'linux'), true);
+	});
+
+	it('enables macOS only for the browser backend', () => {
+		assert.strictEqual(webauthn.isEnabledForPlatform(
+			{ auth: { webauthn: { enabled: true, backend: 'browser' } } }, 'darwin'), true);
+		assert.strictEqual(webauthn.isEnabledForPlatform(
+			{ auth: { webauthn: { enabled: true, backend: 'fido2' } } }, 'darwin'), false);
+		assert.strictEqual(webauthn.isEnabledForPlatform(
+			{ auth: { webauthn: { enabled: true } } }, 'darwin'), false);
+	});
+
+	it('does not enable Windows or a disabled config', () => {
+		assert.strictEqual(webauthn.isEnabledForPlatform(
+			{ auth: { webauthn: { enabled: true, backend: 'browser' } } }, 'win32'), false);
+		assert.strictEqual(webauthn.isEnabledForPlatform(
+			{ auth: { webauthn: { enabled: false } } }, 'linux'), false);
+		assert.strictEqual(webauthn.isEnabledForPlatform({}, 'linux'), false);
+	});
+});

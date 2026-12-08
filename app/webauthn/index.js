@@ -484,6 +484,19 @@ function injectIntoFrame(wf) {
 }
 
 /**
+ * Whether WebAuthn should initialize for this platform and config. Linux
+ * supports both backends; macOS only supports the browser backend.
+ * @param {object} config
+ * @param {string} [platform]
+ * @returns {boolean}
+ */
+function isEnabledForPlatform(config, platform = process.platform) {
+  if (config?.auth?.webauthn?.enabled !== true) return false;
+  if (platform === "linux") return true;
+  return platform === "darwin" && config.auth.webauthn.backend === "browser";
+}
+
+/**
  * Initialize WebAuthn IPC handlers and frame injection.
  * Called when auth.webauthn.enabled is true. Linux supports both backends;
  * macOS only supports the browser backend.
@@ -556,6 +569,7 @@ async function initialize(mainWindow, config) {
 
 module.exports = {
   initialize,
+  isEnabledForPlatform,
   // Exported for tests: the allowlist is the security gate, so it is asserted
   // on directly rather than through a replica.
   _applyExtraOrigins: (extraOrigins) => {
