@@ -23,6 +23,7 @@ const STYLES_ID = "tfl-sticker-styles";
 const URL_INPUT_ID = "tfl-sticker-url-input";
 
 const { COMPOSE_SELECTORS, findCompose } = require("../../helpers/composeBox");
+const { addNativeListener } = require("../../helpers/nativeListener");
 
 class CustomStickers {
   #enabled = false;
@@ -291,7 +292,7 @@ class CustomStickers {
     button.setAttribute("aria-label", "Open sticker panel");
     button.title = "Stickers";
     button.textContent = "\u{1F642}"; // slightly smiling face
-    button.addEventListener("click", (event) => {
+    addNativeListener(button, "click", (event) => {
       if (!event.isTrusted) return;
       this.#togglePanel().catch((err) =>
         console.error(`${LOG_PREFIX} Toggle failed: ${err.message}`),
@@ -335,12 +336,14 @@ class CustomStickers {
     };
     // The preload shares its JavaScript world with the page (ADR-035), so page
     // script can fill the input and dispatch events. Only real user input may
-    // start an import; synthetic events have isTrusted === false.
-    urlButton.addEventListener("click", (event) => {
+    // start an import; synthetic events have isTrusted === false. Guarded
+    // handlers are registered through addNativeListener so the page cannot
+    // intercept them and call them with a forged event.
+    addNativeListener(urlButton, "click", (event) => {
       if (!event.isTrusted) return;
       triggerImport();
     });
-    urlInput.addEventListener("keydown", (event) => {
+    addNativeListener(urlInput, "keydown", (event) => {
       if (!event.isTrusted) return;
       if (event.key === "Enter") {
         event.preventDefault();
@@ -385,7 +388,7 @@ class CustomStickers {
         panel.classList.remove("tfl-sticker-drop-active");
       }
     });
-    panel.addEventListener("drop", (event) => {
+    addNativeListener(panel, "drop", (event) => {
       if (!event.isTrusted) return;
       panel.classList.remove("tfl-sticker-drop-active");
       const data =
@@ -491,7 +494,7 @@ class CustomStickers {
       img.src = sticker.dataUrl;
       img.alt = sticker.name;
       cell.appendChild(img);
-      cell.addEventListener("click", (event) => {
+      addNativeListener(cell, "click", (event) => {
         if (!event.isTrusted) return;
         this.#sendSticker(sticker).catch((err) =>
           console.error(`${LOG_PREFIX} Send failed: ${err.message}`),
@@ -504,7 +507,7 @@ class CustomStickers {
       deleteBtn.setAttribute("aria-label", `Delete sticker ${sticker.name}`);
       deleteBtn.title = "Delete sticker";
       deleteBtn.textContent = "×"; // ×
-      deleteBtn.addEventListener("click", (event) => {
+      addNativeListener(deleteBtn, "click", (event) => {
         event.stopPropagation();
         if (!event.isTrusted) return;
         this.#deleteSticker(sticker).catch((err) =>

@@ -486,12 +486,12 @@ describe('customStickers browser tool ignores synthetic events', () => {
   );
 
   const guarded = [
-    ['toggle button click', /button\.addEventListener\("click", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
-    ['Import button click', /urlButton\.addEventListener\("click", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
-    ['URL input keydown', /urlInput\.addEventListener\("keydown", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
-    ['panel drop', /panel\.addEventListener\("drop", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
-    ['sticker cell click', /cell\.addEventListener\("click", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
-    ['delete button click', /deleteBtn\.addEventListener\("click", \(event\) => \{\s*event\.stopPropagation\(\);\s*if \(!event\.isTrusted\) return;/],
+    ['toggle button click', /addNativeListener\(button, "click", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
+    ['Import button click', /addNativeListener\(urlButton, "click", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
+    ['URL input keydown', /addNativeListener\(urlInput, "keydown", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
+    ['panel drop', /addNativeListener\(panel, "drop", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
+    ['sticker cell click', /addNativeListener\(cell, "click", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
+    ['delete button click', /addNativeListener\(deleteBtn, "click", \(event\) => \{\s*event\.stopPropagation\(\);\s*if \(!event\.isTrusted\) return;/],
   ];
 
   for (const [name, pattern] of guarded) {
@@ -499,4 +499,26 @@ describe('customStickers browser tool ignores synthetic events', () => {
       assert.match(source, pattern);
     });
   }
+});
+
+describe('nativeListener helper', () => {
+  it('registers handlers the page cannot intercept by replacing addEventListener', () => {
+    const original = EventTarget.prototype.addEventListener;
+    // Captured at require time, as preload.js does before page script runs.
+    const { addNativeListener } = require('../../app/helpers/nativeListener');
+    const intercepted = [];
+    EventTarget.prototype.addEventListener = function (type, handler) {
+      intercepted.push([type, handler]);
+    };
+    try {
+      let calls = 0;
+      const target = new EventTarget();
+      addNativeListener(target, 'ping', () => { calls++; });
+      target.dispatchEvent(new Event('ping'));
+      assert.strictEqual(calls, 1);
+      assert.deepStrictEqual(intercepted, []);
+    } finally {
+      EventTarget.prototype.addEventListener = original;
+    }
+  });
 });

@@ -40,7 +40,7 @@ When `urlImport.enabled` is true (the default), the sticker panel header shows a
 
 Redirects are followed by hand, up to 5 hops, and every `Location` (relative ones are resolved against the URL that returned them) must be `https:`. A redirect to `http://`, a missing or unparseable `Location`, or a longer chain is refused with an error in the panel, and nothing is requested over plain HTTP. The content-type, size and signature checks apply to the final response only.
 
-The panel only reacts to real user input: the toggle button, Import button, Enter key, drop, sticker click and delete button all ignore events whose `isTrusted` is false. The preload shares its JavaScript world with the page (see [ADR 035](../../docs-site/docs/development/adr/035-renderer-trust-boundary.md)), so without this check page script could fill the input and dispatch a click to make the main process fetch a URL or delete a sticker.
+The panel only reacts to real user input: the toggle button, Import button, Enter key, drop, sticker click and delete button all ignore events whose `isTrusted` is false. The preload shares its JavaScript world with the page (see [ADR 035](../../docs-site/docs/development/adr/035-renderer-trust-boundary.md)), so without this check page script could fill the input and dispatch a click to make the main process fetch a URL or delete a sticker. These handlers are registered through `app/helpers/nativeListener.js`, which preload.js loads before page script runs, so the page cannot replace `addEventListener`, capture a handler and call it with a forged `{ isTrusted: true }`.
 
 ## Removing stickers
 

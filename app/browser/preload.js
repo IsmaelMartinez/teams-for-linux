@@ -7,6 +7,10 @@
 
 const { ipcRenderer } = require("electron");
 
+// Loaded here so it captures the native addEventListener before page script
+// runs; tools that guard handlers with isTrusted register through it.
+require("../helpers/nativeListener");
+
 // Must run before any page script probes window.PublicKeyCredential: with no
 // security-key backend, Microsoft's sign-in would offer a key and then hang
 // (see app/webauthn/backendStatus.js). A no-op unless the main process set
