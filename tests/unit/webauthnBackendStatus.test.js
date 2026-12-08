@@ -75,6 +75,24 @@ describe('rendererArguments', () => {
       assert.deepStrictEqual(rendererArguments({}, { ...withoutTools, platform }), []);
     }
   });
+
+  it('does not use the fido2 backend gate on macOS', () => {
+    assert.deepStrictEqual(rendererArguments(enabled, { platform: 'darwin' }), []);
+  });
+
+  it('leaves macOS alone when the browser backend has a browser', () => {
+    const config = { auth: { webauthn: { enabled: true, backend: 'browser', browserPath: '/x/chrome' } } };
+    let asked = null;
+    const env = { platform: 'darwin', browserAvailable: (p) => { asked = p; return true; } };
+    assert.deepStrictEqual(rendererArguments(config, env), []);
+    assert.strictEqual(asked, '/x/chrome');
+  });
+
+  it('hides WebAuthn on macOS when the browser backend has no browser', () => {
+    const config = { auth: { webauthn: { enabled: true, backend: 'browser' } } };
+    const env = { platform: 'darwin', browserAvailable: () => false };
+    assert.deepStrictEqual(rendererArguments(config, env), [NO_BACKEND_ARG]);
+  });
 });
 
 describe('FIDO device detection', () => {

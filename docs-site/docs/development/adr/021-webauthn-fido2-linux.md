@@ -58,6 +58,21 @@ Two constraints shaped it. The page must be a real HTTPS load of the requesting 
 
 Costs: a browser window appears during sign-in, a Chromium browser must be installed, and registration is not covered (passkeys are added in a browser). The virtual authenticator used by the integration test bypasses Chromium's TLS check, so the certificate constraint above is only covered by a real authenticator.
 
+### Addendum (2026-12): macOS and password-manager passkeys
+
+Issue #2767 asked for passkeys held in a password manager (Bitwarden, 1Password), and macOS users have no working path through Electron's native WebAuthn. Electron 45 can create device-bound Touch ID credentials with `app.configureWebAuthn()`, but that needs a signed app with a keychain access group and cannot use a passkey already stored in a vault. Its `platformPasskeys` mode needs Apple's restricted web-browser entitlement, an associated domain, and an AASA file that lists the app; Microsoft's file will not list an unofficial client, and the login is cross-origin. Native WebAuthn therefore stays untouched, and the browser backend becomes the only path on macOS.
+
+The extension is folded into the existing browser backend rather than a new backend:
+
+- `auth.webauthn.browserProfile` keeps the browser profile instead of deleting it, so an extension installed there is present at the next sign-in. It is empty by default; the throwaway profile remains the default.
+- `auth.webauthn.browserExtensionPath` passes a side-loaded unpacked extension as `--load-extension` on every start. A Chrome Web Store install lives in the profile and needs no path.
+- The Entra hosts use `/error` instead of the OpenID metadata JSON. The metadata page does not run content scripts, so an extension cannot hook WebAuthn there. `login.live.com` has no static HTML page and keeps the metadata, so only the browser's own dialog can answer there.
+- The backend waits for the extension's service worker and then for the page's `navigator.credentials.get()` to be wrapped by a content script, reloading once if the dynamic registration raced the page. It retries once when Bitwarden answers "Something went wrong" because its background was still starting. This is a real readiness signal, not a delay tuned to one machine.
+
+The costs are explicit and opt-in. The persistent profile keeps cookies and extension state, and the app's DevTools pipe can reach the extension while the vault is unlocked, so the docs require a dedicated passkey-only profile, closing any browser that uses it, and locking the vault after signing in. A visible browser window appears during sign-in. Registration is still not offered; passkeys are added in a browser. The change does not touch code signing, notarization, or Electron's native WebAuthn configuration.
+
+Validated with Bitwarden 2026.11 on Chromium 157 and an Entra work account on macOS: the real request carried one `allowCredentials` entry, the extension answered, and Entra accepted the assertion. A discoverable-only test with an empty `allowCredentials` is not representative: Entra's passkey is non-discoverable, so Bitwarden correctly answers "no passkey available" for that request.
+
 ## Erratum (2026-11-26)
 
 The root cause above overstates the gap: Electron's native WebAuthn did work with user-verifying (biometric) USB keys on Linux over hidraw, with no PIN asked, as reported in [#3261](https://github.com/IsmaelMartinez/teams-for-linux/issues/3261). What is missing is any UI for PIN entry, phone flows and cancel. The renderer gate therefore keeps native WebAuthn when a FIDO device is plugged in and hides it only when nothing can answer.

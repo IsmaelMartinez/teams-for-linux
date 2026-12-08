@@ -117,25 +117,28 @@ describe('rendererArguments with the browser backend', () => {
   });
 });
 
-describe('metadataPageUrl', () => {
-  it('uses a static same-origin JSON page for each Microsoft login host', () => {
-    assert.strictEqual(browserBackend.metadataPageUrl('https://login.microsoft.com'),
-      'https://login.microsoft.com/common/v2.0/.well-known/openid-configuration');
-    assert.strictEqual(browserBackend.metadataPageUrl('https://login.microsoftonline.com'),
-      'https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration');
-    assert.strictEqual(browserBackend.metadataPageUrl('https://login.live.com'),
+describe('ceremonyPageUrl', () => {
+  it('uses an HTML page on the Entra hosts, so extension content scripts run', () => {
+    assert.strictEqual(browserBackend.ceremonyPageUrl('https://login.microsoft.com'),
+      'https://login.microsoft.com/error');
+    assert.strictEqual(browserBackend.ceremonyPageUrl('https://login.microsoftonline.com'),
+      'https://login.microsoftonline.com/error');
+  });
+
+  it('keeps the metadata page for login.live.com, which has no static HTML page', () => {
+    assert.strictEqual(browserBackend.ceremonyPageUrl('https://login.live.com'),
       'https://login.live.com/.well-known/openid-configuration');
   });
 
   it('falls back to the root page for other origins', () => {
-    assert.strictEqual(browserBackend.metadataPageUrl('https://sso.example.com'), 'https://sso.example.com/');
+    assert.strictEqual(browserBackend.ceremonyPageUrl('https://sso.example.com'), 'https://sso.example.com/');
   });
 
   // The URL becomes a browser command-line argument (--app=...).
   it('refuses anything but an exact https origin', () => {
     for (const bad of ['http://login.microsoft.com', 'https://user@login.microsoft.com', 'https://login.microsoft.com/path',
       'https://login.microsoft.com/', '--headless', 'javascript:alert(1)', 'https://login.microsoft.com ', '', undefined]) {
-      assert.throws(() => browserBackend.metadataPageUrl(bad), /SecurityError/, String(bad));
+      assert.throws(() => browserBackend.ceremonyPageUrl(bad), /SecurityError/, String(bad));
     }
   });
 });
@@ -202,11 +205,66 @@ describe('buildGetScript', () => {
   });
 });
 
+describe('persistent browser profile', { skip: process.platform === 'win32' && 'SingletonLock is a POSIX symlink' }, () => {
+  const profileDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tfl-profile-test-'));
+
+  it('does not report a profile without a lock as in use', () => {
+    assert.strictEqual(browserBackend._profileIsInUse(profileDir()), false);
+  });
+
+  it('reports a live lock as in use and a stale one as free', () => {
+    const dir = profileDir();
+    const lock = path.join(dir, 'SingletonLock');
+    fs.symlinkSync(`host-${process.pid}`, lock);
+    assert.strictEqual(browserBackend._profileIsInUse(dir), true);
+    fs.unlinkSync(lock);
+    fs.symlinkSync('host-999999', lock);
+    assert.strictEqual(browserBackend._profileIsInUse(dir), false);
+  });
+
+  it('refuses a profile that another browser has open before starting anything', async () => {
+    const dir = profileDir();
+    fs.symlinkSync(`host-${process.pid}`, path.join(dir, 'SingletonLock'));
+    const browserPath = path.join(tempBin(['fake-browser']), 'fake-browser');
+    await assert.rejects(
+      () => browserBackend.getAssertion(
+        { challenge: 'AA', origin: 'https://login.microsoft.com' },
+        { browserPath, browserProfile: dir },
+      ),
+      /already open/,
+    );
+  });
+
+  it('keeps a persistent profile after the browser exits without an answer', async () => {
+    const dir = profileDir();
+    const marker = path.join(dir, 'marker');
+    fs.writeFileSync(marker, 'keep');
+    const browserPath = path.join(tempBin(['fake-browser']), 'fake-browser');
+    await assert.rejects(
+      () => browserBackend.getAssertion(
+        { challenge: 'AA', origin: 'https://login.microsoft.com' },
+        { browserPath, browserProfile: dir },
+      ),
+    );
+    assert.strictEqual(fs.existsSync(marker), true);
+  });
+});
+
 describe('getAssertion setup failures', () => {
   const browserPath = path.join(tempBin(['fake-browser']), 'fake-browser');
 
   it('refuses a bad origin before starting anything', async () => {
     await assert.rejects(browserBackend.getAssertion({ challenge: 'AA', origin: '--headless' }, { browserPath }), /SecurityError/);
+  });
+
+  it('refuses an extension path without a manifest before starting anything', async () => {
+    await assert.rejects(
+      () => browserBackend.getAssertion(
+        { challenge: 'AA', origin: 'https://login.microsoft.com' },
+        { browserPath, browserExtensionPath: path.join(os.tmpdir(), `tfl-no-extension-${process.pid}`) },
+      ),
+      /not an unpacked Chromium extension/,
+    );
   });
 
   it('does not stay busy when the temporary profile cannot be created', async () => {

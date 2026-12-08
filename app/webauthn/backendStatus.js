@@ -153,8 +153,10 @@ function hasFidoDevice(classDir = HIDRAW_CLASS_DIR) {
 }
 
 /**
- * Renderer arguments for a window that loads the web app. On macOS and
- * Windows Chromium's own WebAuthn works, so nothing is hidden there.
+ * Renderer arguments for a window that loads the web app. On Windows
+ * Chromium's own WebAuthn works, so nothing is hidden. On macOS the browser
+ * backend is the only supported backend, so it is hidden when that backend is
+ * enabled but no browser is available; otherwise nothing is hidden there.
  * @param {object} config - startup config
  * @param {{ platform?: string, toolsAvailable?: () => boolean, browserAvailable?: (configured: string) => boolean, fidoDevicePresent?: () => boolean, isSnap?: boolean }} [env]
  * @returns {string[]}
@@ -169,6 +171,22 @@ function rendererArguments(
     isSnap = Boolean(process.env.SNAP),
   } = {}
 ) {
+  // macOS only has the browser backend. If it is enabled but no browser is
+  // found, hide WebAuthn like Linux does: the preload override would otherwise
+  // route to IPC handlers the main process never registered, and the page
+  // would wait for a ceremony nothing can answer.
+  if (platform === "darwin") {
+    if (config?.auth?.webauthn?.enabled && backendName(config) === "browser") {
+      if (browserAvailable(config.auth.webauthn.browserPath || "")) {
+        console.debug("[WEBAUTHN] Renderer gate: macOS browser backend");
+        return [];
+      }
+      console.info("[WEBAUTHN] Renderer gate: no browser for the macOS browser backend, WebAuthn hidden");
+      return [NO_BACKEND_ARG];
+    }
+    return [];
+  }
+
   if (platform !== "linux") return [];
   if (config?.auth?.webauthn?.enabled) {
     const backend = backendName(config);

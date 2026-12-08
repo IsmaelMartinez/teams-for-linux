@@ -402,7 +402,7 @@ Since v2.7.13, report-only CSP headers are automatically stripped for all non-Te
 
 **Description:** Microsoft's sign-in page stops on "Face, fingerprint, PIN or security key" and offers no other method until it times out, which can take up to ten minutes. This affects accounts with a passkey registered, including people who have no security key to hand or normally sign in with a password and Microsoft Authenticator.
 
-**Cause:** Electron on Linux has no WebAuthn user interface (tracked upstream in [electron/electron#24573](https://github.com/electron/electron/issues/24573)). When Teams for Linux does not handle the request itself, Electron waits silently for the page's own timeout, with no dialog and no way to cancel. Microsoft's sign-in page has been seen asking for ten minutes. Phone and QR passkeys do not work either, because Electron never starts that flow on Linux.
+**Cause:** Electron on Linux has no WebAuthn user interface (tracked upstream in [electron/electron#24573](https://github.com/electron/electron/issues/24573)). When Teams for Linux does not handle the request itself, Electron waits silently for the page's own timeout, with no dialog and no way to cancel. Microsoft's sign-in page has been seen asking for ten minutes. Phone and QR passkeys do not work in that default path either, because Electron never starts that flow on Linux; the browser backend, described below, hands it to a real Chromium browser.
 
 Teams for Linux hides WebAuthn from the page when nothing will answer: no `fido2-tools` backend (`auth.webauthn.enabled` off, the default, or on but with `fido2-tools` missing) and no FIDO security key plugged in. When a key is plugged in, Electron's native WebAuthn handles it, which works for user-verifying (biometric) keys with no PIN prompt. The key is looked for when the window opens, so plug it in before starting the app, or restart the app after plugging it in. The snap keeps hiding WebAuthn because it cannot reach USB keys. A top-level sign-in page then sees no passkey support and offers its other methods straight away. A sign-in page embedded in a frame is not covered and can still wait.
 
@@ -415,11 +415,43 @@ Teams for Linux hides WebAuthn from the page when nothing will answer: no `fido2
 If every other way of signing in leads back to this step, your organization only accepts a passkey or a security key: a Conditional Access policy that requires phishing-resistant MFA. For example, "Use my password" accepts the password, but "Verify your identity" then offers only "Face, fingerprint, PIN or security key" again, and choosing it brings back the "Insert your security key" prompt. The two options above end the wait but cannot get you past this step. What can get you past it:
 
 - A USB security key registered on the account, if your organization allows one, with `auth.webauthn.enabled` as described in the next entry. This should work, though nobody has tested it on such a tenant yet. It does not work on the snap, which does not bundle `fido2-tools` yet ([PR #3085](https://github.com/IsmaelMartinez/teams-for-linux/pull/3085)).
-- A passkey on a phone (the QR code flow) works only in a browser on Linux for now, for example Teams on the web at https://teams.microsoft.com, which Chrome and Edge can also install as an app. Phone passkey support in Teams for Linux is being explored in [PR #3034](https://github.com/IsmaelMartinez/teams-for-linux/pull/3034).
+- A passkey on a phone, or in a password manager, works through the experimental browser backend: set `"auth": { "webauthn": { "enabled": true, "backend": "browser" } }` and, for a password manager, a persistent `auth.webauthn.browserProfile`. See [Passkey in a password manager](configuration.md#passkey-in-a-password-manager-macos-and-linux) and the [module README](https://github.com/IsmaelMartinez/teams-for-linux/blob/main/app/webauthn/README.md#browser-backend-phone-and-password-manager-passkeys). Teams on the web at https://teams.microsoft.com remains the zero-config fallback, and Chrome and Edge can install it as an app.
 
 If you start Teams for Linux with `--user-data-dir`, put `config.json` in that directory, not in `~/.config/teams-for-linux`.
 
 **Related GitHub Issues:** [Issue #2624](https://github.com/IsmaelMartinez/teams-for-linux/issues/2624), [Issue #3037](https://github.com/IsmaelMartinez/teams-for-linux/issues/3037), [Issue #2944](https://github.com/IsmaelMartinez/teams-for-linux/issues/2944), [Issue #3204](https://github.com/IsmaelMartinez/teams-for-linux/issues/3204).
+
+#### Issue: Passkey in Bitwarden or 1Password does not work on macOS
+
+**Description:** Signing in on macOS with a passkey stored in a password manager never opens the manager, or the sign-in page waits on "Face, fingerprint, PIN or security key" until it times out.
+
+**Cause:** Electron's native macOS WebAuthn cannot use a third-party passkey provider. It has no WebAuthn UI for a password-manager extension, and Electron's `app.configureWebAuthn()` only creates device-bound Touch ID credentials, not the passkey already in the vault. The browser backend is the only path that reaches it. Platform passkeys through iCloud Keychain or a native provider need Apple's restricted web-browser entitlement and a Microsoft AASA listing, so they are not available to this app.
+
+**Solutions/Workarounds:**
+
+1. Enable the browser backend and point it at a dedicated Chromium profile and, for a side-loaded extension, the unpacked extension directory:
+
+```json
+{
+  "auth": {
+    "webauthn": {
+      "enabled": true,
+      "backend": "browser",
+      "browserPath": "/Applications/Chromium.app/Contents/MacOS/Chromium",
+      "browserProfile": "/Users/you/Library/Application Support/teams-for-linux/passkey-browser",
+      "browserExtensionPath": "/Users/you/Library/Application Support/teams-for-linux/passkey-browser-extensions/bitwarden"
+    }
+  }
+}
+```
+
+2. Start that browser once with the same profile and `--load-extension`, install the extension if needed, sign in, and confirm the passkey is in the vault. Close the browser before starting Teams for Linux.
+
+3. On the next sign-in, Chromium opens on the sign-in origin, Bitwarden answers the request, and the assertion returns to Teams. Validated with Bitwarden 2026.11 on Chromium 157 and an Entra work account.
+
+The profile keeps cookies and extension state, and the app's DevTools pipe can reach the extension while the vault is unlocked. Use a dedicated passkey-only profile and lock the vault after signing in. A Chrome Web Store install lives in the profile, so `browserExtensionPath` is only for a side-loaded extension.
+
+**Related GitHub Issues:** [Issue #2767](https://github.com/IsmaelMartinez/teams-for-linux/issues/2767), [Issue #2714](https://github.com/IsmaelMartinez/teams-for-linux/issues/2714), [Issue #2624](https://github.com/IsmaelMartinez/teams-for-linux/issues/2624).
 
 #### Issue: Security Key (FIDO2 / WebAuthn) sign-in fails on Linux
 
