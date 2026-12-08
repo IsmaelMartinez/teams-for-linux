@@ -54,17 +54,20 @@ See the [example README](https://github.com/IsmaelMartinez/teams-for-linux/tree/
 
 ## How Images Are Found
 
-The app no longer downloads a `config.json` list from your server. It redirects
-the background images that Teams itself requests to
-`<customBackground.serviceBaseUrl>/<image-path>`, so your server only needs to
-serve the image files. A `config.json` that your server still provides is
-ignored.
+The app no longer downloads a `config.json` list from your server, and a
+`config.json` that your server still provides is ignored. It only redirects the
+background images that Teams itself requests (the ones under
+`/evergreen-assets/backgroundimages/`) to
+`<customBackground.serviceBaseUrl>/<image-path>`.
 
-:::note Path Resolution
-Image paths are relative to `customBackground.serviceBaseUrl`. For example, if your
-`customBackground.serviceBaseUrl` is `https://example.com` and your image is at
-`https://example.com/images/sample.jpg`, Teams requests it under
-`/evergreen-assets/backgroundimages/images/sample.jpg`.
+:::note Replacing Teams Backgrounds
+Teams does not learn about your files. To replace a background, serve your image
+at the filename Teams requests, together with its thumbnail at the thumbnail
+filename. For example, if Teams requests
+`https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/<name>.jpg`
+and your `customBackground.serviceBaseUrl` is `https://example.com`, the app
+fetches `https://example.com/<name>.jpg`. A file with a name Teams never
+requests is not shown.
 :::
 
 ## Setup Examples
