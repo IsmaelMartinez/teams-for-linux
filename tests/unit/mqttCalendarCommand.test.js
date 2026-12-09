@@ -86,16 +86,15 @@ describe('get-calendar handling', () => {
 		assert.strictEqual(logs.filter((l) => l.level === 'warn').length, 1);
 	});
 
-	it('is refused when the option is absent: calendar export is opt-in', async () => {
-		const { handle, requests, published } = setup({ config: { mqtt: {} } });
+	it('is allowed when the option is absent: calendar export is opt-out', async () => {
+		const { handle, published } = setup({ config: { mqtt: {} } });
 		await handle(dates);
-		assert.deepStrictEqual(requests, []);
-		assert.deepStrictEqual(published, []);
+		assert.strictEqual(published.length, 1);
 	});
 
-	it('is off in the default configuration', () => {
+	it('is on in the default configuration', () => {
 		const options = require('../../app/config/options');
-		assert.strictEqual(options.mqtt.default.calendarExport.enabled, false);
+		assert.strictEqual(options.mqtt.default.calendarExport.enabled, true);
 	});
 
 	it('is refused when there is no Graph client', async () => {

@@ -176,7 +176,7 @@ const shared = {
 			description: 'Return the observed state as one JSON object.', args: [], effect: 'read-state',
 		},
 		getCalendar: {
-			description: 'Publish your calendar events between two dates. Needs the Graph API integration and mqtt.calendarExport.enabled.',
+			description: 'Publish your calendar events between two dates. Needs the Graph API integration.',
 			args: [
 				{ name: 'startDate', type: 'string', required: true, pattern: ISO_DATE_OR_DATE_TIME, description: 'Start of the range, an ISO 8601 date or date-time.' },
 				{ name: 'endDate', type: 'string', required: true, pattern: ISO_DATE_OR_DATE_TIME, description: 'End of the range, an ISO 8601 date or date-time, after the start and at most 366 days from it.' },
