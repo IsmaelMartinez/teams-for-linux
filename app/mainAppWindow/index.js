@@ -419,6 +419,8 @@ const callRegistry = createCallRegistry({
     // The last call left by navigating or being destroyed, with no disconnect
     // event to follow: a link held for it can open now.
     if (deferredDeepLink.pending) deferredDeepLink.release();
+    // Same for the screen-lock inhibition, or it would outlive the call.
+    browserWindowManager?.releaseScreenLock();
   },
 });
 // Timestamp of the last trusted auth-failure signal. Used to correlate login

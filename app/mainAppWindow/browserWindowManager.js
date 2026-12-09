@@ -365,12 +365,19 @@ class BrowserWindowManager {
     };
   }
 
+  // Release the screen-lock inhibition without a disconnect event: a reload or
+  // a destroyed renderer ends the call silently, and the blocker would
+  // otherwise stay until the app quits.
+  releaseScreenLock() {
+    this.isOnCall = false;
+    return this.screenLockInhibitionMethod === "Electron"
+      ? this.enableScreenLockElectron()
+      : this.enableScreenLockWakeLockSentinel();
+  }
+
   assignOnCallDisconnectedHandler() {
     return async (event) => {
-      this.isOnCall = false;
-      const result = this.screenLockInhibitionMethod === "Electron"
-        ? this.enableScreenLockElectron()
-        : this.enableScreenLockWakeLockSentinel();
+      const result = this.releaseScreenLock();
 
       app.emit('teams-call-disconnected', event?.sender ?? null);
       return result;

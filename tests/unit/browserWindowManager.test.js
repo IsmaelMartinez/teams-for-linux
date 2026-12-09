@@ -10,6 +10,12 @@ const toastPath = require.resolve('../../app/incomingCallToast');
 let createdOptions;
 let BrowserWindowManager;
 let appEvents;
+const blockerCalls = [];
+const powerSaveBlockerMock = {
+	start: (type) => { blockerCalls.push(['start', type]); return 7; },
+	isStarted: () => true,
+	stop: (id) => { blockerCalls.push(['stop', id]); },
+};
 
 before(() => {
 	appEvents = [];
@@ -32,7 +38,7 @@ before(() => {
 			ipcMain: {},
 			nativeImage: {},
 			nativeTheme: { shouldUseDarkColors: false },
-			powerSaveBlocker: {},
+			powerSaveBlocker: powerSaveBlockerMock,
 			session: {},
 			WebContentsView: class {},
 		},
@@ -56,6 +62,18 @@ describe('BrowserWindowManager.createNewBrowserWindow', () => {
 		assert.strictEqual(createdOptions.height, 1);
 		assert.ok(createdOptions.minWidth >= 400, `minWidth was ${createdOptions.minWidth}`);
 		assert.ok(createdOptions.minHeight >= 300, `minHeight was ${createdOptions.minHeight}`);
+	});
+});
+
+describe('BrowserWindowManager screen lock', () => {
+	it('releases the Electron blocker when the call ends without a disconnect event', async () => {
+		blockerCalls.length = 0;
+		const manager = new BrowserWindowManager({ config: {} });
+		await manager.assignOnCallConnectedHandler()({ sender: {} });
+		assert.deepEqual(blockerCalls, [['start', 'prevent-display-sleep']]);
+		manager.releaseScreenLock();
+		assert.deepEqual(blockerCalls.at(-1), ['stop', 7]);
+		assert.equal(manager.isOnCall, false);
 	});
 });
 
