@@ -428,6 +428,7 @@ if (gotTheLock) {
 }
 
 function restartApp() {
+  quitGuard.markQuitting();
   console.info("Restarting app...");
   app.relaunch();
   app.exit();
@@ -484,11 +485,13 @@ function toFiniteNumber(value, fallback = 0) {
 // A gone renderer (the Teams PWA) is usually unrecoverable — continuing
 // leaves a blank or unresponsive window, so quit for a clean restart.
 function onRenderProcessGone(event, webContents, details) {
+  quitGuard.markQuitting();
   console.error(`render-process-gone ${JSON.stringify(details)}`);
   app.quit();
 }
 
 function onAppTerminated() {
+  quitGuard.markQuitting();
   app.quit();
 }
 

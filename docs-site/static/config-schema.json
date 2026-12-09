@@ -721,6 +721,9 @@
           },
           "file": {
             "level": false
+          },
+          "ipc": {
+            "level": false
           }
         }
       },
@@ -738,6 +741,12 @@
           "type": "string|boolean",
           "default": false,
           "description": "electron-log level for the file transport (error/warn/info/verbose/debug/silly); false (the default) disables file logging."
+        },
+        {
+          "path": "transports.ipc.level",
+          "type": "string|boolean",
+          "default": false,
+          "description": "electron-log level for the IPC transport (error/warn/info/verbose/debug/silly); false (the default) disables forwarding main-process logs to renderer DevTools."
         }
       ]
     },
