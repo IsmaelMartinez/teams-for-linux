@@ -180,6 +180,198 @@ describe('documentPictureInPicture browser tool', () => {
   });
 });
 
+// Just enough DOM for the back to call button: elements that know whether
+// they are connected, a body, and click listeners that `rewrite()` erases the
+// way document.open() does in Chromium.
+class FakeElement {
+  constructor(tag) {
+    this.tag = tag;
+    this.attributes = {};
+    this.children = [];
+    this.parent = null;
+    this.listeners = {};
+    this.shadow = null;
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = value;
+  }
+  attachShadow() {
+    this.shadow = new FakeElement('#shadow-root');
+    this.shadow.parent = this;
+    return this.shadow;
+  }
+  append(...nodes) {
+    for (const node of nodes) {
+      node.parent = this;
+      this.children.push(node);
+    }
+  }
+  addEventListener(type, handler) {
+    (this.listeners[type] ||= []).push(handler);
+  }
+  click() {
+    for (const handler of this.listeners.click || []) handler();
+  }
+  find(predicate) {
+    for (const node of [this.shadow, ...this.children].filter(Boolean)) {
+      if (predicate(node)) return node;
+      const inner = node.find(predicate);
+      if (inner) return inner;
+    }
+    return null;
+  }
+}
+
+class FakeDocument {
+  constructor() {
+    this.root = new FakeElement('html');
+    this.root.isRoot = true;
+    this.body = new FakeElement('body');
+    this.root.append(this.body);
+  }
+  createElement(tag) {
+    const element = new FakeElement(tag);
+    element.ownerDocument = this;
+    Object.defineProperty(element, 'isConnected', {
+      get: () => {
+        let node = element;
+        while (node.parent) node = node.parent;
+        return node === this.root;
+      },
+    });
+    return element;
+  }
+  createElementNS(_ns, tag) {
+    return this.createElement(tag);
+  }
+  // document.open(): every node goes, and with them their listeners.
+  rewrite() {
+    for (const child of this.body.children) child.parent = null;
+    this.body.children = [];
+  }
+  get backButton() {
+    const host = this.body.children.find((c) => c.attributes['data-teams-for-linux'] === 'back-to-call');
+    return host?.find((node) => node.tag === 'button') ?? null;
+  }
+}
+
+class FakeDomPopup extends FakePopup {
+  constructor() {
+    super();
+    this.document = new FakeDocument();
+  }
+}
+
+// An opener whose popups have a document, with a manual interval timer.
+class FakeDomWindow extends FakeWindow {
+  constructor() {
+    super();
+    this.intervals = new Map();
+    this.nextInterval = 1;
+    this.focused = 0;
+  }
+  open(url, name, features) {
+    const popup = new FakeDomPopup();
+    this.opened.push({ url, name, features, popup });
+    return popup;
+  }
+  setInterval(fn) {
+    const id = this.nextInterval++;
+    this.intervals.set(id, fn);
+    return id;
+  }
+  clearInterval(id) {
+    this.intervals.delete(id);
+  }
+  tick() {
+    for (const fn of [...this.intervals.values()]) fn();
+  }
+  focus() {
+    this.focused++;
+  }
+}
+
+describe('documentPictureInPicture back to call button', () => {
+  beforeEach(() => {
+    globalThis.console = { ...console, debug: () => {}, info: () => {}, warn: () => {} };
+  });
+
+  it('adds a button that focuses the main window and closes the PiP window', async () => {
+    const win = new FakeDomWindow();
+    tool.init(ENABLED, win);
+    const pip = await win.documentPictureInPicture.requestWindow();
+    const button = pip.document.backButton;
+    assert.ok(button, 'button added');
+    assert.strictEqual(button.attributes['aria-label'], 'Back to call');
+
+    button.click();
+    assert.strictEqual(win.focused, 1);
+    assert.strictEqual(pip.closed, true);
+    assert.strictEqual(win.documentPictureInPicture.window, null);
+  });
+
+  it('rebuilds a working button after Teams rewrites the document', async () => {
+    const win = new FakeDomWindow();
+    tool.init(ENABLED, win);
+    const pip = await win.documentPictureInPicture.requestWindow();
+    const first = pip.document.backButton;
+
+    pip.document.rewrite();
+    assert.strictEqual(pip.document.backButton, null);
+    win.tick();
+
+    const second = pip.document.backButton;
+    assert.ok(second, 'button rebuilt');
+    assert.notStrictEqual(second, first);
+    second.click();
+    assert.strictEqual(pip.closed, true);
+  });
+
+  it('follows a replaced document object too', async () => {
+    const win = new FakeDomWindow();
+    tool.init(ENABLED, win);
+    const pip = await win.documentPictureInPicture.requestWindow();
+    pip.document = new FakeDocument();
+    win.tick();
+    assert.ok(pip.document.backButton);
+  });
+
+  it('does not add a second button while the first is still there', async () => {
+    const win = new FakeDomWindow();
+    tool.init(ENABLED, win);
+    const pip = await win.documentPictureInPicture.requestWindow();
+    win.tick();
+    win.tick();
+    assert.strictEqual(pip.document.body.children.length, 1);
+  });
+
+  it('stops checking once the PiP window is closed', async () => {
+    const win = new FakeDomWindow();
+    tool.init(ENABLED, win);
+    const pip = await win.documentPictureInPicture.requestWindow();
+    assert.strictEqual(win.intervals.size, 1);
+    pip.close();
+    win.tick();
+    assert.strictEqual(win.intervals.size, 0);
+  });
+
+  it('still opens the PiP window when the button cannot be built', async () => {
+    const win = new FakeDomWindow();
+    const open = win.open.bind(win);
+    win.open = (...args) => {
+      const popup = open(...args);
+      popup.document.createElement = () => {
+        throw new TypeError('This document requires TrustedHTML assignment');
+      };
+      return popup;
+    };
+    tool.init(ENABLED, win);
+    const pip = await win.documentPictureInPicture.requestWindow();
+    assert.strictEqual(win.documentPictureInPicture.window, pip);
+    assert.strictEqual(win.intervals.size, 0, 'gives up instead of retrying every tick');
+  });
+});
+
 describe('documentPictureInPicture frame name', () => {
   it('is random per launch so cross-origin frames cannot guess it', () => {
     const modulePath = require.resolve('../../app/mainAppWindow/documentPictureInPicture');
