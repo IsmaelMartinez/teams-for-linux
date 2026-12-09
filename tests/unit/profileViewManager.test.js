@@ -1178,3 +1178,56 @@ describe('ProfileViewManager.getStartUrl', () => {
     assert.strictEqual(pvm.getStartUrl(null), 'https://teams.cloud.microsoft');
   });
 });
+
+// Per-profile auth recovery: main wires each view in as it is created and
+// cleans its session's expired auth cookies (#2296). The first load does not
+// wait for that clean, so nothing opens a gap a deep link could fall into.
+describe('ProfileViewManager view-created hook (auth recovery)', () => {
+  function buildWithHook(profiles, onViewCreated) {
+    const pm = fakeProfilesManager(profiles);
+    pm.activeId = profiles.at(-1).id;
+    const pvm = new ProfileViewManager(
+      fakeWindow(),
+      pm,
+      { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+      () => {},
+      () => {},
+      () => {},
+      () => {},
+      undefined, // the default ConnectionManager
+      undefined, // no navigation guard
+      onViewCreated
+    );
+    pvm.initialize();
+    return { pm, pvm };
+  }
+
+  it('is called once per profile view, before its first load, never for the pill', () => {
+    const calls = [];
+    buildWithHook([LEGACY, PROFILE_A, PROFILE_B], (wc, id) => {
+      calls.push([wc, id, wc.loads?.length ?? 0]);
+    });
+    const [viewA, viewB] = createdViews;
+    assert.deepStrictEqual(calls, [
+      [viewA.webContents, 'profile-a', 0],
+      [viewB.webContents, 'profile-b', 0],
+    ]);
+  });
+
+  it('does not hold the first load on a pending hook', () => {
+    buildWithHook([LEGACY, PROFILE_A], () => new Promise(() => {}));
+    const [viewA] = createdViews;
+    assert.deepStrictEqual(viewA.webContents.loads, [['https://teams.cloud.microsoft', { userAgent: 'UA' }]]);
+  });
+
+  it('defaults to no hook and no connection-manager factory', () => {
+    const pvm = new ProfileViewManager(
+      fakeWindow(),
+      fakeProfilesManager([LEGACY, PROFILE_A]),
+      { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+      () => {}
+    );
+    pvm.initialize();
+    assert.strictEqual(createdViews[0].webContents.loads.length, 1);
+  });
+});
