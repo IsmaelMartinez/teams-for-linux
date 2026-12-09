@@ -157,4 +157,5 @@ surface's webContents and session.
   session as the view is created (`ProfileViewManager`'s trailing
   `onViewCreated` constructor argument; the first load does not wait for it,
   since Chromium never sends an expired cookie), and from every live session
-  after a resume from sleep.
+  after a resume from sleep. The resume cleans run concurrently, and one that
+  fails is logged by error code and does not stop the others.

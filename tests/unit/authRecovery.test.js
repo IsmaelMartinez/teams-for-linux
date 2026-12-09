@@ -106,7 +106,8 @@ function build({ reauth = true } = {}) {
     cleanAuthCookies: async (session, force = false) => {
       h.cleaned.push({ session, force });
       if (force) h.onForceClean?.(session);
-      return { cleaned: 0, total: 0, expired: 0 };
+      // A test can answer (or reject) a session's clean itself.
+      return h.onClean?.(session) ?? { cleaned: 0, total: 0, expired: 0 };
     },
     showMessageBox: async (options) => {
       h.prompts.push(options);
@@ -634,7 +635,7 @@ describe('auth recovery with multi-account', () => {
     assert.deepStrictEqual(h.cleaned, [{ session: b.session, force: false }]);
   });
 
-  it('resume cleans every live session, root first', async () => {
+  it('resume cleans every live session', async () => {
     const h = withProfiles(build());
     const a = h.addView('pa');
     const b = h.addView('pb');
@@ -647,6 +648,61 @@ describe('auth recovery with multi-account', () => {
       { session: a.session, force: false },
       { session: b.session, force: false },
     ]);
+  });
+
+  it('resume cleans the sessions concurrently: a slow one holds up no other', async () => {
+    const h = withProfiles(build());
+    const a = h.addView('pa');
+    const b = h.addView('pb');
+    h.cleaned.length = 0;
+    let finishRoot;
+    h.onClean = (session) =>
+      session === h.root.session
+        ? new Promise((resolve) => {
+            finishRoot = () => resolve({ cleaned: 0, total: 0, expired: 0 });
+          })
+        : undefined;
+    const done = h.recovery.cleanAfterResume();
+    await flush();
+    assert.deepStrictEqual(
+      h.cleaned.map((c) => c.session),
+      [h.root.session, a.session, b.session],
+      'every clean started while the root one is still running'
+    );
+    finishRoot();
+    await done;
+  });
+
+  it("one session's failed clean neither stops the others nor rejects, and logs only a code", async (t) => {
+    const { inspect } = require('node:util');
+    const warnings = [];
+    t.mock.method(console, 'warn', (...args) => warnings.push(args.map((x) => inspect(x)).join(' ')));
+    const h = withProfiles(build());
+    const a = h.addView('pa');
+    const b = h.addView('pb');
+    h.cleaned.length = 0;
+    h.onClean = (session) => {
+      if (session === a.session) {
+        const error = new Error("cookies.get failed for 'https://login.microsoftonline.com/'");
+        error.code = 'ERR_FAILED';
+        return Promise.reject(error);
+      }
+      if (session === b.session) return { cleaned: 2, total: 3, expired: 2 };
+      return undefined;
+    };
+    await h.recovery.cleanAfterResume();
+
+    assert.deepStrictEqual(
+      h.cleaned.map((c) => c.session),
+      [h.root.session, a.session, b.session]
+    );
+    assert.deepStrictEqual(infoLogs, [
+      ['[AUTH_RECOVERY] Cleaned expired cookies after resume', { cleaned: 2, expired: 2 }],
+    ]);
+    assert.strictEqual(warnings.length, 1);
+    assert.ok(warnings[0].includes("'[AUTH_RECOVERY] Expired cookie clean after resume failed'"), warnings[0]);
+    assert.ok(warnings[0].includes("code: 'ERR_FAILED'"), warnings[0]);
+    assert.ok(!warnings[0].includes('microsoftonline') && !warnings[0].includes('pa'), warnings[0]);
   });
 });
 

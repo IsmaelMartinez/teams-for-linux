@@ -600,8 +600,11 @@ function createAuthRecovery({
 
     /**
      * After a resume from sleep, removes the auth cookies that expired during
-     * suspend (#2296) from every live session: the root window's first, then
-     * each profile view's. Always on, like the startup clean.
+     * suspend (#2296) from every live session: the root window's and each
+     * profile view's. The sessions are separate partitions, so they are
+     * cleaned concurrently, and one that fails does not stop the others (nor
+     * reject: the resume listener's rejection would reach the process-wide
+     * handler). Always on, like the startup clean.
      */
     async cleanAfterResume() {
       const sessions = [];
@@ -610,12 +613,20 @@ function createAuthRecovery({
       for (const webContents of views.values()) {
         if (!webContents.isDestroyed()) sessions.push(webContents.session);
       }
-      for (const session of sessions) {
-        const result = await cleanAuthCookies(session);
-        if (result.expired > 0) {
+      const results = await Promise.allSettled(
+        sessions.map((session) => cleanAuthCookies(session))
+      );
+      for (const outcome of results) {
+        if (outcome.status === 'rejected') {
+          // The code only: the message can carry a cookie URL, and which
+          // session failed would identify the profile.
+          console.warn('[AUTH_RECOVERY] Expired cookie clean after resume failed', {
+            code: outcome.reason?.code ?? outcome.reason?.errno,
+          });
+        } else if (outcome.value?.expired > 0) {
           console.info('[AUTH_RECOVERY] Cleaned expired cookies after resume', {
-            cleaned: result.cleaned,
-            expired: result.expired,
+            cleaned: outcome.value.cleaned,
+            expired: outcome.value.expired,
           });
           // Let Teams' own MSAL retry handle re-authentication rather than
           // triggering full recovery which clears all auth state (issue #2364)
