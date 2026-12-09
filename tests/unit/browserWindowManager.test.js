@@ -77,6 +77,31 @@ describe('BrowserWindowManager screen lock', () => {
 	});
 });
 
+describe('BrowserWindowManager screen lock with the call registry', () => {
+	for (const eventName of ['did-navigate', 'destroyed']) {
+		it(`releases the blocker when the call sender fires ${eventName}`, async () => {
+			const { createCallRegistry } = require('../../app/mainAppWindow/callRegistry');
+			blockerCalls.length = 0;
+			const manager = new BrowserWindowManager({ config: {} });
+			// Same wiring as app/mainAppWindow/index.js
+			const registry = createCallRegistry({ onIdle: () => manager.releaseScreenLock() });
+			const listeners = {};
+			const sender = {
+				id: 1,
+				on: (name, fn) => { listeners[name] = fn; },
+				once: (name, fn) => { listeners[name] = fn; },
+				removeListener: () => {},
+			};
+			await manager.assignOnCallConnectedHandler()({ sender });
+			registry.connected(sender);
+			assert.deepEqual(blockerCalls, [['start', 'prevent-display-sleep']]);
+			listeners[eventName]();
+			assert.deepEqual(blockerCalls.at(-1), ['stop', 7]);
+			assert.equal(manager.isOnCall, false);
+		});
+	}
+});
+
 describe('BrowserWindowManager incoming call routing', () => {
 	it('preserves the reporting renderer on call connected/disconnected events', async () => {
 		const manager = new BrowserWindowManager({ config: {} });
