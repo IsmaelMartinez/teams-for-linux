@@ -193,12 +193,16 @@ describe('snap libpipewire bundle (#3180)', () => {
 			const dir = makeTempDir();
 			let calls = 0;
 			const fetchFn = async (url, options) => (++calls <= attemptsThatStall ? stalledResponse(options) : okResponse());
+			// AbortSignal.timeout()'s timer is unref'd, so nothing else keeps the
+			// event loop alive while the body stalls; hold it open until we finish.
+			const keepAlive = setInterval(() => {}, 1_000);
 			try {
 				const debPath = await downloadPackage('a.deb', PAYLOAD_SHA, dir, { fetchFn, sleep: async () => {}, timeoutMs: 20 });
 				return { content: readFileSync(debPath), calls };
 			} catch (error) {
 				return { error, calls };
 			} finally {
+				clearInterval(keepAlive);
 				rmSync(dir, { recursive: true, force: true });
 			}
 		}
