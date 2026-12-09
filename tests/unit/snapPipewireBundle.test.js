@@ -12,6 +12,9 @@ const {
 	bundleSnapPipewire,
 	installBundle,
 	verifyChecksum,
+	downloadPackage,
+	RETRY_DELAYS_MS,
+	MAX_ATTEMPTS,
 	debFileName,
 	packageUrl,
 	PACKAGES_BY_ARCH,
@@ -121,6 +124,121 @@ describe('snap libpipewire bundle (#3180)', () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+
+	describe('package download retries', () => {
+		const PAYLOAD = Buffer.from('deb-bytes');
+		const PAYLOAD_SHA = createHash('sha256').update(PAYLOAD).digest('hex');
+
+		const okResponse = () => ({ ok: true, status: 200, arrayBuffer: async () => PAYLOAD });
+		const statusResponse = (status) => ({ ok: false, status });
+
+		// Runs downloadPackage against scripted fetch outcomes (a response, or an
+		// Error to reject with). Returns what the caller needs to assert on.
+		async function runDownload(outcomes, sha256 = PAYLOAD_SHA) {
+			const dir = makeTempDir();
+			const calls = [];
+			const sleeps = [];
+			const fetchFn = async (url, options) => {
+				calls.push({ url, options });
+				const outcome = outcomes[calls.length - 1];
+				if (outcome instanceof Error) {
+					throw outcome;
+				}
+				return outcome;
+			};
+			const sleep = async (ms) => {
+				sleeps.push(ms);
+			};
+			try {
+				const result = await downloadPackage('a.deb', sha256, dir, { fetchFn, sleep })
+					.then((debPath) => ({ debPath, content: readFileSync(debPath) }))
+					.catch((error) => ({ error }));
+				return { ...result, calls, sleeps };
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		}
+
+		const networkError = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ETIMEDOUT' } });
+
+		it('succeeds after an HTTP 502', async () => {
+			const { content, calls, sleeps } = await runDownload([statusResponse(502), okResponse()]);
+			assert.deepStrictEqual(content, PAYLOAD);
+			assert.strictEqual(calls.length, 2);
+			assert.deepStrictEqual(sleeps, [RETRY_DELAYS_MS[0]]);
+			assert.ok(calls[0].options.signal instanceof AbortSignal, 'each attempt carries a timeout signal');
+		});
+
+		it('succeeds after a rejected fetch', async () => {
+			const { content, calls } = await runDownload([networkError(), okResponse()]);
+			assert.deepStrictEqual(content, PAYLOAD);
+			assert.strictEqual(calls.length, 2);
+		});
+
+		// A response whose body never arrives until the attempt's signal aborts,
+		// like a Launchpad connection that stalls mid-download.
+		function stalledResponse(options) {
+			return {
+				ok: true,
+				status: 200,
+				arrayBuffer: () =>
+					new Promise((_, reject) => {
+						options.signal.addEventListener('abort', () => reject(options.signal.reason));
+					}),
+			};
+		}
+
+		async function runStalledDownload(attemptsThatStall) {
+			const dir = makeTempDir();
+			let calls = 0;
+			const fetchFn = async (url, options) => (++calls <= attemptsThatStall ? stalledResponse(options) : okResponse());
+			// AbortSignal.timeout()'s timer is unref'd, so nothing else keeps the
+			// event loop alive while the body stalls; hold it open until we finish.
+			const keepAlive = setInterval(() => {}, 1_000);
+			try {
+				const debPath = await downloadPackage('a.deb', PAYLOAD_SHA, dir, { fetchFn, sleep: async () => {}, timeoutMs: 20 });
+				return { content: readFileSync(debPath), calls };
+			} catch (error) {
+				return { error, calls };
+			} finally {
+				clearInterval(keepAlive);
+				rmSync(dir, { recursive: true, force: true });
+			}
+		}
+
+		it('retries when the body read stalls past the timeout', async () => {
+			const { content, calls } = await runStalledDownload(1);
+			assert.deepStrictEqual(content, PAYLOAD);
+			assert.strictEqual(calls, 2);
+		});
+
+		it('gives up when every attempt stalls', async () => {
+			const { error, calls } = await runStalledDownload(MAX_ATTEMPTS);
+			assert.match(error.message, /a\.deb failed \(TimeoutError\)/);
+			assert.strictEqual(calls, MAX_ATTEMPTS);
+		});
+
+		it('does not retry a 404', async () => {
+			const { error, calls, sleeps } = await runDownload([statusResponse(404), okResponse()]);
+			assert.match(error.message, /a\.deb failed with HTTP 404/);
+			assert.strictEqual(calls.length, 1);
+			assert.deepStrictEqual(sleeps, []);
+		});
+
+		it('gives up after the last attempt with a clear error', async () => {
+			const { error, calls, sleeps } = await runDownload(Array(MAX_ATTEMPTS + 1).fill(statusResponse(503)));
+			assert.match(error.message, /a\.deb failed with HTTP 503/);
+			assert.strictEqual(calls.length, MAX_ATTEMPTS);
+			assert.deepStrictEqual(sleeps, RETRY_DELAYS_MS);
+		});
+
+		it('does not retry a checksum mismatch', async () => {
+			const { error, calls, sleeps } = await runDownload([okResponse(), okResponse()], '0'.repeat(64));
+			assert.match(error.message, /checksum mismatch for a\.deb/);
+			assert.strictEqual(calls.length, 1);
+			assert.deepStrictEqual(sleeps, []);
+		});
 	});
 
 	it('points the snap environment at the bundled directories', () => {

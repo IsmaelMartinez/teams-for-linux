@@ -102,12 +102,71 @@ function verifyChecksum(fileName, data, expected) {
   }
 }
 
-async function downloadPackage(fileName, expectedSha256, destDir) {
-  const response = await fetch(packageUrl(fileName));
-  if (!response.ok) {
-    throw new Error(`snap PipeWire bundle: download of ${fileName} failed with HTTP ${response.status}`);
+// Launchpad drops connections and returns 502 now and then, and the snap job
+// failed on that three times in November. Each package gets MAX_ATTEMPTS tries,
+// each capped at ATTEMPT_TIMEOUT_MS (headers and body), with RETRY_DELAYS_MS
+// between them. Worst case per package is 4 * 45s + 2s + 5s + 10s = 197s, and
+// the first package to run out of attempts fails the build, so a dead Launchpad
+// costs about three minutes rather than hanging the job.
+const MAX_ATTEMPTS = 4;
+const ATTEMPT_TIMEOUT_MS = 45_000;
+const RETRY_DELAYS_MS = [2_000, 5_000, 10_000];
+
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isRetryableStatus(status) {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+// Only the error code or name is logged, never the message, which may carry a URL.
+function errorCode(error) {
+  // A timeout is a DOMException whose numeric `code` (23) says less than its name.
+  const code = error?.cause?.code ?? error?.code;
+  return typeof code === "string" ? code : (error?.name ?? "unknown");
+}
+
+/**
+ * Fetches `fileName` once. Returns the body, or throws an error flagged
+ * `retryable` when the failure is transient (network error, timeout, 408, 429,
+ * 5xx). Any other 4xx is final.
+ */
+async function fetchPackageOnce(fileName, fetchFn, timeoutMs) {
+  let response;
+  try {
+    response = await fetchFn(packageUrl(fileName), { signal: AbortSignal.timeout(timeoutMs) });
+    if (response.ok) {
+      return Buffer.from(await response.arrayBuffer());
+    }
+  } catch (error) {
+    throw Object.assign(new Error(`snap PipeWire bundle: download of ${fileName} failed (${errorCode(error)})`), {
+      retryable: true,
+      reason: errorCode(error),
+    });
   }
-  const data = Buffer.from(await response.arrayBuffer());
+  throw Object.assign(new Error(`snap PipeWire bundle: download of ${fileName} failed with HTTP ${response.status}`), {
+    retryable: isRetryableStatus(response.status),
+    reason: `HTTP ${response.status}`,
+  });
+}
+
+/**
+ * Downloads one pinned package and verifies its checksum. Transient failures are
+ * retried; a checksum mismatch is not, because it means the file is not the one
+ * we pinned. `fetchFn` and `sleep` exist so tests never wait or use the network.
+ */
+async function downloadPackage(fileName, expectedSha256, destDir, { fetchFn = fetch, sleep = defaultSleep, timeoutMs = ATTEMPT_TIMEOUT_MS } = {}) {
+  let data;
+  for (let attempt = 1; data === undefined; attempt++) {
+    try {
+      data = await fetchPackageOnce(fileName, fetchFn, timeoutMs);
+    } catch (error) {
+      if (!error.retryable || attempt === MAX_ATTEMPTS) {
+        throw error;
+      }
+      console.warn(`⚠️  ${fileName}: attempt ${attempt} of ${MAX_ATTEMPTS} failed (${error.reason}), retrying`);
+      await sleep(RETRY_DELAYS_MS[attempt - 1]);
+    }
+  }
   verifyChecksum(fileName, data, expectedSha256);
   const debPath = path.join(destDir, fileName);
   await writeFile(debPath, data);
@@ -194,6 +253,9 @@ module.exports = {
   bundleSnapPipewire,
   installBundle,
   verifyChecksum,
+  downloadPackage,
+  RETRY_DELAYS_MS,
+  MAX_ATTEMPTS,
   debFileName,
   packageUrl,
   PACKAGES_BY_ARCH,
