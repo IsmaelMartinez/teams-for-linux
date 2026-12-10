@@ -76,7 +76,7 @@ function isOrdinaryWebLink(url) {
 // `window.open` with window features (width/height, popup) — the shape of a
 // sign-in popup. Link clicks and bare `window.open(url)` arrive as tabs.
 function isPopupShaped(details) {
-return details?.disposition === "new-window" && Boolean(details?.features);
+return details?.disposition === "new-window";
 }
 
 function createProfileWindowOpenHandler({ config, loadInView, openExternal }) {

@@ -86,7 +86,7 @@ describe('createProfileWindowOpenHandler', () => {
       'https://adfs.example.org/adfs/ls/',
       'https://contoso.okta.com/app/office365/sso/wsfed/passive',
     ]) {
-      assert.deepStrictEqual(handler({ url, disposition: 'new-window' }), { action: 'allow' }, url);
+      assert.deepStrictEqual(handler({ url, disposition: 'new-window', features: 'popup,width=400,height=300' }), { action: 'allow' }, url);
     }
     assert.deepStrictEqual(opened, []);
     assert.deepStrictEqual(loads, []);
