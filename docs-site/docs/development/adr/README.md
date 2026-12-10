@@ -59,6 +59,7 @@ Architecture Decision Records capture important architectural decisions along wi
 | [035](035-renderer-trust-boundary.md) | Renderer Trust Boundary with Context Isolation Disabled | ✅ Implemented | 2026-11-07 | v2.24.0, v2.30.0 |
 | [036](036-agents-md-adoption.md) | Adopt AGENTS.md as the Agent Instruction File | ✅ Accepted | 2026-11-07 | N/A |
 | [037](037-automation-contract.md) | One Declared Automation Contract for MQTT and D-Bus | ✅ Accepted | 2026-11-27 | pending release |
+| [038](038-in-app-tabs-for-listed-hosts.md) | Opt-in In-App Tabs for Listed Hosts | 🚧 Proposed | 2026-12-04 | N/A |
 
 **Legend:**
 - ✅ **Implemented** - Decision accepted and code in production
@@ -209,6 +210,7 @@ Architecture Decision Records capture important architectural decisions along wi
 |-----|-------|---------|
 | [010](010-multiple-windows-support.md) | Multiple Windows Support | Rejected multi-window in 2025; superseded by 032 after the web app was shown to allow concurrent instances |
 | [032](032-secondary-window-for-calls.md) | Opt-in Secondary Window for the Same Account During Calls | Opt-in second `BrowserWindow` on the same partition so a call can live in one window while the other stays a full client; meeting links and a calendar-based join route to it, no DOM hooks, the call itself is never moved |
+| [038](038-in-app-tabs-for-listed-hosts.md) | Opt-in In-App Tabs for Listed Hosts | Hosts listed in `urlHandling.inAppHosts` open as tabs in the active account's session when `appTabs.enabled` is set; exact-host navigation, popup and permission limits, and hidden tabs that sleep after a timeout unless the user keeps them awake per tab |
 | [014](014-quick-chat-deep-link-approach.md) | Quick Chat Deep Link Approach | Use People API + Deep Links for quick chat access after Chat API was blocked |
 | [015](015-quick-chat-inline-messaging.md) | Quick Chat Inline Messaging | Hybrid Teams commanding + Graph API approach for inline message sending |
 | [020](020-multi-account-profile-switcher.md) | Multi-Account Profile Switcher | WebContentsView-based profile switching with feature-flag gating |

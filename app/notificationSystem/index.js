@@ -71,6 +71,9 @@ class CustomNotificationManager {
       }
 
       // Focus main window
+      // The conversation opens in Teams, not in an app tab on top of it.
+      this.#mainWindow?.showTeamsTab?.();
+
       if (this.#mainWindow && !this.#mainWindow.isDestroyed()) {
         this.#mainWindow.show();
         this.#mainWindow.focus();

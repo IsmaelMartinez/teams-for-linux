@@ -2,6 +2,7 @@ const path = require("node:path");
 const { fileURLToPath } = require("node:url");
 const { isPermissionTrustedHost } = require("../helpers/teamsHosts");
 const { isSafeExternalUrl, schemeOf } = require("../helpers/externalUrl");
+const { isAppTabContents, isAppTabPermissionAllowed } = require("../appTabs/registry");
 const { normalizeOrigin } = require("../webauthn/originAllowlist");
 
 const APP_ROOT = path.join(__dirname, "..");
@@ -77,13 +78,16 @@ function isTrustedUrl(url, trustedOrigins) {
 
 /**
  * Pure decision used by both handlers.
- * @param {{ permission: string, isMainFrame?: boolean, topLevelUrl?: string, requestingUrl?: string, externalURL?: string }} request
+ * An app tab (appTabs/registry.js) also grants a Microsoft 365 requester the
+ * app tab permission set; nothing else is widened for it.
+ *
+ * @param {{ permission: string, isMainFrame?: boolean, topLevelUrl?: string, requestingUrl?: string, externalURL?: string, fromAppTab?: boolean }} request
  * @param {Set<string>} trustedOrigins
  * @param {Set<string>} [loopbackOrigins] - origins allowed loopback access only
  * @returns {boolean}
  */
 function isPermissionAllowed(
-  { permission, isMainFrame, topLevelUrl, requestingUrl, externalURL },
+  { permission, isMainFrame, topLevelUrl, requestingUrl, externalURL, fromAppTab },
   trustedOrigins,
   loopbackOrigins = new Set(),
 ) {
@@ -93,6 +97,7 @@ function isPermissionAllowed(
     return Boolean(isMainFrame) && OPEN_EXTERNAL_ANY_PAGE.has(schemeOf(externalURL));
   }
   if (trustedRequester) return true;
+  if (fromAppTab && isAppTabPermissionAllowed(permission, requestingUrl)) return true;
   if (LOOPBACK_PERMISSIONS.has(permission)) return loopbackOrigins.has(originOf(requestingUrl));
   return (
     FRAME_POLICY_GATED.has(permission) &&
@@ -171,6 +176,7 @@ function installPermissionHandlers(config, app, defaultSession, getProfileUrls =
         topLevelUrl: topLevelUrlOf(webContents),
         requestingUrl,
         externalURL: details?.externalURL,
+        fromAppTab: isAppTabContents(webContents),
       },
       trustedOrigins(),
       loopbackOrigins,
