@@ -543,7 +543,7 @@ Okta FastPass talks to the Okta Verify app on your machine over `localhost`. Tea
 
 #### WebAuthn / FIDO2 Security Keys
 
-Hardware security key authentication (YubiKey, SoloKeys, etc.) for Microsoft Entra ID login. On Linux, Electron's Chromium lacks native WebAuthn hardware support, so this module intercepts `navigator.credentials` calls and routes them to `fido2-tools`. On macOS and Windows, Electron handles WebAuthn natively and this feature is not needed.
+Hardware security key authentication (YubiKey, SoloKeys, etc.) and passkey authentication for Microsoft Entra ID login. On Linux, Electron's Chromium lacks native WebAuthn hardware support, so this module intercepts `navigator.credentials` calls and routes them to `fido2-tools` or a real browser. On macOS, Electron's native WebAuthn cannot reach a passkey held in a password manager or on a phone, so the browser backend can hand the ceremony to Chromium. On Windows the feature is not needed.
 
 Requires the `fido2-tools` system package: `sudo apt install fido2-tools` (Debian/Ubuntu) or `sudo dnf install fido2-tools` (Fedora) or `sudo pacman -S libfido2` (Arch). The official deb and rpm packages list it as a recommended dependency, so it is installed automatically unless weak dependencies are disabled.
 
@@ -559,11 +559,13 @@ Requires the `fido2-tools` system package: `sudo apt install fido2-tools` (Debia
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `auth.webauthn.enabled` | `boolean` | `false` | Enable FIDO2 hardware security key support for WebAuthn authentication on Linux |
+| `auth.webauthn.enabled` | `boolean` | `false` | Enable the WebAuthn backend selected by `auth.webauthn.backend` (Linux, and macOS for the browser backend) |
 | `auth.webauthn.debug` | `boolean` | `false` | Enable verbose WebAuthn diagnostic logging (useful for beta testers troubleshooting key registration) |
 | `auth.webauthn.extraOrigins` | `array` | `[]` | Extra sign-in origins allowed to use hardware keys, in addition to the built-in Microsoft login origins |
-| `auth.webauthn.backend` | `string` | `"fido2"` | `fido2` (USB keys through `fido2-tools`) or `browser` (experimental: a Chrome, Edge, Chromium, Brave or Vivaldi window answers, which reaches a passkey on a phone) |
-| `auth.webauthn.browserPath` | `string` | `""` | Browser for the `browser` backend: an absolute path or a command on `PATH`; empty = the first of Chrome, Edge, Chromium, Brave, Vivaldi found |
+| `auth.webauthn.backend` | `string` | `"fido2"` | `fido2` (USB keys through `fido2-tools`, Linux) or `browser` (experimental: a Chrome, Edge, Chromium, Brave or Vivaldi window answers, reaching a phone passkey or a password-manager extension; the only backend on macOS) |
+| `auth.webauthn.browserPath` | `string` | `""` | Browser for the `browser` backend: an absolute path or a command on `PATH`; empty = the first of Chrome, Edge, Chromium, Brave, Vivaldi found. On macOS set an absolute path, for example `/Applications/Chromium.app/Contents/MacOS/Chromium` |
+| `auth.webauthn.browserProfile` | `string` | `""` | Persistent browser profile for the `browser` backend; empty = a throwaway profile deleted after each sign-in. Reuse a profile with a password-manager extension installed |
+| `auth.webauthn.browserExtensionPath` | `string` | `""` | Optional unpacked Chromium extension loaded with `--load-extension` on every sign-in, for a side-loaded password manager |
 
 Interception is limited to the Microsoft login origins (`https://login.microsoftonline.com`, `https://login.microsoft.com`, `https://login.live.com`). If your tenant is federated and the key prompt is served by your own identity provider, the ceremony is blocked and the log shows `[WEBAUTHN] Blocked request { reason: 'origin-not-allowed' }`, or, when the identity provider runs in an embedded frame, `[WEBAUTHN] Skipped a subframe outside the login allowlist` and no key prompt at all. The log never names the origin, since it identifies your tenant. To find it, sign in at teams.microsoft.com in a regular browser with its developer tools open, and note the scheme and host of the request that loads the page asking for your key (the address bar shows only the outer page when that step is embedded). Add that origin to `auth.webauthn.extraOrigins` and restart:
 
@@ -582,7 +584,7 @@ Entries are exact `https` origins: scheme, host and, where the identity provider
 
 ##### Passkey on a phone (experimental)
 
-Electron on Linux cannot show the QR code that lets a phone answer a passkey request, so a tenant that accepts only passkeys or security keys cannot be signed in to with a phone passkey. With `"backend": "browser"`, the request is handed to a real Chrome, Edge, Chromium, Brave or Vivaldi: a small browser window opens with an empty throwaway profile, shows the browser's own passkey dialog and QR code, and closes once the phone has answered. `fido2-tools` is not needed for this backend. Closing the window cancels. Passkeys are not registered this way; add them in a browser, on your account's Security info page.
+Electron cannot show the QR code that lets a phone answer a passkey request, so a tenant that accepts only passkeys or security keys cannot be signed in to with a phone passkey. With `"backend": "browser"`, the request is handed to a real Chrome, Edge, Chromium, Brave or Vivaldi: a small browser window opens with a throwaway profile by default, shows the browser's own passkey dialog and QR code, and closes once the phone has answered. `fido2-tools` is not needed for this backend. Closing the window cancels. Passkeys are not registered this way; add them in a browser, on your account's Security info page.
 
 ```json
 {
@@ -596,9 +598,31 @@ Electron on Linux cannot show the QR code that lets a phone answer a passkey req
 }
 ```
 
-Leave `browserPath` empty to use the first browser found. The phone needs Bluetooth on both sides, as in a browser sign-in. Nothing is kept between sign-ins, so each one shows a fresh QR code to scan.
+Leave `browserPath` empty to use the first browser found. The phone needs Bluetooth on both sides, as in a browser sign-in. With the default throwaway profile nothing is kept between sign-ins, so each one shows a fresh QR code to scan. A `browserProfile` keeps the profile instead; see the password-manager section below.
 
-Tested with the AppImage. The deb and rpm packages are not sandboxed either, so they behave the same. It is not expected to work in the Snap or Flatpak: the Snap's strict confinement does not let the app start a browser installed on the host, and the Flatpak would need permission to run commands outside its sandbox, which Flathub rarely grants. See the [module README](https://github.com/IsmaelMartinez/teams-for-linux/blob/main/app/webauthn/README.md#browser-backend-phone-passkeys) for how it works.
+Tested with the AppImage. The deb and rpm packages are not sandboxed either, so they behave the same. It is not expected to work in the Snap or Flatpak: the Snap's strict confinement does not let the app start a browser installed on the host, and the Flatpak would need permission to run commands outside its sandbox, which Flathub rarely grants. See the [module README](https://github.com/IsmaelMartinez/teams-for-linux/blob/main/app/webauthn/README.md#browser-backend-phone-and-password-manager-passkeys) for how it works.
+
+##### Passkey in a password manager (macOS and Linux)
+
+A passkey stored in Bitwarden, 1Password or another Chromium extension needs a persistent browser profile, because the extension has to be installed and signed in the next time. Set `browserProfile` and point `browserExtensionPath` at a side-loaded unpacked extension. On macOS this is the only WebAuthn path that reaches a password-manager passkey.
+
+```json
+{
+  "auth": {
+    "webauthn": {
+      "enabled": true,
+      "backend": "browser",
+      "browserPath": "/Applications/Chromium.app/Contents/MacOS/Chromium",
+      "browserProfile": "/Users/you/Library/Application Support/teams-for-linux/passkey-browser",
+      "browserExtensionPath": "/Users/you/Library/Application Support/teams-for-linux/passkey-browser-extensions/bitwarden"
+    }
+  }
+}
+```
+
+Paths must be absolute; replace `/Users/you` with your home directory (`/home/you` on Linux). A Chrome Web Store install lives in the profile, so `browserExtensionPath` is only needed for a side-loaded extension (for example the Bitwarden `dist-chrome` zip). The profile keeps cookies and extension state, and the app's DevTools pipe can reach the extension while the vault is unlocked. Use a dedicated passkey-only profile, close any browser using it before signing in, and lock the vault when done. Passkeys are still registered in a browser, not through Teams for Linux.
+
+Validated with Bitwarden 2026.11 on Chromium 157 and an Entra work account on macOS.
 
 #### Certificates
 

@@ -152,24 +152,21 @@ function hasFidoDevice(classDir = HIDRAW_CLASS_DIR) {
   }
 }
 
-/**
- * Renderer arguments for a window that loads the web app. On macOS and
- * Windows Chromium's own WebAuthn works, so nothing is hidden there.
- * @param {object} config - startup config
- * @param {{ platform?: string, toolsAvailable?: () => boolean, browserAvailable?: (configured: string) => boolean, fidoDevicePresent?: () => boolean, isSnap?: boolean }} [env]
- * @returns {string[]}
- */
-function rendererArguments(
-  config,
-  {
-    platform = process.platform,
-    toolsAvailable = hasFido2Tools,
-    browserAvailable = (configured) => findBrowser(configured) !== null,
-    fidoDevicePresent = hasFidoDevice,
-    isSnap = Boolean(process.env.SNAP),
-  } = {}
-) {
-  if (platform !== "linux") return [];
+// macOS only has the browser backend. If it is enabled but no browser is
+// found, hide WebAuthn like Linux does: the preload override would otherwise
+// route to IPC handlers the main process never registered, and the page
+// would wait for a ceremony nothing can answer.
+function macRendererArguments(config, browserAvailable) {
+  if (config?.auth?.webauthn?.enabled !== true || backendName(config) !== "browser") return [];
+  if (browserAvailable(config.auth.webauthn.browserPath || "")) {
+    console.debug("[WEBAUTHN] Renderer gate: macOS browser backend");
+    return [];
+  }
+  console.info("[WEBAUTHN] Renderer gate: no browser for the macOS browser backend, WebAuthn hidden");
+  return [NO_BACKEND_ARG];
+}
+
+function linuxRendererArguments(config, { toolsAvailable, browserAvailable, fidoDevicePresent, isSnap }) {
   if (config?.auth?.webauthn?.enabled) {
     const backend = backendName(config);
     const available = backend === "browser"
@@ -198,6 +195,30 @@ function rendererArguments(
   }
   console.info("[WEBAUTHN] Renderer gate: no security key or backend, WebAuthn hidden");
   return [NO_BACKEND_ARG];
+}
+
+/**
+ * Renderer arguments for a window that loads the web app. On Windows
+ * Chromium's own WebAuthn works, so nothing is hidden. On macOS the browser
+ * backend is the only supported backend, so it is hidden when that backend is
+ * enabled but no browser is available; otherwise nothing is hidden there.
+ * @param {object} config - startup config
+ * @param {{ platform?: string, toolsAvailable?: () => boolean, browserAvailable?: (configured: string) => boolean, fidoDevicePresent?: () => boolean, isSnap?: boolean }} [env]
+ * @returns {string[]}
+ */
+function rendererArguments(
+  config,
+  {
+    platform = process.platform,
+    toolsAvailable = hasFido2Tools,
+    browserAvailable = (configured) => findBrowser(configured) !== null,
+    fidoDevicePresent = hasFidoDevice,
+    isSnap = Boolean(process.env.SNAP),
+  } = {}
+) {
+  if (platform === "darwin") return macRendererArguments(config, browserAvailable);
+  if (platform !== "linux") return [];
+  return linuxRendererArguments(config, { toolsAvailable, browserAvailable, fidoDevicePresent, isSnap });
 }
 
 module.exports = {

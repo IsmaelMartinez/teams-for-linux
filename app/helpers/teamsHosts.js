@@ -22,7 +22,7 @@
 // - The login.microsoftonline.com prefix checks in intune/index.js and
 //   mainAppWindow/signOutReload.js: one exact host on purpose.
 // - The custom background CDN prefix in customBackground/index.js.
-// - METADATA_PAGES in webauthn/browserBackend.js: a per-origin path table; a
+// - CEREMONY_PAGES in webauthn/browserBackend.js: a per-origin path table; a
 //   unit test pins its keys to SIGN_IN_HOSTS.
 // - IN_APP_SIGN_IN_HOSTS in mainAppWindow/openerWebPreferences.js: the hosts an
 //   in-app sign-in popup may run unsandboxed on (ADR 035 rule 8); it extends

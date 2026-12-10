@@ -226,10 +226,10 @@ test("WebAuthn origins and log buckets derive from the shared sign-in hosts", ()
   assert.strictEqual(classifyOrigin("https://login.microsoftonline.us"), "other");
 });
 
-test("the browser backend's metadata pages are keyed by exactly the sign-in origins", () => {
-  const { _METADATA_PAGES } = require("../../app/webauthn/browserBackend");
+test("the browser backend's ceremony pages are keyed by exactly the sign-in origins", () => {
+  const { _CEREMONY_PAGES } = require("../../app/webauthn/browserBackend");
   assert.deepStrictEqual(
-    Object.keys(_METADATA_PAGES).sort(),
+    Object.keys(_CEREMONY_PAGES).sort(),
     SIGN_IN_HOSTS.map((h) => `https://${h}`).sort(),
   );
 });

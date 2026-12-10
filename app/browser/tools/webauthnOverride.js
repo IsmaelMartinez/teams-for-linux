@@ -7,9 +7,11 @@
  *
  * Monkey-patches navigator.credentials.create() and .get() to route
  * WebAuthn requests through IPC to the main process, which uses
- * fido2-tools for hardware security key communication.
+ * fido2-tools for hardware security key communication, or a real
+ * browser for the browser backend.
  *
- * Linux-only: on macOS/Windows, Electron's Chromium handles WebAuthn natively.
+ * Linux always takes part. macOS only takes part with the browser backend:
+ * Electron's native WebAuthn there cannot reach a password-manager passkey.
  */
 
 // Same allowlist the main process enforces, built from the same config, so a
@@ -49,8 +51,10 @@ function neutralizeIfNoBackend(argv = process.argv) {
 }
 
 function init(config, ipcRenderer) {
-  if (process.platform !== "linux") {
-    console.debug("[WEBAUTHN] Skipping: not Linux");
+  const macBrowserBackend = process.platform === "darwin"
+    && config?.auth?.webauthn?.backend === "browser";
+  if (process.platform !== "linux" && !macBrowserBackend) {
+    console.debug("[WEBAUTHN] Skipping: no WebAuthn backend for this platform");
     return;
   }
 

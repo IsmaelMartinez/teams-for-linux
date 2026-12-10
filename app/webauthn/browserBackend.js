@@ -7,15 +7,20 @@
  * electron/electron#24573), and fido2-tools only talks to USB keys. Chrome, Edge,
  * Chromium, Brave and Vivaldi do reach the phone, so for an assertion this backend:
  *
- * 1. starts the browser with a throwaway empty profile, driven over
+ * 1. starts the browser with a throwaway empty profile, or with a persistent
+ *    one when auth.webauthn.browserProfile is set, driven over
  *    --remote-debugging-pipe (a private pipe, no network port);
- * 2. opens a static page on the requesting origin, Microsoft's public sign-in
- *    metadata (JSON: no page scripts run, the empty profile sends no cookies).
- *    It has to be a real HTTPS load: a page made up through the DevTools
- *    protocol counts as a certificate error, and WebAuthn refuses it;
+ * 2. opens a static HTML page on the requesting origin, so page scripts and
+ *    extensions can run. Microsoft's sign-in hosts have /error for this; an
+ *    extension in a persistent profile (Bitwarden, 1Password) answers the
+ *    ceremony in place of the browser's own dialog. login.live.com has no
+ *    static HTML page, so it keeps the JSON metadata and cannot use an
+ *    extension. The page has to be a real HTTPS load: a page made up through
+ *    the DevTools protocol counts as a certificate error, and WebAuthn
+ *    refuses it;
  * 3. calls navigator.credentials.get() there with the page's own challenge
  *    and options. The browser shows its own dialog, with the QR code, and the
- *    phone signs;
+ *    phone signs, or the extension supplies the passkey;
  * 4. returns the assertion in the shape fido2Backend.getAssertion() returns.
  *
  * The clientDataJSON is the browser's own, so it names the same origin a
@@ -36,12 +41,16 @@ const { CANCELLED_MESSAGE } = require("./fido2Backend");
 const log = require("./log");
 
 // Static same-origin pages per login host (keys equal the sign-in origins in
-// helpers/teamsHosts.js; a unit test pins that). Each answers 200 with JSON and no
-// redirect (checked 2026-11-25). A 404 is no use: Chromium swaps in its own
-// error page, whose origin is opaque.
-const METADATA_PAGES = {
-  "https://login.microsoftonline.com": "/common/v2.0/.well-known/openid-configuration",
-  "https://login.microsoft.com": "/common/v2.0/.well-known/openid-configuration",
+// helpers/teamsHosts.js; a unit test pins that). The Entra hosts use /error
+// because it is HTML, so content scripts run and a password-manager extension
+// can answer; the OpenID metadata is JSON and extensions do not inject into it.
+// login.live.com has no static HTML page, so it keeps the metadata and only
+// the browser's own dialog can answer there. The two /error pages answer 200
+// with no redirect (checked 2026-12-08). A 404 is no use: Chromium swaps in
+// its own error page, whose origin is opaque.
+const CEREMONY_PAGES = {
+  "https://login.microsoftonline.com": "/error",
+  "https://login.microsoft.com": "/error",
   "https://login.live.com": "/.well-known/openid-configuration",
 };
 
@@ -59,7 +68,7 @@ let busy = false;
  * @returns {string}
  * @throws {Error} SecurityError for anything but an exact https origin
  */
-function metadataPageUrl(origin) {
+function ceremonyPageUrl(origin) {
   let url;
   try {
     url = new URL(origin);
@@ -69,7 +78,7 @@ function metadataPageUrl(origin) {
   if (!url || url.protocol !== "https:" || url.origin !== origin) {
     throw new Error("SecurityError: the browser passkey backend only serves exact https origins");
   }
-  return new URL(METADATA_PAGES[url.origin] ?? "/", url.origin).href;
+  return new URL(CEREMONY_PAGES[url.origin] ?? "/", url.origin).href;
 }
 
 /**
@@ -240,6 +249,257 @@ async function waitForOrigin(cdp, sessionId, origin) {
   throw new Error("NotSupportedError: the browser could not open a page on the sign-in origin");
 }
 
+// Chromium leaves a SingletonLock symlink in a user-data-dir while it runs.
+// The target ends in -<pid>; a stale lock from a crash is safe to ignore,
+// Chromium replaces it. A live one means another process owns the profile and
+// a second Chromium would hand the command line to it, so the debugging pipe
+// would never connect.
+function profileLockPid(profile) {
+  try {
+    const target = fs.readlinkSync(path.join(profile, "SingletonLock"));
+    const match = /-(\d+)$/.exec(target);
+    return match ? Number(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function profileIsInUse(profile) {
+  const pid = profileLockPid(profile);
+  if (!pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === "EPERM";
+  }
+}
+
+const PROFILE_BUSY_MESSAGE =
+  "NotAllowedError: the browser profile for the passkey backend is already open; close that browser window and retry";
+
+/**
+ * Wait for a Chromium extension's MV3 service worker. A persistent profile is
+ * there for a password-manager extension, and Bitwarden answers the first
+ * request with "Something went wrong" when its background has not started.
+ * @param {CdpPipe} cdp
+ * @param {number} [timeoutMs]
+ * @returns {Promise<boolean>}
+ */
+/**
+ * Poll until check() returns true or the timeout expires. Recursive on
+ * purpose: SonarCloud flags await inside a loop (S9382), and this keeps the
+ * wait serialized without a busy loop.
+ * @param {() => Promise<boolean>} check
+ * @param {number} timeoutMs
+ * @param {number} [intervalMs]
+ * @returns {Promise<boolean>}
+ */
+async function pollUntil(check, timeoutMs, intervalMs = 250) {
+  const deadline = Date.now() + timeoutMs;
+  const tick = async () => {
+    if (await check()) return true;
+    if (Date.now() >= deadline) return false;
+    await sleep(intervalMs);
+    return tick();
+  };
+  return tick();
+}
+
+function waitForExtensionWorker(cdp, timeoutMs = 15_000) {
+  return pollUntil(async () => {
+    try {
+      const { targetInfos = [] } = await cdp.call("Target.getTargets", {}, undefined, 5_000);
+      return targetInfos.some((t) => t.type === "service_worker" && t.url.startsWith("chrome-extension://"));
+    } catch {
+      // The browser is still starting; try again.
+      return false;
+    }
+  }, timeoutMs);
+}
+
+/**
+ * Whether navigator.credentials.get has been wrapped in the page. A
+ * password-manager extension hooks WebAuthn that way, so a JS function here
+ * means its content script is in place. The sign-in error page has no WebAuthn
+ * code of its own, so the stock native function means the extension's dynamic
+ * content script has not been injected yet.
+ * @param {CdpPipe} cdp
+ * @param {string} sessionId
+ * @returns {Promise<boolean>}
+ */
+async function credentialsArePatched(cdp, sessionId) {
+  try {
+    const { result } = await cdp.call("Runtime.evaluate", {
+      expression: "navigator.credentials?.get?.toString?.() || ''",
+      returnByValue: true,
+    }, sessionId);
+    return Boolean(result?.value) && !result.value.includes("[native code]");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Wait for the extension's passkey content script. The background registers
+ * it after it starts, and dynamic content scripts only apply to the next
+ * document, so this is checked after each reload.
+ * @param {CdpPipe} cdp
+ * @param {string} sessionId
+ * @param {number} [timeoutMs]
+ * @returns {Promise<boolean>}
+ */
+function waitForExtensionContentScript(cdp, sessionId, timeoutMs = 10_000) {
+  return pollUntil(() => credentialsArePatched(cdp, sessionId), timeoutMs);
+}
+
+/**
+ * Resolve the browser profile. A persistent profile is created if missing and
+ * kept; otherwise a throwaway directory is created under tmpDir.
+ * @param {string} browserProfile
+ * @param {string} tmpDir
+ * @returns {{ profile: string, persistent: boolean }}
+ */
+function resolveBrowserProfile(browserProfile, tmpDir) {
+  if (!browserProfile) {
+    return { profile: fs.mkdtempSync(path.join(tmpDir, "tfl-passkey-")), persistent: false };
+  }
+  const profile = path.resolve(browserProfile);
+  fs.mkdirSync(profile, { recursive: true, mode: 0o700 });
+  if (profileIsInUse(profile)) throw new Error(PROFILE_BUSY_MESSAGE);
+  return { profile, persistent: true };
+}
+
+/**
+ * Resolve a side-loaded extension. --load-extension takes a directory, not a
+ * packed .crx, and unlike a Chrome Web Store install it is not remembered in
+ * the profile, so it has to be named on every start.
+ * @param {string} browserExtensionPath
+ * @returns {string}
+ */
+function resolveBrowserExtension(browserExtensionPath) {
+  if (!browserExtensionPath) return "";
+  const extensionPath = path.resolve(browserExtensionPath);
+  if (!fs.existsSync(path.join(extensionPath, "manifest.json"))) {
+    throw new Error("NotSupportedError: auth.webauthn.browserExtensionPath is not an unpacked Chromium extension");
+  }
+  return extensionPath;
+}
+
+function buildBrowserArgs({ profile, extensionPath, headless, pageUrl }) {
+  return [
+    "--remote-debugging-pipe",
+    `--user-data-dir=${profile}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-sync",
+    "--password-store=basic",
+    "--window-size=560,640",
+    ...(extensionPath ? [`--load-extension=${extensionPath}`] : []),
+    ...(headless ? ["--headless=new"] : []),
+    `--app=${pageUrl}`,
+  ];
+}
+
+async function focusPage(cdp, sessionId) {
+  await cdp.call("Page.bringToFront", {}, sessionId);
+  // WebAuthn refuses a document without focus; the window may not have it yet.
+  await cdp.call("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
+}
+
+async function reloadPage(cdp, sessionId, origin) {
+  await cdp.call("Page.reload", {}, sessionId);
+  await waitForOrigin(cdp, sessionId, origin);
+  await focusPage(cdp, sessionId);
+}
+
+/**
+ * The page loaded before the extension's background was ready, so the content
+ * script may have hooked nothing. Reload once the service worker is up, then
+ * once more if the dynamic content-script registration raced the page.
+ * @param {CdpPipe} cdp
+ * @param {string} sessionId
+ * @param {string} origin
+ */
+async function prepareExtension(cdp, sessionId, origin) {
+  const extensionReady = await waitForExtensionWorker(cdp);
+  if (extensionReady) {
+    log.info("[WEBAUTHN:browser] Extension ready, reloading the page");
+    await reloadPage(cdp, sessionId, origin);
+  } else {
+    log.warn("[WEBAUTHN:browser] No extension service worker in the persistent profile");
+  }
+  if (await waitForExtensionContentScript(cdp, sessionId, 5_000)) {
+    log.info("[WEBAUTHN:browser] Extension content script ready");
+    return;
+  }
+  log.warn("[WEBAUTHN:browser] Extension content script not detected, reloading once more");
+  await reloadPage(cdp, sessionId, origin);
+  if (!(await waitForExtensionContentScript(cdp, sessionId, 5_000))) {
+    log.warn("[WEBAUTHN:browser] Extension content script still not detected");
+  }
+}
+
+async function askBrowser(cdp, sessionId, options) {
+  const timeoutMs = (options.timeout || 60) * 1000 + 30_000;
+  const reply = await cdp.call("Runtime.evaluate", {
+    expression: buildGetScript(options),
+    awaitPromise: true,
+    userGesture: true,
+    returnByValue: true,
+  }, sessionId, timeoutMs);
+  const value = reply.result?.value;
+  if (!value) throw new Error("NotAllowedError: no answer from the browser page");
+  return value;
+}
+
+/**
+ * Run the page side of the ceremony: attach, wait for the sign-in origin,
+ * prepare the extension when the profile is persistent, ask the browser, and
+ * retry once when Bitwarden's background was still starting.
+ * @param {CdpPipe} cdp
+ * @param {object} options
+ * @param {{ persistentProfile: boolean, beforeGet: Function|null }} env
+ * @returns {Promise<object>}
+ */
+async function runBrowserCeremony(cdp, options, { persistentProfile, beforeGet }) {
+  const sessionId = await attachToPage(cdp);
+  await waitForOrigin(cdp, sessionId, options.origin);
+  await focusPage(cdp, sessionId);
+  if (persistentProfile) await prepareExtension(cdp, sessionId, options.origin);
+  if (beforeGet) await beforeGet(cdp, sessionId);
+  let value = await askBrowser(cdp, sessionId, options);
+  // Bitwarden's service worker can still be starting after the page reload;
+  // its first answer is this message, and one retry is enough.
+  if (persistentProfile && !value.ok && /something went wrong/i.test(value.message || "")) {
+    log.info("[WEBAUTHN:browser] Extension was not ready, retrying once");
+    await sleep(1_000);
+    await reloadPage(cdp, sessionId, options.origin);
+    value = await askBrowser(cdp, sessionId, options);
+  }
+  if (!value.ok) throw new Error(`${value.name || "NotAllowedError"}: ${value.message || "passkey request failed"}`);
+  return value;
+}
+
+async function closeBrowser(child, cdp, closed) {
+  if (!child || !closed || child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    cdp.call("Browser.close", {}, undefined, 3_000).catch(() => {});
+    const exited = await Promise.race([closed.then(() => true), sleep(5_000).then(() => false)]);
+    if (!exited) child.kill("SIGKILL");
+  } catch (err) {
+    log.warn("[WEBAUTHN:browser] Could not close the browser", { errClass: log.classifyError(err) });
+  }
+}
+
+function removeTemporaryProfile(profile) {
+  try {
+    fs.rmSync(profile, { recursive: true, force: true });
+  } catch (err) {
+    log.warn("[WEBAUTHN:browser] Could not remove the temporary profile", { errClass: log.classifyError(err) });
+  }
+}
+
 /**
  * Get an assertion through a real browser.
  *
@@ -248,39 +508,41 @@ async function waitForOrigin(cdp, sessionId, origin) {
  * @param {AbortSignal} [options.abortSignal] - aborts the ceremony and closes the browser
  * @param {object} [env]
  * @param {string} [env.browserPath] - auth.webauthn.browserPath
+ * @param {string} [env.browserProfile] - auth.webauthn.browserProfile; empty means a
+ *   throwaway profile that is removed afterwards
+ * @param {string} [env.browserExtensionPath] - auth.webauthn.browserExtensionPath;
+ *   an unpacked Chromium extension loaded with --load-extension on every start
  * @param {boolean} [env.headless] - tests only
  * @param {(cdp: CdpPipe, sessionId: string) => Promise<void>} [env.beforeGet] - tests only
  * @returns {Promise<object>} assertion, same shape as fido2Backend.getAssertion()
  */
-async function getAssertion(options, { browserPath = "", headless = false, beforeGet = null, tmpDir = os.tmpdir() } = {}) {
+async function getAssertion(options, {
+  browserPath = "",
+  browserProfile = "",
+  browserExtensionPath = "",
+  headless = false,
+  beforeGet = null,
+  tmpDir = os.tmpdir(),
+} = {}) {
   if (busy) throw new Error(BUSY_MESSAGE);
   const browser = findBrowser(browserPath);
   if (!browser) throw new Error("NotSupportedError: no Chrome, Edge, Chromium, Brave or Vivaldi found for the browser passkey backend");
   // The caller checks the origin against the login allowlist; it is checked
   // again here because it becomes part of the browser's command line.
-  const pageUrl = metadataPageUrl(options.origin);
+  const pageUrl = ceremonyPageUrl(options.origin);
   options.abortSignal?.throwIfAborted?.();
+  const extensionPath = resolveBrowserExtension(browserExtensionPath);
+  const { profile, persistent } = resolveBrowserProfile(browserProfile, tmpDir);
 
   busy = true;
-  let profile = null;
   let child = null;
   let cdp = null;
   let closed = null;
   const startedAt = Date.now();
   try {
-    profile = fs.mkdtempSync(path.join(tmpDir, "tfl-passkey-"));
-    const args = [
-      "--remote-debugging-pipe",
-      `--user-data-dir=${profile}`,
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-sync",
-      "--password-store=basic",
-      "--window-size=560,640",
-      ...(headless ? ["--headless=new"] : []),
-      `--app=${pageUrl}`,
-    ];
-    child = spawn(browser, args, { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+    child = spawn(browser, buildBrowserArgs({ profile, extensionPath, headless, pageUrl }), {
+      stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
+    });
     cdp = new CdpPipe(child);
     closed = new Promise((resolve) => child.once("exit", resolve));
     const spawnFailed = new Promise((_, reject) =>
@@ -297,29 +559,13 @@ async function getAssertion(options, { browserPath = "", headless = false, befor
 
     log.info("[WEBAUTHN:browser] Started browser", {
       browser: path.basename(browser),
-      knownPage: options.origin in METADATA_PAGES,
+      knownPage: options.origin in CEREMONY_PAGES,
+      persistentProfile: persistent,
+      hasExtension: Boolean(extensionPath),
       credCount: options.allowCredentials?.length || 0,
     });
 
-    const ceremony = (async () => {
-      const sessionId = await attachToPage(cdp);
-      await waitForOrigin(cdp, sessionId, options.origin);
-      await cdp.call("Page.bringToFront", {}, sessionId);
-      // WebAuthn refuses a document without focus; the window may not have it yet.
-      await cdp.call("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
-      if (beforeGet) await beforeGet(cdp, sessionId);
-      const timeoutMs = (options.timeout || 60) * 1000 + 30_000;
-      const reply = await cdp.call("Runtime.evaluate", {
-        expression: buildGetScript(options),
-        awaitPromise: true,
-        userGesture: true,
-        returnByValue: true,
-      }, sessionId, timeoutMs);
-      const value = reply.result?.value;
-      if (!value) throw new Error("NotAllowedError: no answer from the browser page");
-      if (!value.ok) throw new Error(`${value.name || "NotAllowedError"}: ${value.message || "passkey request failed"}`);
-      return value;
-    })();
+    const ceremony = runBrowserCeremony(cdp, options, { persistentProfile: persistent, beforeGet });
     ceremony.catch(() => {});
     const value = await Promise.race([ceremony, aborted, windowClosed, spawnFailed]);
     log.info("[WEBAUTHN:browser] Assertion received", {
@@ -339,24 +585,13 @@ async function getAssertion(options, { browserPath = "", headless = false, befor
   } finally {
     // Each step guarded on its own, and `busy` reset last whatever failed:
     // a request left marked open would refuse every later sign-in.
-    try {
-      if (child && child.exitCode === null && child.signalCode === null) {
-        cdp.call("Browser.close", {}, undefined, 3_000).catch(() => {});
-        const exited = await Promise.race([closed.then(() => true), sleep(5_000).then(() => false)]);
-        if (!exited) child.kill("SIGKILL");
-      }
-    } catch (err) {
-      log.warn("[WEBAUTHN:browser] Could not close the browser", { errClass: log.classifyError(err) });
-    }
-    try {
-      if (profile) fs.rmSync(profile, { recursive: true, force: true });
-    } catch (err) {
-      log.warn("[WEBAUTHN:browser] Could not remove the temporary profile", { errClass: log.classifyError(err) });
-    }
+    await closeBrowser(child, cdp, closed);
+    if (!persistent) removeTemporaryProfile(profile);
     busy = false;
   }
 }
 
-module.exports = { getAssertion, metadataPageUrl, BUSY_MESSAGE };
+module.exports = { getAssertion, ceremonyPageUrl, BUSY_MESSAGE };
 module.exports._buildGetScript = buildGetScript;
-module.exports._METADATA_PAGES = METADATA_PAGES;
+module.exports._CEREMONY_PAGES = CEREMONY_PAGES;
+module.exports._profileIsInUse = profileIsInUse;

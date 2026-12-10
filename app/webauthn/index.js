@@ -44,9 +44,12 @@ const skippedOrigins = new Set();
 
 // auth.webauthn.backend: "fido2" (USB keys through fido2-tools, the default) or
 // "browser" (a real Chrome/Edge/Chromium/Brave/Vivaldi answers, which reaches a phone
-// passkey over QR). Set once at initialize().
+// passkey over QR, or a password manager's extension in a persistent profile).
+// Set once at initialize().
 let backend = "fido2";
 let browserPath = "";
+let browserProfile = "";
+let browserExtensionPath = "";
 
 // The browser ceremony in progress, if any. browserBackend runs one at a time,
 // so one slot is enough for the quit handler to reach it.
@@ -115,7 +118,10 @@ async function handleBrowserRequest(operation, sender, origin, options, startedA
   }
   const controller = new AbortController();
   const stopWatching = abortWhenPageLeaves(sender, controller);
-  const done = browserBackend.getAssertion({ ...options, origin, abortSignal: controller.signal }, { browserPath });
+  const done = browserBackend.getAssertion(
+    { ...options, origin, abortSignal: controller.signal },
+    { browserPath, browserProfile, browserExtensionPath }
+  );
   // A second request is refused by the backend as already open; it must not
   // take the slot of the ceremony that is.
   const request = activeBrowserRequest ? null : { controller, done };
@@ -478,8 +484,22 @@ function injectIntoFrame(wf) {
 }
 
 /**
+ * Whether WebAuthn should initialize for this platform and config. Linux
+ * supports both backends; macOS only supports the browser backend.
+ * @param {object} config
+ * @param {string} [platform]
+ * @returns {boolean}
+ */
+function isEnabledForPlatform(config, platform = process.platform) {
+  if (config?.auth?.webauthn?.enabled !== true) return false;
+  if (platform === "linux") return true;
+  return platform === "darwin" && config.auth.webauthn.backend === "browser";
+}
+
+/**
  * Initialize WebAuthn IPC handlers and frame injection.
- * Should only be called on Linux when auth.webauthn.enabled is true.
+ * Called when auth.webauthn.enabled is true. Linux supports both backends;
+ * macOS only supports the browser backend.
  *
  * @param {Electron.BrowserWindow} [mainWindow] - Main window for frame injection
  * @param {object} [config] - App config; auth.webauthn.debug enables verbose logs
@@ -493,6 +513,8 @@ async function initialize(mainWindow, config) {
 
   backend = backendName(config);
   browserPath = config?.auth?.webauthn?.browserPath || "";
+  browserProfile = config?.auth?.webauthn?.browserProfile || "";
+  browserExtensionPath = config?.auth?.webauthn?.browserExtensionPath || "";
   if (backend === "browser") {
     if (!findBrowser(browserPath)) {
       log.warn("[WEBAUTHN] Browser backend: no Chrome, Edge, Chromium, Brave or Vivaldi found (set auth.webauthn.browserPath)");
@@ -537,14 +559,17 @@ async function initialize(mainWindow, config) {
   }
 
   initialized = true;
-  log.info("[WEBAUTHN] Hardware security key support initialized", {
+  log.info("[WEBAUTHN] WebAuthn backend initialized", {
     backend,
+    hasBrowserProfile: Boolean(browserProfile),
+    hasBrowserExtension: Boolean(browserExtensionPath),
     extraOrigins: allowedOrigins.size - DEFAULT_ORIGINS.length,
   });
 }
 
 module.exports = {
   initialize,
+  isEnabledForPlatform,
   // Exported for tests: the allowlist is the security gate, so it is asserted
   // on directly rather than through a replica.
   _applyExtraOrigins: (extraOrigins) => {

@@ -845,7 +845,7 @@ async function handleAppReady() {
       }
     }
 
-    if (process.platform === "linux" && config.auth?.webauthn?.enabled) {
+    if (WebAuthn.isEnabledForPlatform(config)) {
       await WebAuthn.initialize(mainAppWindow.getWindow(), config);
     }
 
