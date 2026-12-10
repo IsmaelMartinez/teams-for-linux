@@ -327,8 +327,8 @@ class Menus {
   }
 
   onClose(event) {
-    console.debug("window close");
     if (!this.allowQuit && !this.configGroup.startupConfig.closeAppOnCross) {
+      console.debug("window close");
       event.preventDefault();
       if (this.configGroup.startupConfig.minimizeOnClose) {
         this.window.minimize();
@@ -337,8 +337,10 @@ class Menus {
       }
     } else {
       // Closing here ends the app (closeAppOnCross, or a Quit already under
-      // way), so a call's beforeunload must not be able to cancel it.
+      // way), so mark quitting before logging or closing to allow page unload
+      // and suppress IPC log forwarding to disposing frames.
       markQuitting();
+      console.debug("window close");
       this.tray?.close();
       this.window.webContents.session.flushStorageData();
     }

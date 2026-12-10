@@ -1016,7 +1016,7 @@ Wayland display server settings are organized under the `wayland` configuration 
 |--------|------|---------|-------------|
 | `development.webDebug` | `boolean` | `false` | Enable debug at start |
 | `webDebug` | `boolean` | `false` | Deprecated, use `development.webDebug` |
-| `logConfig` | `object` | `{ transports: { console: { level: "info" }, file: { level: false } } }` | Electron-log configuration |
+| `logConfig` | `object` | `{ transports: { console: { level: "info" }, file: { level: false }, ipc: { level: false } } }` | Electron-log configuration |
 | `development.watchConfigFile` | `boolean` | `false` | Watch for changes in config file and reload the app |
 | `watchConfigFile` | `boolean` | `false` | Deprecated, use `development.watchConfigFile` |
 

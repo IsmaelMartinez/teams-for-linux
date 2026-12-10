@@ -56,7 +56,7 @@ For configuration examples, file locations, and platform-specific notes, see the
 | `incomingCallCommand` | `string` | `null` | Command to execute on an incoming call. (caution: "~" in path is not supported) **Deprecated:** use incomingCalls.command instead | `restart` |
 | `incomingCallCommandArgs` | `array` | `[]` | Arguments for the incoming call command. **Deprecated:** use incomingCalls.commandArgs instead | `restart` |
 | `isCustomBackgroundEnabled` | `boolean` | `false` | A flag indicates whether to enable custom background or not **Deprecated:** use customBackground.enabled instead | `restart` |
-| `logConfig` | `object` | `{"transports":{"console":{"level":"info"},"file":{"level":false}}}` | Electron-log configuration. See logger.js for configurable values. To disable it provide a Falsy value. | `restart` |
+| `logConfig` | `object` | `{"transports":{"console":{"level":"info"},"file":{"level":false},"ipc":{"level":false}}}` | Electron-log configuration. See logger.js for configurable values. To disable it provide a Falsy value. | `restart` |
 | `meetupJoinRegEx` | `string` | `"^https://teams\\.(?:microsoft\\.com\|live\\.com\|cloud\\.microsoft)/(v2/\\?meetingjoin=\|meet/\|l/(?:app\|call\|channel\|chat\|entity\|file\|meet(?:ing\|up-join)\|message\|task\|team)/)"` | Regex for Teams meetup-join and related links **Deprecated:** use urlHandling.meetupJoinRegEx instead | `restart` |
 | `menubar` | `string` | `"auto"` | A value controls the menu bar behaviour **Deprecated:** use window.menubar instead | `restart` |
 | `minimized` | `boolean` | `false` | Start the application minimized **Deprecated:** use window.minimized instead | `restart` |
@@ -179,6 +179,7 @@ Object options group several related settings. The tables below list each nested
 |-------|------|---------|-------------|
 | `logConfig.transports.console.level` | `string|boolean` | `"info"` | electron-log level for the console transport (error/warn/info/verbose/debug/silly); set to false to disable console logging. |
 | `logConfig.transports.file.level` | `string|boolean` | `false` | electron-log level for the file transport (error/warn/info/verbose/debug/silly); false (the default) disables file logging. |
+| `logConfig.transports.ipc.level` | `string|boolean` | `false` | electron-log level for the IPC transport (error/warn/info/verbose/debug/silly); false (the default) disables forwarding main-process logs to renderer DevTools. |
 
 ### customNotification
 
