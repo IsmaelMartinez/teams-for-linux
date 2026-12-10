@@ -54,7 +54,7 @@ describe('createProfileWindowOpenHandler', () => {
       'https://teams.microsoft.com.evil.example/phish',
     ];
     for (const url of urls) {
-      assert.deepStrictEqual(handler({ url }), { action: 'deny' }, url);
+      assert.deepStrictEqual(handler({ url, disposition: 'foreground-tab' }), { action: 'deny' }, url);
     }
     assert.deepStrictEqual(opened, urls);
     assert.deepStrictEqual(loads, []);
@@ -75,6 +75,18 @@ describe('createProfileWindowOpenHandler', () => {
       'not a url',
     ]) {
       assert.deepStrictEqual(handler({ url }), { action: 'allow' }, url);
+    }
+    assert.deepStrictEqual(opened, []);
+    assert.deepStrictEqual(loads, []);
+  });
+
+  it('keeps popup-shaped opens in-app so federated sign-in finishes in the profile session', () => {
+    const { handler, loads, opened } = build();
+    for (const url of [
+      'https://adfs.example.org/adfs/ls/',
+      'https://contoso.okta.com/app/office365/sso/wsfed/passive',
+    ]) {
+      assert.deepStrictEqual(handler({ url, disposition: 'new-window' }), { action: 'allow' }, url);
     }
     assert.deepStrictEqual(opened, []);
     assert.deepStrictEqual(loads, []);

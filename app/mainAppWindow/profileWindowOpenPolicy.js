@@ -18,17 +18,23 @@
  *   - The Document Picture-in-Picture popup (documentPictureInPicture.js):
  *     allowed with the same always-on-top window options as the root window.
  *
- *   - Ordinary web links (http/https to anything that is neither a Teams
+ *   - Ordinary web links (a link-shaped open — `target=_blank` or a bare
+ *     `window.open(url)` — of http/https to anything that is neither a Teams
  *     host nor a Microsoft sign-in host): denied as a popup and handed to
  *     `openExternal` — the same browser the root window uses — so they open
  *     where the user is already signed in instead of in a bare app window.
  *
  * Everything else (Teams pages, Microsoft sign-in hosts including the
- * government ones, about:blank, other schemes) stays on Electron's default
- * `allow`, so in-app sign-in popups keep working. The root window's Ctrl+click
- * in-app override and auth-popup recovery are NOT ported yet: the Ctrl
- * override reads input state tracked only on the root window, and the deny
- * path is coupled to root-only auth recovery. They land together with
+ * government ones, about:blank, other schemes, and any popup-shaped open)
+ * stays on Electron's default `allow`, so in-app sign-in popups keep working.
+ * Popup-shaped means `window.open` with window features (Electron reports
+ * disposition `new-window`): that is how sign-in popups open, including
+ * federated IdPs (ADFS, Okta, …) on customer hosts no host list can name, and
+ * sign-in must finish in the profile's session, not the browser's.
+ *
+ * The root window's Ctrl+click in-app override and auth-popup recovery are
+ * NOT ported yet: the Ctrl override reads input state tracked only on the
+ * root window, and the deny path is coupled to root-only auth recovery. They land together with
  * per-profile auth recovery (tracked on #2495 with #2867).
  *
  * Pure (no Electron imports): `loadInView` and `openExternal` are injected so
@@ -67,6 +73,12 @@ function isOrdinaryWebLink(url) {
   );
 }
 
+// `window.open` with window features (width/height, popup) — the shape of a
+// sign-in popup. Link clicks and bare `window.open(url)` arrive as tabs.
+function isPopupShaped(details) {
+  return details?.disposition === "new-window";
+}
+
 function createProfileWindowOpenHandler({ config, loadInView, openExternal }) {
   // Compiled once, not per window.open. `meetupJoinRegEx` is user-configurable
   // and the config validator only checks it is a string — a malformed pattern
@@ -94,7 +106,7 @@ function createProfileWindowOpenHandler({ config, loadInView, openExternal }) {
       }
       return { action: "deny" };
     }
-    if (openExternal && isOrdinaryWebLink(url)) {
+    if (openExternal && !isPopupShaped(details) && isOrdinaryWebLink(url)) {
       openExternal(url);
       return { action: "deny" };
     }
