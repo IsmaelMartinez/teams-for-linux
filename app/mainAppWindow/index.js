@@ -95,14 +95,15 @@ function setupScreenSharing(selectedSource) {
 // view or one of its descendants). Teams deep links load into
 // `loadTargetWebContents` — the originating profile view — never the root
 // window, which is a different profile. Profile views previously had no
-// handler at all; see profileWindowOpenPolicy.js for what is deliberately
-// still left on Electron's default and why.
+// handler at all; ordinary web links now open in the same browser as the root
+// window's (openInBrowser). See profileWindowOpenPolicy.js for the rest.
 function bindWindowOpenHandler(targetWebContents, loadTargetWebContents, activate) {
   installProfileWindowOpenHandler(targetWebContents, {
     config,
     loadTargetWebContents,
     activate,
     allowsLoad: (url) => navigationGuard.allowsLoad(url),
+    openExternal: (url) => openInBrowser({ url }),
   });
 }
 

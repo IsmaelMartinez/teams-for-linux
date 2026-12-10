@@ -18,27 +18,56 @@
  *   - The Document Picture-in-Picture popup (documentPictureInPicture.js):
  *     allowed with the same always-on-top window options as the root window.
  *
- * Everything else stays on Electron's default `allow` — i.e. exactly what
- * profile views do today. The root window's remaining handling (ordinary
- * links → external browser with a Ctrl+click in-app override, auth popups →
- * deny + recovery) is NOT ported yet, deliberately: the Ctrl override reads
- * input state tracked only on the root window, the auth classifier is a
- * 3-host recovery-intercept list that misses sovereign clouds and federated
- * IdPs, and the deny path is coupled to root-only auth recovery. Porting any
- * of that piecemeal regresses profile views (links that open in-app today
- * would go external with no in-app escape hatch, stranding sign-in). It lands
- * together with per-profile auth recovery (tracked on #2495 with #2867).
+ *   - Ordinary web links (http/https to anything that is neither a Teams
+ *     host nor a Microsoft sign-in host): denied as a popup and handed to
+ *     `openExternal` — the same browser the root window uses — so they open
+ *     where the user is already signed in instead of in a bare app window.
  *
- * Pure (no Electron imports): `loadInView` is injected so the branch is
- * unit-testable; `installProfileWindowOpenHandler` is the thin binder that
- * targets a real webContents.
+ * Everything else (Teams pages, Microsoft sign-in hosts including the
+ * government ones, about:blank, other schemes) stays on Electron's default
+ * `allow`, so in-app sign-in popups keep working. The root window's Ctrl+click
+ * in-app override and auth-popup recovery are NOT ported yet: the Ctrl
+ * override reads input state tracked only on the root window, and the deny
+ * path is coupled to root-only auth recovery. They land together with
+ * per-profile auth recovery (tracked on #2495 with #2867).
+ *
+ * Pure (no Electron imports): `loadInView` and `openExternal` are injected so
+ * the branch is unit-testable; `installProfileWindowOpenHandler` is the thin
+ * binder that targets a real webContents.
  */
 const {
   isDocumentPictureInPictureRequest,
   documentPictureInPictureWindows,
 } = require("./documentPictureInPicture");
+const { isInAppSignInUrl } = require("./openerWebPreferences");
+const {
+  GOV_SIGN_IN_HOST,
+  GOV_TEAMS_DOMAIN,
+  hasAnyDomainSuffix,
+  stripMcasSuffix,
+  isAuthLoginUrl,
+  isTeamsContentUrl,
+} = require("../helpers/teamsHosts");
 
-function createProfileWindowOpenHandler({ config, loadInView }) {
+// A web link that is not a Teams page and not a Microsoft sign-in page.
+// Those two stay in the profile so in-app sign-in popups keep working.
+function isOrdinaryWebLink(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+  return !(
+    isInAppSignInUrl(url) ||
+    isAuthLoginUrl(url) ||
+    isTeamsContentUrl(url) ||
+    hasAnyDomainSuffix(stripMcasSuffix(parsed.hostname), [GOV_SIGN_IN_HOST, GOV_TEAMS_DOMAIN])
+  );
+}
+
+function createProfileWindowOpenHandler({ config, loadInView, openExternal }) {
   // Compiled once, not per window.open. `meetupJoinRegEx` is user-configurable
   // and the config validator only checks it is a string — a malformed pattern
   // must degrade to "no deep-link interception" (the pre-policy default),
@@ -65,6 +94,10 @@ function createProfileWindowOpenHandler({ config, loadInView }) {
       }
       return { action: "deny" };
     }
+    if (openExternal && isOrdinaryWebLink(url)) {
+      openExternal(url);
+      return { action: "deny" };
+    }
     return { action: "allow" };
   };
 }
@@ -80,7 +113,8 @@ function createProfileWindowOpenHandler({ config, loadInView }) {
  *
  * @param {Electron.WebContents} targetWebContents
  * @param {{ config: object, loadTargetWebContents?: Electron.WebContents,
- *           activate?: () => void, allowsLoad?: (url: string) => boolean }} deps
+ *           activate?: () => void, allowsLoad?: (url: string) => boolean,
+ *           openExternal?: (url: string) => void }} deps
  */
 // Fire-and-forget navigation into the originating profile view. The SPA
 // taking over the route rejects the load with ERR_ABORTED in normal use
@@ -100,11 +134,12 @@ async function navigateDeepLink(webContents, url, userAgent) {
 
 function installProfileWindowOpenHandler(
   targetWebContents,
-  { config, loadTargetWebContents = targetWebContents, activate, allowsLoad = () => true }
+  { config, loadTargetWebContents = targetWebContents, activate, allowsLoad = () => true, openExternal }
 ) {
   targetWebContents.setWindowOpenHandler(
     createProfileWindowOpenHandler({
       config,
+      openExternal,
       loadInView: (url) => {
         if (loadTargetWebContents.isDestroyed?.()) return;
         // loadURL raises no will-navigate, so the navigation lock is asked
