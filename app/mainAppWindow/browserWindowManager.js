@@ -370,9 +370,11 @@ class BrowserWindowManager {
   // otherwise stay until the app quits.
   releaseScreenLock() {
     this.isOnCall = false;
-    return this.screenLockInhibitionMethod === "Electron"
-      ? this.enableScreenLockElectron()
-      : this.enableScreenLockWakeLockSentinel();
+    if (this.screenLockInhibitionMethod === "Electron") {
+      return this.enableScreenLockElectron();
+    }
+    if (this.window.isDestroyed() || this.window.webContents.isDestroyed()) return false;
+    return this.enableScreenLockWakeLockSentinel();
   }
 
   assignOnCallDisconnectedHandler() {
