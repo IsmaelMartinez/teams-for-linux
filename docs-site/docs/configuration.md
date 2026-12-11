@@ -330,6 +330,8 @@ missing or show the wrong status.
 | `idleDetection.checkInterval.detectActive` | `number` | `2` | Poll interval in seconds while idle, to check if the system is active again |
 | `appActiveCheckInterval` | `number` | `2` | Deprecated, use `idleDetection.checkInterval.detectActive` |
 
+On GNOME, the app also reads the session idle time from the compositor (Mutter). This covers sessions where the app runs under XWayland and Electron cannot see any idle time, which would otherwise keep you shown as active and hold back Teams notifications on your phone.
+
 #### Force Idle State (Wayland/Hyprland Workaround)
 
 For systems where Electron's `powerMonitor` doesn't work correctly (e.g., Wayland/Hyprland), you can force the idle state using a state file:
