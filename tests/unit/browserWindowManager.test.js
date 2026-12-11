@@ -10,6 +10,12 @@ const toastPath = require.resolve('../../app/incomingCallToast');
 let createdOptions;
 let BrowserWindowManager;
 let appEvents;
+const blockerCalls = [];
+const powerSaveBlockerMock = {
+	start: (type) => { blockerCalls.push(['start', type]); return 7; },
+	isStarted: () => true,
+	stop: (id) => { blockerCalls.push(['stop', id]); },
+};
 
 before(() => {
 	appEvents = [];
@@ -32,7 +38,7 @@ before(() => {
 			ipcMain: {},
 			nativeImage: {},
 			nativeTheme: { shouldUseDarkColors: false },
-			powerSaveBlocker: {},
+			powerSaveBlocker: powerSaveBlockerMock,
 			session: {},
 			WebContentsView: class {},
 		},
@@ -57,6 +63,43 @@ describe('BrowserWindowManager.createNewBrowserWindow', () => {
 		assert.ok(createdOptions.minWidth >= 400, `minWidth was ${createdOptions.minWidth}`);
 		assert.ok(createdOptions.minHeight >= 300, `minHeight was ${createdOptions.minHeight}`);
 	});
+});
+
+describe('BrowserWindowManager screen lock', () => {
+	it('releases the Electron blocker when the call ends without a disconnect event', async () => {
+		blockerCalls.length = 0;
+		const manager = new BrowserWindowManager({ config: {} });
+		await manager.assignOnCallConnectedHandler()({ sender: {} });
+		assert.deepEqual(blockerCalls, [['start', 'prevent-display-sleep']]);
+		manager.releaseScreenLock();
+		assert.deepEqual(blockerCalls.at(-1), ['stop', 7]);
+		assert.equal(manager.isOnCall, false);
+	});
+});
+
+describe('BrowserWindowManager screen lock with the call registry', () => {
+	for (const eventName of ['did-navigate', 'destroyed']) {
+		it(`releases the blocker when the call sender fires ${eventName}`, async () => {
+			const { createCallRegistry } = require('../../app/mainAppWindow/callRegistry');
+			blockerCalls.length = 0;
+			const manager = new BrowserWindowManager({ config: {} });
+			// Same wiring as app/mainAppWindow/index.js
+			const registry = createCallRegistry({ onIdle: () => manager.releaseScreenLock() });
+			const listeners = {};
+			const sender = {
+				id: 1,
+				on: (name, fn) => { listeners[name] = fn; },
+				once: (name, fn) => { listeners[name] = fn; },
+				removeListener: () => {},
+			};
+			await manager.assignOnCallConnectedHandler()({ sender });
+			registry.connected(sender);
+			assert.deepEqual(blockerCalls, [['start', 'prevent-display-sleep']]);
+			listeners[eventName]();
+			assert.deepEqual(blockerCalls.at(-1), ['stop', 7]);
+			assert.equal(manager.isOnCall, false);
+		});
+	}
 });
 
 describe('BrowserWindowManager incoming call routing', () => {
