@@ -13,6 +13,7 @@ Manages the primary BrowserWindow that hosts the Teams web interface.
 - **[launchLinkHold.js](launchLinkHold.js)**: Holds a link that arrives before the active profile's view is ready, for that view's first load
 - **[deferredDeepLink.js](deferredDeepLink.js)**: The one-slot holder for a link waiting out a call
 - **[msalCookiePersistence.js](msalCookiePersistence.js)**: Promotes the `msal.cache.encryption` session cookie to a persistent one so sign-in survives restarts. Installed once per session on the root window and on every multi-account profile view (#3183)
+- **[hiddenAuthWindow.js](hiddenAuthWindow.js)**: The hidden child window that carries the silent token refresh requests Teams makes from about:blank popups. Closes on first paint, a main-frame load failure, a rejected load or a 30 second timeout, cancels any download it starts, and logs only error codes, never the URL
 - **[protocolLink.js](protocolLink.js)**: Protocol schemes the app registers, `web+msteams:` normalisation and resolving launch arguments to the URL to open
 
 ## Responsibilities
