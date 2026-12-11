@@ -37,6 +37,10 @@
 
 * **deps-dev:** bump the minor-and-patch group with 3 updates ([#3326](https://github.com/IsmaelMartinez/teams-for-linux/issues/3326)) ([724d939](https://github.com/IsmaelMartinez/teams-for-linux/commit/724d93939d2abe93e7dcdeb45f2e248ffe5c280f))
 
+### Thanks
+
+Big thanks to @app/dependabot, @FingerlessGlov3s, @frederycomiguel, @gj241, @goul4rt, @jpenberthy, @khaneliman, @ymartineau for contributing to this release.
+
 ## [2.34.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.33.1...v2.34.0) (2026-12-05)
 
 

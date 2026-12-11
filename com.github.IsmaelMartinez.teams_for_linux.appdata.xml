@@ -14,6 +14,31 @@
   <url type="bugtracker">https://github.com/IsmaelMartinez/teams-for-linux/issues</url>
   <launchable type="desktop-id">com.github.IsmaelMartinez.teams_for_linux.desktop</launchable>
   <releases>
+    <release version="2.35.0" date="2026-12-11">
+      <description>
+        <ul>
+          <li>control: declare the automation contract and generate its reference (#3275)</li>
+          <li>mqtt: make calendar export over MQTT opt-in (#3277)</li>
+          <li>security: refuse IPC from untrusted pages and add a navigation lock (#3274)</li>
+          <li>auth: close the hidden sign-in window on every outcome (#3333)</li>
+          <li>build: retry the snap's PipeWire package download on transient errors (#3328)</li>
+          <li>call: release the screen-lock blocker when a call ends without a disconnect event (#3339)</li>
+          <li>custom-background: stop downloading a background list nothing reads (#3332)</li>
+          <li>deps: override vulnerable tar, minimatch and websocket-driver (#3336)</li>
+          <li>deps: raise docs-site serialize-javascript override to ^7.1.3 (#3337)</li>
+          <li>idle: read GNOME's idle time when powerMonitor is stuck on active (#3279)</li>
+          <li>incoming-call: never pass caller text to the call command as an option (#3331)</li>
+          <li>logging: disable electron-log IPC transport by default (#3340)</li>
+          <li>mqtt: validate commands and published values against the contract (#3276)</li>
+          <li>multi-account: run auth recovery on the profile that lost its session (#3263)</li>
+          <li>quit: let Teams pages unload when quitting during a call (#3231)</li>
+          <li>stickers: check every redirect of a URL import and ignore synthetic clicks (#3329)</li>
+          <li>webauthn: skip the extraOrigins hint for Teams' own Microsoft frames (#3341) (61de42f), closes #3312</li>
+          <li>align the apt source file name with teamsforlinux.de (#3177)</li>
+          <li>deps-dev: bump the minor-and-patch group with 3 updates (#3326)</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.34.0" date="2026-12-05">
       <description>
         <ul>
