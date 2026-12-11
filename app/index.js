@@ -757,7 +757,6 @@ async function handleAppReady() {
     loadMenuToggleSettings();
 
     const customBackground = new CustomBackground(app, config);
-    customBackground.initialize();
 
     const customStickers = new CustomStickers(app, config);
     customStickers.initialize();

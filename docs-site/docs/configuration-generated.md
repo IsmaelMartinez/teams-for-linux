@@ -24,7 +24,7 @@ For configuration examples, file locations, and platform-specific notes, see the
 | `idleDetection` | `object` | `{"forceState":false,"stateFile":"/tmp/teams-for-linux-idle-state-$USER","setAwayOnIdle":false,"timeout":300,"checkInterval":{"detectIdle":10,"detectActive":2}}` | Idle detection configuration. forceState: enables state file-based idle control (workaround for Wayland/Hyprland). stateFile: path to state file with $USER expansion support. setAwayOnIdle, timeout and checkInterval replace the deprecated awayOnSystemIdle, appIdleTimeout, appIdleTimeoutCheckInterval and appActiveCheckInterval options. | `restart` |
 | `chromeUserAgent` | `string` | `"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<version> Safari/537.36"` | Google Chrome User Agent **Deprecated:** use platform.chromeUserAgent instead | `restart` |
 | `customBGServiceBaseUrl` | `string` | `"http://localhost"` | Base URL of the server which provides custom background images **Deprecated:** use customBackground.serviceBaseUrl instead | `restart` |
-| `customBGServiceConfigFetchInterval` | `number` | `0` | A numeric value in seconds as poll interval to download background service config download **Deprecated:** use customBackground.configFetchInterval instead | `restart` |
+| `customBGServiceConfigFetchInterval` | `number` | `0` | No longer has any effect: the custom background service config.json is not downloaded any more **Deprecated:** use customBackground.configFetchInterval instead | `restart` |
 | `customCACertsFingerprints` | `array` | `[]` | Array of custom CA Certs Fingerprints to allow SSL unrecognized signer or self signed certificate **Deprecated:** use auth.customCACertificateFingerprints instead | `restart` |
 | `customCSSName` | `string` | `""` | Packaged CSS theme name (compactDark, compactLight, tweaks, condensedDark, condensedLight), or custom:&lt;id&gt; for a discovered user theme. An empty name uses customCSSLocation when configured. **Deprecated:** use appearance.cssName instead | `restart` |
 | `customCSSLocation` | `string` | `""` | custom CSS styles file location **Deprecated:** use appearance.cssLocation instead | `restart` |
@@ -329,7 +329,7 @@ Object options group several related settings. The tables below list each nested
 |-------|------|---------|-------------|
 | `customBackground.enabled` | `boolean` | `false` | A flag indicates whether to enable custom background or not |
 | `customBackground.serviceBaseUrl` | `string` | `"http://localhost"` | Base URL of the server which provides custom background images |
-| `customBackground.configFetchInterval` | `number` | `0` | A numeric value in seconds as poll interval to download background service config download |
+| `customBackground.configFetchInterval` | `number` | `0` | No longer has any effect: the custom background service config.json is not downloaded any more |
 
 ### urlHandling
 
