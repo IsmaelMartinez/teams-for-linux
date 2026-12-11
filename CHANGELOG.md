@@ -1,5 +1,42 @@
 # Changelog
 
+## [2.35.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.34.0...v2.35.0) (2026-12-11)
+
+
+### Features
+
+* **control:** declare the automation contract and generate its reference ([#3275](https://github.com/IsmaelMartinez/teams-for-linux/issues/3275)) ([8a1fe0a](https://github.com/IsmaelMartinez/teams-for-linux/commit/8a1fe0a6709a87f9ba82dc61d69c6a69684122e6))
+* **mqtt:** make calendar export over MQTT opt-in ([#3277](https://github.com/IsmaelMartinez/teams-for-linux/issues/3277)) ([fbf9c69](https://github.com/IsmaelMartinez/teams-for-linux/commit/fbf9c698b17c720439b0172abaa9ac81d65056b3))
+* **security:** refuse IPC from untrusted pages and add a navigation lock ([#3274](https://github.com/IsmaelMartinez/teams-for-linux/issues/3274)) ([055f2e9](https://github.com/IsmaelMartinez/teams-for-linux/commit/055f2e922751ee77749b0b8c81b4d6a50ccb545a))
+
+
+### Bug Fixes
+
+* **auth:** close the hidden sign-in window on every outcome ([#3333](https://github.com/IsmaelMartinez/teams-for-linux/issues/3333)) ([45d4549](https://github.com/IsmaelMartinez/teams-for-linux/commit/45d45495a8a14796b78e06d4444a6a48e426710e))
+* **build:** retry the snap's PipeWire package download on transient errors ([#3328](https://github.com/IsmaelMartinez/teams-for-linux/issues/3328)) ([b1a4381](https://github.com/IsmaelMartinez/teams-for-linux/commit/b1a438113475d254c8a9677b9dda2a3ab02b236f))
+* **call:** release the screen-lock blocker when a call ends without a disconnect event ([#3339](https://github.com/IsmaelMartinez/teams-for-linux/issues/3339)) ([9f80a34](https://github.com/IsmaelMartinez/teams-for-linux/commit/9f80a3413722434659d00958c05e71b84452c453))
+* **custom-background:** stop downloading a background list nothing reads ([#3332](https://github.com/IsmaelMartinez/teams-for-linux/issues/3332)) ([7794fad](https://github.com/IsmaelMartinez/teams-for-linux/commit/7794fadc5e2d02014c8642978f8a2eac683ad502))
+* **deps:** override vulnerable tar, minimatch and websocket-driver ([#3336](https://github.com/IsmaelMartinez/teams-for-linux/issues/3336)) ([b476524](https://github.com/IsmaelMartinez/teams-for-linux/commit/b4765247d55b060cde71a78769f8b09c274bd3dd))
+* **deps:** raise docs-site serialize-javascript override to ^7.1.3 ([#3337](https://github.com/IsmaelMartinez/teams-for-linux/issues/3337)) ([0873847](https://github.com/IsmaelMartinez/teams-for-linux/commit/0873847e8c0143c834e2214bffdc7af6d429842e))
+* **idle:** read GNOME's idle time when powerMonitor is stuck on active ([#3279](https://github.com/IsmaelMartinez/teams-for-linux/issues/3279)) ([d3539ee](https://github.com/IsmaelMartinez/teams-for-linux/commit/d3539eeadfecc955aabb39b7e839db27a7d243fd))
+* **incoming-call:** never pass caller text to the call command as an option ([#3331](https://github.com/IsmaelMartinez/teams-for-linux/issues/3331)) ([57f7f08](https://github.com/IsmaelMartinez/teams-for-linux/commit/57f7f08329e6bdf798b5d864bab8adfc80c4ce0a))
+* **logging:** disable electron-log IPC transport by default ([#3340](https://github.com/IsmaelMartinez/teams-for-linux/issues/3340)) ([f603dbe](https://github.com/IsmaelMartinez/teams-for-linux/commit/f603dbe24e517aba5712a18bc6871161c24ff9a9))
+* **mqtt:** validate commands and published values against the contract ([#3276](https://github.com/IsmaelMartinez/teams-for-linux/issues/3276)) ([91a9c32](https://github.com/IsmaelMartinez/teams-for-linux/commit/91a9c32bbeed072db4d9e2fa1fbde699ec945e64))
+* **multi-account:** run auth recovery on the profile that lost its session ([#3263](https://github.com/IsmaelMartinez/teams-for-linux/issues/3263)) ([c63494e](https://github.com/IsmaelMartinez/teams-for-linux/commit/c63494e5a86f48c4d4732b750117ed70874d6a4c))
+* **quit:** let Teams pages unload when quitting during a call ([#3231](https://github.com/IsmaelMartinez/teams-for-linux/issues/3231)) ([a749fc6](https://github.com/IsmaelMartinez/teams-for-linux/commit/a749fc65a3fa62887f2a83fa94d86087764b4078))
+* **stickers:** check every redirect of a URL import and ignore synthetic clicks ([#3329](https://github.com/IsmaelMartinez/teams-for-linux/issues/3329)) ([f5d8b57](https://github.com/IsmaelMartinez/teams-for-linux/commit/f5d8b57edf47a5b2fc50c170d2e94c426cb44439))
+* **webauthn:** skip the extraOrigins hint for Teams' own Microsoft frames ([#3341](https://github.com/IsmaelMartinez/teams-for-linux/issues/3341)) ([61de42f](https://github.com/IsmaelMartinez/teams-for-linux/commit/61de42f42cec5f6d2d47f9fecd2e41e9e52a7739)), closes [#3312](https://github.com/IsmaelMartinez/teams-for-linux/issues/3312)
+
+
+### Documentation
+
+* align the apt source file name with teamsforlinux.de ([#3177](https://github.com/IsmaelMartinez/teams-for-linux/issues/3177)) ([83cad6e](https://github.com/IsmaelMartinez/teams-for-linux/commit/83cad6e4911084a992a185e5b37d1fe5cb23f25f))
+
+
+### Maintenance
+
+* **deps-dev:** bump the minor-and-patch group with 3 updates ([#3326](https://github.com/IsmaelMartinez/teams-for-linux/issues/3326)) ([724d939](https://github.com/IsmaelMartinez/teams-for-linux/commit/724d93939d2abe93e7dcdeb45f2e248ffe5c280f))
+
 ## [2.34.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.33.1...v2.34.0) (2026-12-05)
 
 
