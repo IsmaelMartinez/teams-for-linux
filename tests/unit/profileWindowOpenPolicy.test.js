@@ -15,6 +15,7 @@ const MEETUP_RE = '^https://teams\\.microsoft\\.com/l/meetup-join/';
 
 function build(overrides = {}) {
   const loads = [];
+  const opened = [];
   const handler = createProfileWindowOpenHandler({
     config: {
       meetupJoinRegEx: MEETUP_RE,
@@ -22,8 +23,9 @@ function build(overrides = {}) {
       ...overrides.config,
     },
     loadInView: (url) => loads.push(url),
+    openExternal: (url) => opened.push(url),
   });
-  return { handler, loads };
+  return { handler, loads, opened };
 }
 
 describe('createProfileWindowOpenHandler', () => {
@@ -43,19 +45,59 @@ describe('createProfileWindowOpenHandler', () => {
     assert.deepStrictEqual(loads, []);
   });
 
-  it("leaves everything else on Electron's default allow (ordinary links, about:blank, login popups)", () => {
-    const { handler, loads } = build();
-    for (const url of [
+  it('opens ordinary web links in the external browser and denies the popup', () => {
+    const { handler, loads, opened } = build();
+    const urls = [
       'https://example.com/doc',
+      'http://example.com/plain',
+      'https://contoso.sharepoint.com/sites/x/doc.docx',
+      'https://teams.microsoft.com.evil.example/phish',
+    ];
+    for (const url of urls) {
+      assert.deepStrictEqual(handler({ url, disposition: 'foreground-tab' }), { action: 'deny' }, url);
+    }
+    assert.deepStrictEqual(opened, urls);
+    assert.deepStrictEqual(loads, []);
+  });
+
+  it("keeps Teams pages, Microsoft sign-in and non-web popups on Electron's default allow", () => {
+    const { handler, loads, opened } = build();
+    for (const url of [
       'about:blank',
       'about:blank#blocked',
       'https://login.microsoftonline.com/common/oauth2',
+      'https://login.microsoftonline.com.mcas.ms/common/oauth2',
+      'https://login.live.com/oauth20_authorize.srf',
       'https://login.microsoftonline.us/common/oauth2',
-      'https://adfs.example.org/adfs/ls/',
+      'https://teams.cloud.microsoft/v2/',
+      'https://gov.teams.microsoft.us/',
+      'file:///etc/passwd',
+      'not a url',
     ]) {
       assert.deepStrictEqual(handler({ url }), { action: 'allow' }, url);
     }
+    assert.deepStrictEqual(opened, []);
     assert.deepStrictEqual(loads, []);
+  });
+
+  it('keeps popup-shaped opens in-app so federated sign-in finishes in the profile session', () => {
+    const { handler, loads, opened } = build();
+    for (const url of [
+      'https://adfs.example.org/adfs/ls/',
+      'https://contoso.okta.com/app/office365/sso/wsfed/passive',
+    ]) {
+      assert.deepStrictEqual(handler({ url, disposition: 'new-window', features: 'popup,width=400,height=300' }), { action: 'allow' }, url);
+    }
+    assert.deepStrictEqual(opened, []);
+    assert.deepStrictEqual(loads, []);
+  });
+
+  it('keeps the pre-policy allow for ordinary links when no openExternal is injected', () => {
+    const handler = createProfileWindowOpenHandler({
+      config: { meetupJoinRegEx: MEETUP_RE },
+      loadInView: () => {},
+    });
+    assert.deepStrictEqual(handler({ url: 'https://example.com/doc' }), { action: 'allow' });
   });
 
   it('the default meetupJoinRegEx also captures other Teams deep links (chat, channel) — documented blast radius', () => {
@@ -128,6 +170,15 @@ describe('installProfileWindowOpenHandler', () => {
       { url: meeting, opts: { userAgent: 'UA/1' } },
     ]);
     assert.strictEqual(activated, 1);
+  });
+
+  it('passes ordinary links to the injected openExternal', () => {
+    const view = fakeWc();
+    const opened = [];
+    installProfileWindowOpenHandler(view, { config, openExternal: (url) => opened.push(url) });
+    assert.deepStrictEqual(view.handler({ url: 'https://example.com/doc' }), { action: 'deny' });
+    assert.deepStrictEqual(opened, ['https://example.com/doc']);
+    assert.deepStrictEqual(view.loads, []);
   });
 
   it('defaults the load target to the target itself', () => {
