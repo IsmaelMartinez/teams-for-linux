@@ -206,3 +206,21 @@ describe('BrowserWindowManager integrated title bar overlay', () => {
 		assert.deepStrictEqual(applied, []);
 	});
 });
+
+describe('BrowserWindowManager.sanitizeCommandArg', () => {
+	const cases = [
+		['strips leading hyphens from an option-like value', '--flag', 'flag'],
+		['strips a single leading hyphen', '-x', 'x'],
+		['turns a hyphen-only value into an empty string', '---', ''],
+		['keeps an inner hyphen', 'a-b', 'a-b'],
+		['strips a hyphen that a control character was hiding', '\0-x', 'x'],
+		['keeps a hyphen after a leading space, which is not an option', ' -x', ' -x'],
+	];
+
+	for (const [name, input, expected] of cases) {
+		it(name, () => {
+			const manager = new BrowserWindowManager({ config: {} });
+			assert.strictEqual(manager.sanitizeCommandArg(input), expected);
+		});
+	}
+});
