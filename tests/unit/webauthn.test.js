@@ -1261,6 +1261,25 @@ describe('WebAuthn subframe injection - skipped origin hint', () => {
 		assert.strictEqual(lines.info.length, 2);
 	});
 
+	// Teams' own Microsoft frames are not IdP pages, so the hint would only
+	// mislead (#3312). The suffix match must not swallow look-alike hosts.
+	it('stays quiet for Teams\' own Microsoft frames', (t) => {
+		log.setDebug(true);
+		const webauthn = freshWebauthn();
+		const lines = captureLogs(t);
+
+		webauthn._injectIntoFrame({ url: 'https://teams.cloud.microsoft/v2/' });
+		webauthn._injectIntoFrame({ url: 'https://teams.public.onecdn.static.microsoft/frame' });
+		webauthn._injectIntoFrame({ url: 'https://outlook.office.com/owa/' });
+		webauthn._injectIntoFrame({ url: 'https://fpt.dfp.microsoft.com/frame' });
+		assert.strictEqual(lines.info.length, 0);
+
+		webauthn._injectIntoFrame({ url: 'https://notmicrosoft.com/adfs/ls' });
+		webauthn._injectIntoFrame({ url: 'https://microsoft.com.example.com/adfs/ls' });
+		webauthn._injectIntoFrame({ url: 'https://evil-office.com/adfs/ls' });
+		assert.strictEqual(lines.info.length, 3);
+	});
+
 	it('stays quiet for opaque frames such as about:blank', (t) => {
 		log.setDebug(true);
 		const webauthn = freshWebauthn();

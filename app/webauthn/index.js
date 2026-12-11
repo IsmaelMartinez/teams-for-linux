@@ -24,6 +24,7 @@ const { backendName, findBrowser } = require("./backendStatus");
 const { requestPinPreCollect, requestPinModal } = require("./pinDialog");
 const { showTouchPrompt } = require("./touchPrompt");
 const { DEFAULT_ORIGINS, buildAllowedOrigins } = require("./originAllowlist");
+const { hasAnyDomainSuffix } = require("../helpers/teamsHosts");
 const log = require("./log");
 
 // Defense-in-depth: only allow WebAuthn requests from known login origins.
@@ -41,6 +42,13 @@ let allowedOrigins = new Set(DEFAULT_ORIGINS);
 // it lines up with the sign-in step it explains. The origin itself stays in
 // memory: an IdP host identifies the tenant, and debug logs get shared.
 const skippedOrigins = new Set();
+
+// Teams loads its own frames from these Microsoft domains during and after
+// sign-in (teams.cloud.microsoft, outlook.office.com, fpt.dfp.microsoft.com and
+// others). None of them is a federated IdP page, the only kind the hint is
+// for, so they get no hint (#3312). The Microsoft sign-in hosts are in the
+// allowlist and never reach the hint.
+const QUIET_SKIPPED_DOMAINS = ["microsoft.com", "microsoft", "office.com"];
 
 // auth.webauthn.backend: "fido2" (USB keys through fido2-tools, the default) or
 // "browser" (a real Chrome/Edge/Chromium/Brave/Vivaldi answers, which reaches a phone
@@ -320,11 +328,13 @@ async function handleWebauthnRequest(operation, event, options) {
 
 /**
  * Point at auth.webauthn.extraOrigins when a subframe is left without the
- * override. Opaque origins (about:blank, data:) are not sign-in pages.
+ * override. Opaque origins (about:blank, data:) are not sign-in pages, and
+ * neither are Teams' own Microsoft frames (QUIET_SKIPPED_DOMAINS).
  * @param {string} frameOrigin
  */
 function logSkippedFrame(frameOrigin) {
   if (!frameOrigin.startsWith("https://") || skippedOrigins.has(frameOrigin)) return;
+  if (hasAnyDomainSuffix(new URL(frameOrigin).hostname, QUIET_SKIPPED_DOMAINS)) return;
   skippedOrigins.add(frameOrigin);
   log.info("[WEBAUTHN] Skipped a subframe outside the login allowlist", {
     hint: "if this is your sign-in page and the security key prompt never appears, add its origin to auth.webauthn.extraOrigins",
