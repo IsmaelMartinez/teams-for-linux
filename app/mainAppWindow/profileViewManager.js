@@ -98,6 +98,7 @@ class ProfileViewManager {
   #bindNavigationGuard;
   #onViewDidFinishLoad;
   #setTitleOverride;
+  #onViewCreated;
   #views = new Map();
   // Phase 2 foundation: webContents → profile attribution for main-process
   // IPC handlers (tray/badge/notification aggregation consumes this next).
@@ -160,6 +161,9 @@ class ProfileViewManager {
    * @param {(webContents: Electron.WebContents) => void} [bindNavigationGuard]
    *   Watches each profile view's main-frame navigations away from the trusted
    *   sites, as for the root window (security/navigationGuard.js).
+   * @param {(webContents: Electron.WebContents, profileId: string) => unknown} [onViewCreated]
+   *   Called once per profile view, before its first load: main wires the view
+   *   into auth recovery and cleans its session's expired auth cookies (#2296).
    */
   constructor(
     window,
@@ -170,7 +174,8 @@ class ProfileViewManager {
     onViewDidFinishLoad = () => {},
     setTitleOverride = () => {},
     createConnectionManager = () => new ConnectionManager(),
-    bindNavigationGuard = () => {}
+    bindNavigationGuard = () => {},
+    onViewCreated = () => {}
   ) {
     this.#bindNavigationGuard = bindNavigationGuard;
     this.#window = window;
@@ -181,6 +186,7 @@ class ProfileViewManager {
     this.#onViewDidFinishLoad = onViewDidFinishLoad;
     this.#setTitleOverride = setTitleOverride;
     this.#createConnectionManager = createConnectionManager;
+    this.#onViewCreated = onViewCreated;
     this.#registry = new SenderProfileMap(profilesManager);
   }
 
@@ -673,6 +679,11 @@ class ProfileViewManager {
       }
     });
 
+    // Main wires the view into auth recovery and starts cleaning its session's
+    // expired auth cookies. Not waited for: Chromium never sends an expired
+    // cookie, and holding the first load would open a gap in which a deep link
+    // aimed at this view could be overwritten by it.
+    void this.#onViewCreated(view.webContents, profileId);
     const launchUrl = this.#takeLaunchUrl(profile);
     if (launchUrl) {
       this.#loadLaunchLink(view.webContents, launchUrl);
