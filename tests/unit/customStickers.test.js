@@ -28,20 +28,54 @@ function makeApp(userDataPath) {
   return { getPath: () => userDataPath };
 }
 
-function stubFetch({ ok = true, status = 200, contentType = 'image/png', body = PNG_BYTES, contentLength }) {
-  globalThis.fetch = async () => ({
+function fakeResponse({ ok = true, status = 200, headers = {}, body = PNG_BYTES }) {
+  const cancelled = { value: false };
+  return {
     ok,
     status,
-    headers: {
-      get: (key) => {
-        const k = key.toLowerCase();
-        if (k === 'content-type') return contentType;
-        if (k === 'content-length') return String(contentLength ?? body.length);
-        return null;
-      },
-    },
+    headers: { get: (key) => headers[key.toLowerCase()] ?? null },
+    body: { cancel: async () => { cancelled.value = true; } },
+    cancelled,
     arrayBuffer: async () =>
       body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+  };
+}
+
+function stubFetch({ ok = true, status = 200, contentType = 'image/png', body = PNG_BYTES, contentLength }) {
+  globalThis.fetch = async () =>
+    fakeResponse({
+      ok,
+      status,
+      body,
+      headers: {
+        'content-type': contentType,
+        'content-length': String(contentLength ?? body.length),
+      },
+    });
+}
+
+// Serves the given responses in order and records each requested URL and the
+// redirect mode it was requested with.
+function stubFetchSequence(responses) {
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, redirect: options.redirect });
+    return responses[calls.length - 1];
+  };
+  return calls;
+}
+
+function redirectTo(location, status = 302) {
+  return fakeResponse({
+    ok: false,
+    status,
+    headers: location === undefined ? {} : { location },
+  });
+}
+
+function pngResponse() {
+  return fakeResponse({
+    headers: { 'content-type': 'image/png', 'content-length': String(PNG_BYTES.length) },
   });
 }
 
@@ -263,6 +297,64 @@ describe('CustomStickers handleImportStickerUrl', () => {
     assert.match(result.error, /not a valid image\/gif/);
   });
 
+  it('follows an https to https redirect and imports the final response', async () => {
+    const hop = redirectTo('https://cdn.example.com/real.png', 301);
+    const calls = stubFetchSequence([hop, pngResponse()]);
+    const result = await module.handleImportStickerUrl('https://example.com/short');
+    assert.strictEqual(result.success, true);
+    assert.deepStrictEqual(calls, [
+      { url: 'https://example.com/short', redirect: 'manual' },
+      { url: 'https://cdn.example.com/real.png', redirect: 'manual' },
+    ]);
+    assert.strictEqual(hop.cancelled.value, true);
+  });
+
+  it('refuses an https to http redirect without requesting the target', async () => {
+    const calls = stubFetchSequence([redirectTo('http://127.0.0.1:8080/final.png'), pngResponse()]);
+    const result = await module.handleImportStickerUrl('https://example.com/short');
+    assert.strictEqual(result.success, false);
+    assert.match(result.error, /non-HTTPS/);
+    assert.strictEqual(calls.length, 1);
+  });
+
+  it('refuses a chain longer than the redirect limit', async () => {
+    const calls = stubFetchSequence(
+      Array.from({ length: 10 }, (_, i) => redirectTo(`https://example.com/hop${i + 1}`)),
+    );
+    const result = await module.handleImportStickerUrl('https://example.com/start');
+    assert.strictEqual(result.success, false);
+    assert.match(result.error, /Too many redirects/);
+    assert.strictEqual(calls.length, 6);
+  });
+
+  it('follows a chain exactly at the redirect limit', async () => {
+    const hops = Array.from({ length: 5 }, (_, i) => redirectTo(`https://example.com/hop${i + 1}`));
+    stubFetchSequence([...hops, pngResponse()]);
+    const result = await module.handleImportStickerUrl('https://example.com/start');
+    assert.strictEqual(result.success, true);
+  });
+
+  it('resolves a relative Location against the URL that returned it', async () => {
+    const calls = stubFetchSequence([redirectTo('/images/final.png'), pngResponse()]);
+    const result = await module.handleImportStickerUrl('https://example.com/a/short');
+    assert.strictEqual(result.success, true);
+    assert.strictEqual(calls[1].url, 'https://example.com/images/final.png');
+  });
+
+  it('refuses a redirect with a missing Location header', async () => {
+    stubFetchSequence([redirectTo(undefined)]);
+    const result = await module.handleImportStickerUrl('https://example.com/short');
+    assert.strictEqual(result.success, false);
+    assert.match(result.error, /Location/);
+  });
+
+  it('refuses a redirect whose Location cannot be parsed', async () => {
+    stubFetchSequence([redirectTo('https://')]);
+    const result = await module.handleImportStickerUrl('https://example.com/short');
+    assert.strictEqual(result.success, false);
+    assert.match(result.error, /invalid URL/);
+  });
+
   it('respects the urlImport.enabled flag', async () => {
     const disabled = new CustomStickers(makeApp(tmpRoot), {
       customStickers: {
@@ -381,5 +473,52 @@ describe('CustomStickers handleDeleteSticker', () => {
     const result = disabled.handleDeleteSticker({ name: 'top.png', subfolder: '' });
     assert.strictEqual(result.success, false);
     assert.match(result.error, /disabled/);
+  });
+});
+
+describe('customStickers browser tool ignores synthetic events', () => {
+  // No DOM in unit tests, so assert on the source text: every handler that
+  // starts an import, sends a sticker or changes saved stickers must bail out
+  // on untrusted events before doing anything else.
+  const source = fs.readFileSync(
+    path.join(__dirname, '../../app/browser/tools/customStickers.js'),
+    'utf8',
+  );
+
+  const guarded = [
+    ['toggle button click', /addNativeListener\(button, "click", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
+    ['Import button click', /addNativeListener\(urlButton, "click", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
+    ['URL input keydown', /addNativeListener\(urlInput, "keydown", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
+    ['panel drop', /addNativeListener\(panel, "drop", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
+    ['sticker cell click', /addNativeListener\(cell, "click", \(event\) => \{\s*if \(!event\.isTrusted\) return;/],
+    ['delete button click', /addNativeListener\(deleteBtn, "click", \(event\) => \{\s*event\.stopPropagation\(\);\s*if \(!event\.isTrusted\) return;/],
+  ];
+
+  for (const [name, pattern] of guarded) {
+    it(`checks isTrusted on the ${name}`, () => {
+      assert.match(source, pattern);
+    });
+  }
+});
+
+describe('nativeListener helper', () => {
+  it('registers handlers the page cannot intercept by replacing addEventListener', () => {
+    const original = EventTarget.prototype.addEventListener;
+    // Captured at require time, as preload.js does before page script runs.
+    const { addNativeListener } = require('../../app/helpers/nativeListener');
+    const intercepted = [];
+    EventTarget.prototype.addEventListener = function (type, handler) {
+      intercepted.push([type, handler]);
+    };
+    try {
+      let calls = 0;
+      const target = new EventTarget();
+      addNativeListener(target, 'ping', () => { calls++; });
+      target.dispatchEvent(new Event('ping'));
+      assert.strictEqual(calls, 1);
+      assert.deepStrictEqual(intercepted, []);
+    } finally {
+      EventTarget.prototype.addEventListener = original;
+    }
   });
 });
