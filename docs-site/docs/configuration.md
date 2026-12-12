@@ -1271,7 +1271,6 @@ Teams for Linux automatically sets Chromium feature flags for optimal functional
 
 **Default Settings:**
 - `--disable-features=HardwareMediaKeyHandling` - Prevents conflicts with Teams media controls. On Linux the default is `--disable-features=HardwareMediaKeyHandling,UsePortalAccentColor`, which also stops Electron from applying the XDG portal accent color (that can select a sandbox light GTK theme instead of the host theme).
-- `--enable-features=WebRTCPipeWireCapturer` - Enables PipeWire screen sharing (Wayland only)
 
 **Using Custom Feature Flags:**
 
@@ -1279,7 +1278,7 @@ If you need custom feature flags, provide them when launching the app. The appli
 
 ```bash
 # Example: Adding your own features on Wayland
-teams-for-linux --enable-features=MyCustomFeature,WebRTCPipeWireCapturer
+teams-for-linux --enable-features=MyCustomFeature
 
 # Example: Disabling features
 teams-for-linux --disable-features=HardwareMediaKeyHandling,UnwantedFeature
@@ -1289,10 +1288,9 @@ teams-for-linux --disable-features=HardwareMediaKeyHandling,UsePortalAccentColor
 ```
 
 > [!WARNING]
-> When providing custom flags, **you must include the required features** for proper functionality:
+> A custom `--disable-features` list needs the following entries.
 > - **Always include:** `HardwareMediaKeyHandling` in `--disable-features`
 > - **On Linux:** Also include `UsePortalAccentColor` in `--disable-features`
-> - **On Wayland:** Also include `WebRTCPipeWireCapturer` in `--enable-features`
 >
 > Missing required features will trigger a warning but won't prevent the app from starting.
 
@@ -1300,7 +1298,7 @@ teams-for-linux --disable-features=HardwareMediaKeyHandling,UsePortalAccentColor
 
 ```bash
 # Wayland users with custom needs
-teams-for-linux --enable-features=MyFeature,WebRTCPipeWireCapturer \
+teams-for-linux --enable-features=MyFeature \
                 --disable-features=HardwareMediaKeyHandling,UsePortalAccentColor,OtherFeature
 ```
 
