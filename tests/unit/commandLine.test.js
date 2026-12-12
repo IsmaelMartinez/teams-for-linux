@@ -13,13 +13,13 @@ const originalArch = process.arch;
 // Run CommandLineManager.addSwitchesAfterConfigLoad under a mocked Electron
 // `app.commandLine`, forced platform and arch, returning the list of switches
 // the manager appended as [name, value] pairs.
-function appendedSwitches(config, platform = 'darwin', arch = 'arm64') {
+function appendedSwitches(config, platform = 'darwin', arch = 'arm64', existingSwitches = {}) {
   const switches = [];
   const app = {
     commandLine: {
       appendSwitch: (name, value) => switches.push([name, value]),
-      hasSwitch: () => false,
-      getSwitchValue: () => '',
+      hasSwitch: (name) => Object.hasOwn(existingSwitches, name),
+      getSwitchValue: (name) => existingSwitches[name] ?? '',
     },
     setName: () => {},
     setDesktopName: () => {},
@@ -90,7 +90,7 @@ function switchesBeforeConfigLoad(platform, existingDisableFeatures) {
   }
 }
 
-describe('CommandLineManager macOS performance gate', () => {
+describe('CommandLineManager.addSwitchesAfterConfigLoad', () => {
   afterEach(() => {
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
     Object.defineProperty(process, 'arch', { value: originalArch, configurable: true });
@@ -155,6 +155,25 @@ describe('CommandLineManager macOS performance gate', () => {
   it('does not apply the macOS switches on non-darwin platforms', () => {
     const switches = appendedSwitches({ authServerWhitelist: '*' }, 'linux');
     assert.ok(!hasSwitch(switches, 'use-angle'), 'mac perf path not taken off macOS');
+  });
+
+  it('starts Wayland without adding WebRTCPipeWireCapturer', (t) => {
+    t.mock.property(process, 'env', { ...process.env, XDG_SESSION_TYPE: 'wayland' });
+    const switches = appendedSwitches({ authServerWhitelist: '*' }, 'linux');
+    assert.ok(hasSwitch(switches, 'disable-gpu'));
+    assert.ok(hasSwitch(switches, 'use-fake-ui-for-media-stream'));
+    assert.ok(!switches.some(([name, value]) =>
+      name === 'enable-features' && value.split(',').includes('WebRTCPipeWireCapturer')));
+  });
+
+  it('accepts a custom enable-features list on Wayland without warning', (t) => {
+    t.mock.property(process, 'env', { ...process.env, XDG_SESSION_TYPE: 'wayland' });
+    const warn = t.mock.method(console, 'warn', () => {});
+    const switches = appendedSwitches({ authServerWhitelist: '*' }, 'linux', 'x64', {
+      'enable-features': 'MyFeature',
+    });
+    assert.ok(!hasSwitch(switches, 'enable-features'));
+    assert.strictEqual(warn.mock.callCount(), 0);
   });
 });
 
