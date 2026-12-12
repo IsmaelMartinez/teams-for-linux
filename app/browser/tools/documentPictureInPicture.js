@@ -48,6 +48,110 @@ function toDimension(value, fallback, max) {
   return Math.min(max, Math.max(MIN_SIZE, number));
 }
 
+const BACK_BUTTON_LABEL = "Back to call";
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ATTACH_INTERVAL_MS = 500;
+// An arrow out of a window, pointing back to the main window.
+const BACK_ICON_PATH =
+  "M3.5 2A1.5 1.5 0 0 0 2 3.5v9A1.5 1.5 0 0 0 3.5 14h9a1.5 1.5 0 0 0 1.5-1.5v-4a.5.5 0 0 0-1 0v4a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5h4a.5.5 0 0 0 0-1zm6 0a.5.5 0 0 0 0 1h2.8L7.15 8.15a.5.5 0 1 0 .7.7L13 3.7v2.8a.5.5 0 0 0 1 0v-4a.5.5 0 0 0-.5-.5z";
+
+/**
+ * Build the "back to call" button for `doc`. It lives in a closed shadow root
+ * so Teams' copied stylesheets cannot restyle it, and it is built node by
+ * node because Teams enforces Trusted Types, so innerHTML throws.
+ * @param {Document} doc - The PiP window's current document.
+ * @param {() => void} onClick
+ * @returns {HTMLElement} The host element to append to the body.
+ */
+function createBackToCallButton(doc, onClick) {
+  const host = doc.createElement("div");
+  host.setAttribute("data-teams-for-linux", "back-to-call");
+  const root = host.attachShadow({ mode: "closed" });
+
+  const button = doc.createElement("button");
+  button.type = "button";
+  button.title = BACK_BUTTON_LABEL;
+  button.setAttribute("aria-label", BACK_BUTTON_LABEL);
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("aria-hidden", "true");
+  const path = doc.createElementNS(SVG_NS, "path");
+  path.setAttribute("fill", "currentColor");
+  path.setAttribute("d", BACK_ICON_PATH);
+  svg.append(path);
+  button.append(svg);
+  button.addEventListener("click", onClick);
+
+  const style = doc.createElement("style");
+  style.textContent = `
+    button {
+      position: fixed; right: 8px; bottom: 8px; z-index: 2147483647;
+      display: flex; align-items: center; justify-content: center;
+      width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+      background: rgba(32, 32, 32, 0.85); color: #fff; cursor: pointer;
+    }
+    button:hover, button:focus-visible { background: rgba(80, 80, 80, 0.95); }
+  `;
+  root.append(style, button);
+  return host;
+}
+
+/**
+ * Keep a "back to call" button in the PiP window. Chrome draws one in the
+ * frame of its native PiP window ("back to tab"); the plain popup used here
+ * has none, so the only way back to the call was closing the window. Closing
+ * the PiP window is what Chrome's button does too: Teams sees `pagehide` and
+ * returns the call to the main window.
+ *
+ * Teams rewrites the PiP window's document after it opens (document.open),
+ * which removes every node and erases every event listener in it, so the
+ * button is checked on a timer and rebuilt whenever it is missing, rather than
+ * re-appended with its listener gone.
+ * @param {Window} win - The opener window.
+ * @param {Window} pip - The PiP window.
+ */
+function addBackToCallButton(win, pip) {
+  if (typeof win.setInterval !== "function") {
+    return;
+  }
+
+  const backToCall = () => {
+    console.info(`${LOG_PREFIX} Back to call`);
+    try {
+      win.focus();
+    } catch {
+      // Focus is a nicety; closing the window is what returns the call.
+    }
+    pip.close();
+  };
+
+  let host = null;
+  let timer = null;
+  const ensureButton = () => {
+    if (pip.closed) {
+      win.clearInterval(timer);
+      return;
+    }
+    const doc = pip.document;
+    if (!doc?.body || (host?.isConnected && host.ownerDocument === doc)) {
+      return;
+    }
+    try {
+      host = createBackToCallButton(doc, backToCall);
+      doc.body.append(host);
+    } catch (error) {
+      // The call monitor works without the button; give up rather than
+      // fail again on every tick.
+      win.clearInterval(timer);
+      console.warn(`${LOG_PREFIX} Could not add the back to call button`, error?.name);
+    }
+  };
+  timer = win.setInterval(ensureButton, ATTACH_INTERVAL_MS);
+  ensureButton();
+}
+
 /**
  * Build a `documentPictureInPicture` replacement bound to `win`.
  * @param {Window} win - The opener window (Teams' main window).
@@ -89,6 +193,7 @@ function createDocumentPictureInPicture(win, frameName) {
       }
 
       current = pip;
+      addBackToCallButton(win, pip);
       pip.addEventListener("pagehide", () => {
         if (current === pip) {
           current = null;
