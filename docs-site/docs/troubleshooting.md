@@ -165,6 +165,25 @@ When the app feels slow or heavy, seven configuration options are the first-line
 
 ---
 
+#### Issue: Typing does nothing anywhere in the snap on a Wayland session
+
+**Description:** In the snap on a Wayland session with IBus (the Ubuntu default), keyboard input stops working everywhere in the app while the mouse still works. The journal shows `Unable to connect to ibus: Could not connect: Connection refused`.
+
+**Cause:** The snap runs under XWayland, so IBus looks its daemon up in `~/.config/ibus/bus/<machine-id>-unix-0`. A Wayland login only writes `<machine-id>-unix-wayland-0`, so the `-unix-0` file can be left over from an earlier session and point at a daemon that is gone.
+
+**Solutions/Workarounds:**
+
+1. Versions with the build-time launcher patch (#3321) pass on the address from the Wayland file automatically.
+2. On older versions, launch with the address from the Wayland file:
+
+    ```bash
+    IBUS_ADDRESS=$(sed -n 's/^IBUS_ADDRESS=//p' ~/.config/ibus/bus/$(cat /etc/machine-id)-unix-wayland-0) snap run teams-for-linux
+    ```
+
+**Related GitHub Issues:** [#3321](https://github.com/IsmaelMartinez/teams-for-linux/issues/3321), [#2934](https://github.com/IsmaelMartinez/teams-for-linux/issues/2934)
+
+---
+
 #### Issue: Window decorations stuck in dark mode on GNOME systems
 
 **Description:** On GNOME desktop environments, Teams for Linux window decorations (title bar, borders) remain in dark mode even when the system theme is set to light mode.
