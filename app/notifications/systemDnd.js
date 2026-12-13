@@ -46,9 +46,12 @@ class SystemDnd {
     const bus = this.#getBus();
     // A failed connect arrives as an async error event; drop the bus so the
     // next call retries, and keep the event from reaching uncaughtException.
-    bus.connection?.on("error", () => {
-      this.#bus = null;
-    });
+    const reset = () => {
+      if (this.#bus === bus) this.#bus = null;
+    };
+    bus.connection?.on("error", reset);
+    // A clean disconnect leaves an ended connection; reopen on the next call.
+    bus.connection?.on("end", reset);
     return bus;
   }
 

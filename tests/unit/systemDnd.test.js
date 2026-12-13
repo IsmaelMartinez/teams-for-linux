@@ -51,4 +51,29 @@ describe('SystemDnd', () => {
 		assert.strictEqual(await dnd.isInhibited(), false);
 		assert.strictEqual(calls.length, 0);
 	});
+
+	for (const event of ['error', 'end']) {
+		it(`opens a new bus after the connection emits ${event}`, async () => {
+			const { EventEmitter } = require('node:events');
+			const connections = [];
+			const dnd = new SystemDnd({
+				platform: 'linux',
+				replyTimeoutMs: 20,
+				getBus: () => {
+					const connection = new EventEmitter();
+					connections.push(connection);
+					return {
+						connection,
+						invoke: (msg, cb) => cb(null, [[{ type: 'b' }], [true]]),
+					};
+				},
+			});
+			await dnd.isInhibited();
+			await dnd.isInhibited();
+			assert.strictEqual(connections.length, 1);
+			connections[0].emit(event);
+			await dnd.isInhibited();
+			assert.strictEqual(connections.length, 2);
+		});
+	}
 });
