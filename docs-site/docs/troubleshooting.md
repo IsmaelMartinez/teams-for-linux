@@ -177,7 +177,7 @@ When the app feels slow or heavy, seven configuration options are the first-line
 2. On older versions, launch with the address from the Wayland file:
 
     ```bash
-    IBUS_ADDRESS=$(sed -n 's/^IBUS_ADDRESS=//p' ~/.config/ibus/bus/$(cat /etc/machine-id)-unix-wayland-0) snap run teams-for-linux
+    IBUS_ADDRESS=$(sed -n 's/^IBUS_ADDRESS=//p' "$HOME/.config/ibus/bus/$(cat /etc/machine-id)-unix-$WAYLAND_DISPLAY") snap run teams-for-linux
     ```
 
 **Related GitHub Issues:** [#3321](https://github.com/IsmaelMartinez/teams-for-linux/issues/3321), [#2934](https://github.com/IsmaelMartinez/teams-for-linux/issues/2934)
