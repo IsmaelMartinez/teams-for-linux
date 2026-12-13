@@ -667,9 +667,12 @@ The `performance.electronCLIFlags` config option (`config.json`) **cannot** over
 
 #### Issue: Screen sharing misbehaves on the snap after the bundled PipeWire update
 
-On a Wayland session the x64 snap uses its bundled `libpipewire-0.3` client library and the xdg-desktop-portal picker for screen sharing. If sharing crashes, hangs, or fails to start after the update, report your distribution, desktop environment, and session type. Include whether the portal picker opened and whether you selected a window or an entire screen.
+**Description:** On a Wayland session the x64 snap uses its bundled `libpipewire-0.3` client library and the xdg-desktop-portal picker for screen sharing. On some hosts, sharing may crash, hang, or fail to start after the update. The old `disable-features` workaround has no effect because Chromium removed the `WebRTCPipeWireCapturer` flag.
 
-If you added a `disable-features` entry to `config.json` solely for the old screen-sharing workaround, you can remove that entry. If you also disable other features, keep those and the Linux defaults `HardwareMediaKeyHandling` and `UsePortalAccentColor` in the list.
+**Solutions/Workarounds:**
+
+1. **Report the problem.** Include your distribution, desktop environment, and session type. Say whether the portal picker opened and whether you selected a window or the whole screen.
+2. **Remove the old workaround.** If you added a `disable-features` entry to `config.json` solely for this workaround, you can remove the entry. If you also disable other features, keep those and the Linux defaults `HardwareMediaKeyHandling` and `UsePortalAccentColor` in the list.
 
 **Related GitHub Issues:** [#3066](https://github.com/IsmaelMartinez/teams-for-linux/issues/3066), [#3180](https://github.com/IsmaelMartinez/teams-for-linux/issues/3180)
 
