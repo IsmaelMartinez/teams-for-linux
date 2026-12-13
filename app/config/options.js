@@ -486,6 +486,7 @@ module.exports = {
           sound: {
             enabled: true,
             onlyWhenAvailable: false,
+            respectSystemDnd: false,
           },
           windowFlash: true,
           badgeCountEnabled: true,
@@ -519,6 +520,10 @@ module.exports = {
           "sound.onlyWhenAvailable": {
             type: "boolean",
             describe: "Play the notification sound only while status is Available (not while in a call, busy, etc.)",
+          },
+          "sound.respectSystemDnd": {
+            type: "boolean",
+            describe: "Skip the notification sound while the desktop's Do Not Disturb is on (KDE Plasma; plays as usual where the desktop does not report it)",
           },
           "windowFlash": {
             type: "boolean",

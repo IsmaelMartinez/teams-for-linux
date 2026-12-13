@@ -538,7 +538,8 @@
         "enabled": true,
         "sound": {
           "enabled": true,
-          "onlyWhenAvailable": false
+          "onlyWhenAvailable": false,
+          "respectSystemDnd": false
         },
         "windowFlash": true,
         "badgeCountEnabled": true,
@@ -586,6 +587,12 @@
           "type": "boolean",
           "default": false,
           "description": "Play the notification sound only while status is Available (not while in a call, busy, etc.)"
+        },
+        {
+          "path": "sound.respectSystemDnd",
+          "type": "boolean",
+          "default": false,
+          "description": "Skip the notification sound while the desktop's Do Not Disturb is on (KDE Plasma; plays as usual where the desktop does not report it)"
         },
         {
           "path": "windowFlash",

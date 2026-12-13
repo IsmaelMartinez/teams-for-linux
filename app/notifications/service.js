@@ -1,6 +1,7 @@
 const { Notification, nativeImage, ipcMain } = require("electron");
 const crypto = require("node:crypto");
 const path = require("node:path");
+const SystemDnd = require("./systemDnd");
 
 const ICON_FETCH_TIMEOUT_MS = 1000;
 const MAX_ICON_BYTES = 5 * 1024 * 1024;
@@ -26,7 +27,10 @@ class NotificationService {
   // (issue #3121). Keyed by notificationId, in insertion order.
   #liveNotifications = new Map();
 
-  constructor(soundPlayer, config, mainWindow, getUserStatus) {
+  #systemDnd;
+
+  constructor(soundPlayer, config, mainWindow, getUserStatus, systemDnd = new SystemDnd()) {
+    this.#systemDnd = systemDnd;
     this.#soundPlayer = soundPlayer;
     this.#config = config;
     this.#mainWindow = mainWindow;
@@ -282,6 +286,16 @@ class NotificationService {
       userStatus !== USER_STATUS.UNKNOWN
     ) {
       console.debug("Notification sounds are disabled when user is not active");
+      return;
+    }
+
+    // Opt-in: the desktop hides popups in Do Not Disturb, but the sound is
+    // played by the app itself.
+    if (
+      this.#config.notifications?.sound?.respectSystemDnd &&
+      (await this.#systemDnd.isInhibited())
+    ) {
+      console.debug("Notification sounds are disabled by system Do Not Disturb");
       return;
     }
 

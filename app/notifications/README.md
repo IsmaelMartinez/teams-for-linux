@@ -33,6 +33,7 @@ Sound is controlled by:
 - `config.disableNotificationSound` - Global disable
 - `config.disableNotificationSoundIfNotAvailable` - Disable when user not available
 - Current user status (injected via getUserStatus)
+- `notifications.sound.respectSystemDnd` - Skip the sound while the desktop's Do Not Disturb is on (reads `Inhibited` from `org.freedesktop.Notifications`, KDE Plasma)
 
 **Notification Types:**
 - `new-message` - Plays new_message.wav

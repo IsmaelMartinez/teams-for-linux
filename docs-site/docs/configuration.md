@@ -284,6 +284,7 @@ missing or show the wrong status.
 | `disableNotificationSound` | `boolean` | `false` | Deprecated, use `notifications.sound.enabled` (inverted) |
 | `notifications.sound.onlyWhenAvailable` | `boolean` | `false` | Play the notification sound only while status is Available |
 | `disableNotificationSoundIfNotAvailable` | `boolean` | `false` | Deprecated, use `notifications.sound.onlyWhenAvailable` |
+| `notifications.sound.respectSystemDnd` | `boolean` | `false` | Skip the notification sound while the desktop's Do Not Disturb is on (KDE Plasma; plays as usual where the desktop does not report it) |
 | `notifications.windowFlash` | `boolean` | `true` | Flash the window when there is a notification |
 | `disableNotificationWindowFlash` | `boolean` | `false` | Deprecated, use `notifications.windowFlash` (inverted) |
 | `notifications.method` | `string` | `"web"` | Notification method. Choices: `web`, `electron`, `custom` |
