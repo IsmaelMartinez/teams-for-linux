@@ -32,7 +32,21 @@ function resolveLocal(fromFile, specifier) {
 
 function isStrict(source) {
   // The directive must come before any statement; comments may precede it.
-  return /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*(["'])use strict\1/.test(source);
+  // Skipped with a loop rather than one regex, which could backtrack badly.
+  let rest = source;
+  for (;;) {
+    rest = rest.trimStart();
+    if (rest.startsWith("//")) {
+      const end = rest.indexOf("\n");
+      rest = end === -1 ? "" : rest.slice(end + 1);
+    } else if (rest.startsWith("/*")) {
+      const end = rest.indexOf("*/", 2);
+      rest = end === -1 ? "" : rest.slice(end + 2);
+    } else {
+      break;
+    }
+  }
+  return rest.startsWith('"use strict"') || rest.startsWith("'use strict'");
 }
 
 function collectPreloadGraph() {
