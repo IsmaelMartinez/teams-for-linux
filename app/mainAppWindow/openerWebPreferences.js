@@ -72,6 +72,36 @@ function inAppLinkWindowOptions(parent, url) {
 }
 
 /**
+ * In-memory partition for in-app links that are not sign-in pages. No
+ * `persist:` prefix, so nothing it stores outlives the app.
+ */
+const ISOLATED_LINK_PARTITION = "in-app-link";
+
+/**
+ * Window options for a Ctrl+click link that is neither a sign-in page nor a
+ * trusted site. A `window.open()` popup always shares its opener's session
+ * (Electron ignores a `partition` in `overrideBrowserWindowOptions`), and the
+ * Teams session holds the Microsoft sign-in cookies, so a page the user lets in
+ * could request authorization codes for that sign-in. The app denies the
+ * popup and opens the URL itself, in a window on its own in-memory partition.
+ *
+ * @param {Electron.BrowserWindow} parent - the Teams window the link came from
+ */
+function isolatedLinkWindowOptions(parent) {
+  return {
+    modal: true,
+    useContentSize: true,
+    parent,
+    webPreferences: {
+      partition: ISOLATED_LINK_PARTITION,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  };
+}
+
+/**
  * Keep an unsandboxed in-app sign-in popup on IN_APP_SIGN_IN_HOSTS: block
  * navigations and redirects anywhere else and deny its own popups. Call it from
  * `did-create-window`, after any other window-open policy, since the last
@@ -95,5 +125,7 @@ module.exports = {
   IN_APP_SIGN_IN_HOSTS,
   isInAppSignInUrl,
   inAppLinkWindowOptions,
+  ISOLATED_LINK_PARTITION,
+  isolatedLinkWindowOptions,
   lockInAppSignInWindow,
 };

@@ -11,6 +11,8 @@ const {
   IN_APP_SIGN_IN_HOSTS,
   isInAppSignInUrl,
   inAppLinkWindowOptions,
+  ISOLATED_LINK_PARTITION,
+  isolatedLinkWindowOptions,
   lockInAppSignInWindow,
 } = require('../../app/mainAppWindow/openerWebPreferences');
 const { SIGN_IN_HOSTS } = require('../../app/helpers/teamsHosts');
@@ -69,6 +71,25 @@ describe('openerWebPreferences', () => {
     const options = inAppLinkWindowOptions(parent, OTHER_URL);
 
     assert.deepStrictEqual(options, { modal: true, useContentSize: true, parent });
+  });
+
+  // GHSA-6qcf: a page let in with Ctrl+click must not share the Teams session,
+  // which holds the Microsoft sign-in cookies.
+  it('opens other in-app links sandboxed on an in-memory partition of their own', () => {
+    const parent = {};
+    const options = isolatedLinkWindowOptions(parent);
+
+    assert.strictEqual(options.parent, parent);
+    assert.strictEqual(options.modal, true);
+    assert.strictEqual(ISOLATED_LINK_PARTITION, 'in-app-link');
+    assert.ok(!ISOLATED_LINK_PARTITION.startsWith('persist:'));
+    assert.deepStrictEqual(options.webPreferences, {
+      partition: ISOLATED_LINK_PARTITION,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    });
+    assert.notStrictEqual(isolatedLinkWindowOptions(parent).webPreferences, options.webPreferences);
   });
 
   it('hands out a fresh webPreferences object each time', () => {
