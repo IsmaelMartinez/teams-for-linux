@@ -47,6 +47,7 @@ const { openHiddenAuthWindow } = require("./hiddenAuthWindow");
 const { createNavigationGuard } = require("../security/navigationGuard");
 const {
   inAppLinkWindowOptions,
+  isolatedLinkWindowOptions,
   isInAppSignInUrl,
   lockInAppSignInWindow,
 } = require("./openerWebPreferences");
@@ -1403,6 +1404,14 @@ function secureOpenLink(details) {
     openInBrowser(details);
   }
 
+  // Only sign-in pages and trusted sites share the Teams session, which holds
+  // the Microsoft sign-in cookies. Any other page the user lets in would run
+  // with them, so it opens in a window on its own in-memory partition.
+  if (action === 1 && !sharesTeamsSession(details.url)) {
+    openIsolatedLink(details.url);
+    return { action: "deny" };
+  }
+
   const returnValue =
     action === 1
       ? {
@@ -1416,6 +1425,29 @@ function secureOpenLink(details) {
   }
 
   return returnValue;
+}
+
+// Sign-in hosts, Teams itself and the sites the user trusted through
+// urlHandling.navigationLock.extraOrigins (or the other trusted-site options),
+// which is where a federated identity provider outside Microsoft belongs.
+function sharesTeamsSession(url) {
+  return isInAppSignInUrl(url) || navigationGuard.isTrustedDestination(url);
+}
+
+function openIsolatedLink(url) {
+  const scheme = schemeOf(url);
+  if (scheme !== "https:" && scheme !== "http:") {
+    console.warn("[LINK] Refused to open a link with an unsupported scheme in the app", {
+      scheme: scheme ?? "unparseable",
+    });
+    return;
+  }
+  console.info("[LINK] Opening an in-app link in an isolated session");
+  const linkWindow = new BrowserWindow(isolatedLinkWindowOptions(window));
+  linkWindow.removeMenu();
+  linkWindow.loadURL(url).catch((error) => {
+    console.error("[LINK] Isolated link window failed to load", { code: error.code ?? "unknown" });
+  });
 }
 
 function openInBrowser(details) {
