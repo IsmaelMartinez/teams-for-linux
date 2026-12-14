@@ -1,3 +1,5 @@
+"use strict";
+
 // Presence status colours and predicates, shared by the places that draw the
 // user's Teams status over an icon: the macOS Dock overlay
 // (dockIconRenderer.js) and the tray icon (trayIconRenderer.js).

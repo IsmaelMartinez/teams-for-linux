@@ -1,3 +1,5 @@
+"use strict";
+
 const TokenCache = require('./tokenCache');
 const { isTeamsHost } = require('../../helpers/teamsHosts');
 

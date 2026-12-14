@@ -1,3 +1,5 @@
+"use strict";
+
 /**
  * Browser tool to suppress device change events and prevent Teams from auto-switching audio/video devices.
  */

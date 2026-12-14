@@ -1,3 +1,5 @@
+"use strict";
+
 /**
  * Add custom tweaks for frameless window.
  *

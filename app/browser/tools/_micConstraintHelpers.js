@@ -1,3 +1,5 @@
+"use strict";
+
 /**
  * Shared constraint manipulation helpers used by both `disableAutogain.js`
  * and `overrideMicConstraints.js`. Both modules monkey-patch

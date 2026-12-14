@@ -1,3 +1,5 @@
+"use strict";
+
 class MutationObserverTitle {
   #lastNumber = -1;
 

@@ -1,3 +1,5 @@
+"use strict";
+
 // Teams Token Cache Bridge
 // Addresses issue #1357 - Authentication refresh fails due to missing _tokenCache interface
 

@@ -1,3 +1,5 @@
+"use strict";
+
 /**
  * IgnoreSystemMute Browser Tool
  *

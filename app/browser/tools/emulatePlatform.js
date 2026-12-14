@@ -1,3 +1,5 @@
+"use strict";
+
 class PlatformEmulator {
   init(config) {
     //proceed without emulating windows platform in browser
