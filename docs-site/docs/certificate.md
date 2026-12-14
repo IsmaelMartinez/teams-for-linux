@@ -58,7 +58,10 @@ The practical consequence differs by distribution:
 `auth.customCACertificateFingerprints` is checked on every TLS verification, so it also covers a proxy
 that intercepts every connection. Before accepting a connection the app checks that the
 allowlisted certificate really signed the presented chain, that every certificate in it is within
-its validity period, and that the server certificate is for the host being contacted. Importing the
+its validity period, and that the server certificate is for the host being contacted. An allowlisted
+authority that signs other certificates must be marked as a CA (`basicConstraints CA:TRUE`), as
+every TLS-inspecting proxy root is; a certificate without that flag is only accepted as the
+server certificate itself. Importing the
 CA into NSS, as below, is still the stricter option: the allowlist replaces Chromium's verdict for
 that connection, whereas a CA trusted through NSS keeps every Chromium check in place. Prefer the
 NSS import where you can, and use the allowlist when you cannot modify the trust store.
