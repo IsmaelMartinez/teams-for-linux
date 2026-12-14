@@ -15,7 +15,7 @@ const { session } = require("electron");
  * reads the settings store directly, so it works whether or not the
  * flag-gated `initialize()` ran.
  *
- * @param {string} [startupPartition] - `startupConfig.partition`
+ * @param {string} [startupPartition] - `startupConfig.app.partition`
  * @param {{list?: () => Array<{partition?: string}>}} [profilesManager]
  * @returns {string[]} partition strings, in the order they should be cleared
  */

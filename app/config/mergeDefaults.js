@@ -7,7 +7,6 @@
 // and silently re-enables QUIC. The same shallow replacement happened between
 // the /etc system config and the user config.
 const { isPlainObject } = require("./validator");
-const { RENAMES, readPath } = require("./renames");
 
 /**
  * Merges `override` onto `base` without mutating either. Plain objects merge
@@ -32,32 +31,10 @@ function deepMerge(base, override) {
   return result;
 }
 
-/**
- * Merges the /etc system config and the user config, user first.
- *
- * A renamed option has two spellings, and applyRenamedOptions projects the
- * nested one over the flat one. So when the user sets either spelling, both
- * are dropped from the system file first; otherwise a system
- * `urlHandling.defaultHandler` would override a user `defaultURLHandler`.
- *
- * @param {Record<string, unknown>} systemConfig
- * @param {Record<string, unknown>} userConfig
- * @returns {Record<string, unknown>}
- */
+// A valid JSON scalar or array holds no configuration settings.
 function mergeConfigFiles(systemConfig, userConfig) {
-  // A valid JSON root such as `null` or `[]` holds no settings; treat it as
-  // empty rather than throwing before yargs can fall back to the defaults.
-  const system = isPlainObject(systemConfig) ? structuredClone(systemConfig) : {};
+  const system = isPlainObject(systemConfig) ? systemConfig : {};
   const user = isPlainObject(userConfig) ? userConfig : {};
-  for (const { flat, nested } of RENAMES) {
-    if (!Object.hasOwn(user, flat) && readPath(user, nested) === undefined) {
-      continue;
-    }
-    delete system[flat];
-    const parts = nested.split(".");
-    const parent = readPath(system, parts.slice(0, -1).join("."));
-    if (isPlainObject(parent)) delete parent[parts.at(-1)];
-  }
   return deepMerge(system, user);
 }
 
@@ -76,7 +53,7 @@ function coerceBooleans(option, value, path = "") {
   }
   if (value !== "true" && value !== "false") return value;
   const isBoolean =
-    typeof readPath(option.default, path) === "boolean" ||
+    typeof path.split(".").reduce((object, key) => object?.[key], option.default) === "boolean" ||
     option.fields?.[path]?.type === "boolean";
   return isBoolean ? value === "true" : value;
 }

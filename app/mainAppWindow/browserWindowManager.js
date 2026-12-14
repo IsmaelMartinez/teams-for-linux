@@ -60,12 +60,12 @@ class BrowserWindowManager {
       defaultHeight: 0,
     });
 
-    if (this.config.clearStorageData) {
+    if (this.config.storage.clearData) {
       // Every profile owns its own partition, so clearing only the startup one
       // left each profile's cookies and tokens on disk (#2866).
       await clearStorageForPartitions(
-        collectPartitionsToClear(this.config.partition, this.profilesManager),
-        this.config.clearStorageData,
+        collectPartitionsToClear(this.config.app.partition, this.profilesManager),
+        this.config.storage.clearData,
         "on startup"
       );
     }
@@ -115,13 +115,13 @@ class BrowserWindowManager {
       backgroundColor: nativeTheme.shouldUseDarkColors ? "#302a75" : "#fff",
 
       show: false,
-      autoHideMenuBar: this.config.menubar === "auto",
+      autoHideMenuBar: this.config.window.menubar === "auto",
       icon: this.iconChooser ? this.getIconImage(this.iconChooser.getFile()) : undefined,
-      frame: this.config.frame,
+      frame: this.config.window.frame,
       ...titleBarWindowOptions(this.config, nativeTheme.shouldUseDarkColors),
 
       webPreferences: {
-        partition: this.config.partition,
+        partition: this.config.app.partition,
         preload: path.join(__dirname, "..", "browser", "preload.js"),
         plugins: true,
         spellcheck: true,
@@ -302,16 +302,16 @@ class BrowserWindowManager {
     return async (e, data) => {
       this.hasIncomingCall = true;
       this.incomingCallWebContents = e?.sender ?? null;
-      if (this.config.incomingCallCommand) {
+      if (this.config.incomingCalls?.command) {
         this.handleOnIncomingCallEnded();
         const commandArgs = [
-          ...this.config.incomingCallCommandArgs,
+          ...this.config.incomingCalls.commandArgs,
           this.sanitizeCommandArg(data.caller),
           this.sanitizeCommandArg(data.text),
           this.sanitizeCommandArg(data.image),
         ];
         this.incomingCallCommandProcess = spawn(
-          this.config.incomingCallCommand,
+          this.config.incomingCalls.command,
           commandArgs
         );
         this.incomingCallCommandProcess.on('error', (err) => {
@@ -319,7 +319,7 @@ class BrowserWindowManager {
           this.incomingCallCommandProcess = null;
         });
       }
-      if (this.config.enableIncomingCallToast) {
+      if (this.config.incomingCalls?.toast) {
         this.incomingCallToast.show(data);
       }
       app.emit('teams-incoming-call-started', data?.details);
@@ -355,7 +355,7 @@ class BrowserWindowManager {
       this.incomingCallCommandProcess.kill("SIGTERM");
       this.incomingCallCommandProcess = null;
     }
-    if (this.config.enableIncomingCallToast) {
+    if (this.config.incomingCalls?.toast) {
       this.incomingCallToast.hide();
     }
   }

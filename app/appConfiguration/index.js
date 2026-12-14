@@ -92,8 +92,8 @@ class AppConfiguration {
 
   get themeSelection() {
     return this.#themeSelection ?? {
-      cssName: this.startupConfig.customCSSName ?? this.startupConfig.appearance?.cssName ?? "",
-      cssLocation: this.startupConfig.customCSSLocation ?? this.startupConfig.appearance?.cssLocation ?? "",
+      cssName: this.startupConfig.appearance?.cssName ?? "",
+      cssLocation: this.startupConfig.appearance?.cssLocation ?? "",
     };
   }
 
@@ -115,7 +115,7 @@ class AppConfiguration {
     const before = JSON.stringify(data);
     const appearance = data.appearance ?? {};
     if (selection === null) {
-      const cssLocation = appearance.cssLocation ?? data.customCSSLocation ?? this.themeSelection.cssLocation;
+      const cssLocation = appearance.cssLocation ?? this.themeSelection.cssLocation;
       if (typeof cssLocation !== "string" || !cssLocation) {
         throw new Error("No custom CSS file is configured");
       }
@@ -131,7 +131,7 @@ class AppConfiguration {
     }
     this.#themeSelection = {
       cssName: appearance.cssName,
-      cssLocation: appearance.cssLocation ?? data.customCSSLocation ?? this.themeSelection.cssLocation,
+      cssLocation: appearance.cssLocation ?? this.themeSelection.cssLocation,
     };
     return changed;
   }

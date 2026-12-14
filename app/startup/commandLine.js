@@ -68,8 +68,8 @@ class CommandLineManager {
     }
 
     // Proxy configuration
-    if (config.proxyServer) {
-      app.commandLine.appendSwitch("proxy-server", config.proxyServer);
+    if (config.network.proxyServer) {
+      app.commandLine.appendSwitch("proxy-server", config.network.proxyServer);
     }
 
     // Custom WM_CLASS for Linux window managers.
@@ -79,20 +79,20 @@ class CommandLineManager {
     // XDG App ID is set via app.setDesktopName(), so calling setName() alone
     // no longer reaches either compositor. Set both so --class propagates to
     // X11 WM_CLASS and Wayland wayland_app_id consistently (#2383).
-    if (config.class) {
-      console.info("Setting WM_CLASS property to custom value " + config.class);
-      app.setName(config.class);
-      app.setDesktopName(`${config.class}.desktop`);
+    if (config.window.class) {
+      console.info("Setting WM_CLASS property to custom value " + config.window.class);
+      app.setName(config.window.class);
+      app.setDesktopName(`${config.window.class}.desktop`);
     }
 
     // Authentication server whitelist for SSO
     app.commandLine.appendSwitch(
       "auth-server-whitelist",
-      config.authServerWhitelist
+      config.auth.serverWhitelist
     );
 
     // GPU acceleration settings
-    if (config.disableGpu) {
+    if (config.performance.disableGpu) {
       console.info("Disabling GPU support...");
       app.commandLine.appendSwitch("disable-gpu");
       app.commandLine.appendSwitch("disable-gpu-compositing");
@@ -111,7 +111,7 @@ class CommandLineManager {
       console.info("[macOS] Performance optimizations disabled (media.macPerformanceMode is false)");
       return;
     }
-    if (config.disableGpu) {
+    if (config.performance.disableGpu) {
       return;
     }
     console.info("[macOS] Enabling native hardware and rendering optimizations");
@@ -206,12 +206,12 @@ class CommandLineManager {
     //    Native Wayland auto-disables GPU to prevent blank windows.
     //    XWayland with optimizations keeps GPU enabled for camera support (#2169).
     if (config.disableGpuExplicitlySet) {
-      console.info(`[Wayland] Respecting user's disableGpu setting: ${config.disableGpu}`);
+      console.info(`[Wayland] Respecting user's disableGpu setting: ${config.performance.disableGpu}`);
     } else if (xwaylandOptimizations) {
       console.info("[Wayland] XWayland mode: keeping GPU enabled");
     } else {
       console.info("[Wayland] Disabling GPU composition (default)");
-      config.disableGpu = true;
+      config.performance.disableGpu = true;
     }
 
     // 3. Fake media UI: needed for screen sharing (#2217), but breaks camera
@@ -222,8 +222,8 @@ class CommandLineManager {
   }
 
   static addElectronCLIFlags(config) {
-    if (Array.isArray(config.electronCLIFlags)) {
-      for (const flag of config.electronCLIFlags) {
+    if (Array.isArray(config.performance.electronCLIFlags)) {
+      for (const flag of config.performance.electronCLIFlags) {
         if (typeof flag === "string") {
           console.debug(`Adding electron CLI flag '${flag}'`);
           app.commandLine.appendSwitch(flag);

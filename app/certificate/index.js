@@ -13,7 +13,7 @@
 exports.onAppCertificateError = function onAppCertificateError(arg) {
   if (arg.error === "net::ERR_CERT_AUTHORITY_INVALID") {
     let unknownIssuerCert = getCertIssuer(arg.certificate);
-    const fingerprints = arg.config.customCACertsFingerprints || [];
+    const fingerprints = arg.config.auth?.customCACertificateFingerprints || [];
     if (
       fingerprints.includes(
         unknownIssuerCert.fingerprint
@@ -73,7 +73,7 @@ exports.installCertificateVerifyProc = function installCertificateVerifyProc(
   app,
   defaultSession,
 ) {
-  const fingerprints = config.customCACertsFingerprints || [];
+  const fingerprints = config.auth?.customCACertificateFingerprints || [];
   if (fingerprints.length === 0) {
     return;
   }

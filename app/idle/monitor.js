@@ -120,7 +120,7 @@ class IdleMonitor {
     }
 
     let systemIdleState = powerMonitor.getSystemIdleState(
-      this.#config.appIdleTimeout
+      this.#config.idleDetection.timeout
     );
     let idleTime = powerMonitor.getSystemIdleTime();
 
@@ -131,18 +131,18 @@ class IdleMonitor {
       const mutterIdleSeconds = await this.#mutterIdleTime.getIdleSeconds();
       if (mutterIdleSeconds !== null && mutterIdleSeconds > idleTime) {
         idleTime = mutterIdleSeconds;
-        if (idleTime >= this.#config.appIdleTimeout) {
+        if (idleTime >= this.#config.idleDetection.timeout) {
           systemIdleState = IdleMonitor.#SYSTEM_STATE_IDLE;
         }
       }
     }
 
     const logDetails = () => `IdleTimeout: ${
-        this.#config.appIdleTimeout
+        this.#config.idleDetection.timeout
       }s, IdleTimeoutPollInterval: ${
-        this.#config.appIdleTimeoutCheckInterval
+        this.#config.idleDetection.checkInterval.detectIdle
       }s, ActiveCheckPollInterval: ${
-        this.#config.appActiveCheckInterval
+        this.#config.idleDetection.checkInterval.detectActive
       }s, IdleTime: ${idleTime}s, IdleState: '${systemIdleState}'`;
 
     if (systemIdleState === IdleMonitor.#SYSTEM_STATE_ACTIVE) {

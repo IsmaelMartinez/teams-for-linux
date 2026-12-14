@@ -5,7 +5,6 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { applyRenamedOptions } = require("../../app/config/renames");
 
 const configModulePath = require.resolve("../../app/config");
 const storeModulePath = require.resolve("electron-store");
@@ -17,8 +16,7 @@ let originalStoreModule;
 const watchedConfigs = new WeakSet();
 
 // Keep the configuration parser and electron-store outside these filesystem
-// tests. The actual rename projection is retained so restart compatibility with
-// both supported config spellings is tested rather than assumed.
+// tests. Supply the canonical appearance namespace used at runtime.
 function loadConfig(configPath) {
   let raw = {};
   try {
@@ -29,8 +27,6 @@ function loadConfig(configPath) {
   }
   const config = {
     ...raw,
-    customCSSName: raw.customCSSName ?? "",
-    customCSSLocation: raw.customCSSLocation ?? "",
     appearance: {
       cssName: "",
       cssLocation: "",
@@ -38,8 +34,7 @@ function loadConfig(configPath) {
       ...(raw.appearance && typeof raw.appearance === "object" ? raw.appearance : {}),
     },
   };
-  applyRenamedOptions(config, { file: raw });
-  if (raw.watchConfigFile && fs.existsSync(path.join(configPath, "config.json"))) watchedConfigs.add(config);
+  if (raw.development?.watchConfigFile && fs.existsSync(path.join(configPath, "config.json"))) watchedConfigs.add(config);
   return config;
 }
 loadConfig.getConfigFilePath = (configPath) => path.join(configPath, "config.json");
@@ -116,17 +111,14 @@ describe("AppConfiguration theme selection persistence", () => {
     assert.strictEqual(fs.readFileSync(config.configFilePath, "utf8"), contents);
   });
 
-  it("retains aliases verbatim and persists canonical values that win after restart", () => {
-    const original = { customCSSName: "compactLight", customCSSLocation: "/legacy/direct.css", followSystemTheme: true };
+  it("ignores removed CSS keys without deleting them from the user file", () => {
+    const original = { customCSSName: "compactLight", customCSSLocation: "/legacy/direct.css" };
     writeConfig(original);
     const config = createConfiguration();
-    assert.deepStrictEqual(config.themeSelection, { cssName: "compactLight", cssLocation: "/legacy/direct.css" });
+    assert.deepStrictEqual(config.themeSelection, { cssName: "", cssLocation: "" });
     config.setThemeSelection("custom:glass-dark");
-    assert.deepStrictEqual(readConfig(), {
-      ...original,
-      appearance: { cssName: "custom:glass-dark" },
-    });
-    assert.deepStrictEqual(createConfiguration().themeSelection, { cssName: "custom:glass-dark", cssLocation: "/legacy/direct.css" });
+    assert.deepStrictEqual(readConfig(), { ...original, appearance: { cssName: "custom:glass-dark" } });
+    assert.deepStrictEqual(createConfiguration().themeSelection, { cssName: "custom:glass-dark", cssLocation: "" });
   });
 
   it("switches from built-in to custom and back without mutating startup CSS", () => {
@@ -280,12 +272,12 @@ describe("AppConfiguration theme selection persistence", () => {
   });
 
   it("distinguishes a requested config watcher from an actually installed watcher", () => {
-    writeConfig({ watchConfigFile: true });
+    writeConfig({ development: { watchConfigFile: true } });
     const config = createConfiguration();
-    assert.strictEqual(config.startupConfig.watchConfigFile, true);
+    assert.strictEqual(config.startupConfig.development.watchConfigFile, true);
     assert.strictEqual(config.isWatchingConfigFile, true);
     watchedConfigs.delete(config.startupConfig);
-    assert.strictEqual(config.startupConfig.watchConfigFile, true);
+    assert.strictEqual(config.startupConfig.development.watchConfigFile, true);
     assert.strictEqual(config.isWatchingConfigFile, false);
   });
 });

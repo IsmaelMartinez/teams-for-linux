@@ -55,7 +55,7 @@ after(() => {
 
 describe('BrowserWindowManager.createNewBrowserWindow', () => {
 	it('sets a minimum size so a tiny restored size cannot stick (#2996)', () => {
-		const manager = new BrowserWindowManager({ config: { menubar: 'auto', partition: 'persist:teams-4-linux' } });
+		const manager = new BrowserWindowManager({ config: { window: { menubar: 'auto' }, app: { partition: 'persist:teams-4-linux' } } });
 		manager.createNewBrowserWindow({ x: 0, y: 0, width: 1, height: 1 });
 
 		assert.strictEqual(createdOptions.width, 1);
@@ -206,7 +206,7 @@ describe('BrowserWindowManager incoming call routing', () => {
 });
 
 describe('BrowserWindowManager integrated title bar overlay', () => {
-	const integrated = { frame: true, window: { titleBar: 'integrated' } };
+	const integrated = { window: { frame: true, titleBar: 'integrated' } };
 	const update = (height) => ({ height, color: '#1f1f1f', symbolColor: '#ffffff' });
 
 	function setup(config, profilesManager) {
