@@ -1,3 +1,5 @@
+"use strict";
+
 const ReactHandler = require("./reactHandler");
 
 // Bounded retry: stop polling instead of polling forever when Teams never

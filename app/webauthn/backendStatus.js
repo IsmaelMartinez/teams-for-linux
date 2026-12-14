@@ -1,3 +1,5 @@
+"use strict";
+
 // app/webauthn/backendStatus.js
 
 /**
