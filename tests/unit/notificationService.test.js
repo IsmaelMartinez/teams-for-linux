@@ -98,6 +98,7 @@ function makeService(fetch, options = {}) {
 		windowMissing = false,
 		windowDestroyed = false,
 		soundPlayer = null,
+		systemDnd,
 	} = options;
 	const window = {
 		webContents: {
@@ -119,6 +120,7 @@ function makeService(fetch, options = {}) {
 		{ appPath: '/app', defaultNotificationUrgency: 'normal', ...config },
 		mainWindow,
 		() => 1,
+		systemDnd,
 	);
 	service.initialize();
 	return service;
@@ -488,5 +490,45 @@ describe('NotificationService muted profiles (ADR-020 Phase 2)', () => {
 		assert.deepStrictEqual(played, []);
 		assert.strictEqual(notifications[0].options.silent, true);
 		assert.strictEqual(notifications[0].shown, true);
+	});
+});
+
+describe('NotificationService system Do Not Disturb', () => {
+	let originalConsoleDebug;
+	let played;
+	const soundPlayer = { play: async (file) => played.push(file) };
+	const play = () =>
+		handlers.get('play-notification-sound')({}, { type: 'new-message' });
+	const dnd = (inhibited) => ({ isInhibited: async () => inhibited });
+	const optIn = { notifications: { sound: { respectSystemDnd: true } } };
+
+	beforeEach(() => {
+		installElectronMock();
+		played = [];
+		originalConsoleDebug = console.debug;
+		console.debug = () => {};
+	});
+
+	afterEach(() => {
+		console.debug = originalConsoleDebug;
+		cleanupElectronMock();
+	});
+
+	it('skips the sound when the option is on and DND is on', async () => {
+		makeService(async () => {}, { soundPlayer, config: optIn, systemDnd: dnd(true) });
+		await play();
+		assert.deepStrictEqual(played, []);
+	});
+
+	it('plays the sound when the option is on and DND is off', async () => {
+		makeService(async () => {}, { soundPlayer, config: optIn, systemDnd: dnd(false) });
+		await play();
+		assert.strictEqual(played.length, 1);
+	});
+
+	it('ignores DND when the option is off', async () => {
+		makeService(async () => {}, { soundPlayer, systemDnd: dnd(true) });
+		await play();
+		assert.strictEqual(played.length, 1);
 	});
 });
