@@ -45,6 +45,25 @@ describe("modifyConstraintsSafely", () => {
     assert.equal(result.audio.autoGainControl, false);
   });
 
+  // Copilot on #3361: the browser reads inherited and non-enumerable
+  // dictionary members, so the copy must keep a deviceId set either way.
+  test("keeps inherited and non-enumerable members such as deviceId in the copy", () => {
+    const inherited = Object.create(Object.freeze({ deviceId: { exact: "mic-from-prototype" } }));
+    inherited.autoGainControl = true;
+    const hidden = { autoGainControl: true };
+    Object.defineProperty(hidden, "deviceId", { value: { exact: "mic-non-enumerable" }, enumerable: false });
+    for (const [audio, expected] of [[inherited, "mic-from-prototype"], [hidden, "mic-non-enumerable"]]) {
+      const constraints = Object.freeze({ audio: Object.freeze(audio), video: Object.freeze({ width: 640 }) });
+      const result = modifyConstraintsSafely(
+        (c) => setConstraint(c.audio, "autoGainControl", false),
+        constraints,
+      );
+      assert.equal(result.audio.autoGainControl, false);
+      assert.deepEqual(result.audio.deviceId, { exact: expected });
+      assert.deepEqual(result.video, { width: 640 });
+    }
+  });
+
   test("passes the constraints on as given when even a copy cannot be changed", () => {
     const warn = console.warn;
     const warnings = [];
