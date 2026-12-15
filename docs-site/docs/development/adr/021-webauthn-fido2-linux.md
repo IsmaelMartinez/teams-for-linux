@@ -58,6 +58,10 @@ Two constraints shaped it. The page must be a real HTTPS load of the requesting 
 
 Costs: a browser window appears during sign-in, a Chromium browser must be installed, and registration is not covered (passkeys are added in a browser). The virtual authenticator used by the integration test bypasses Chromium's TLS check, so the certificate constraint above is only covered by a real authenticator.
 
+### Addendum (2026-12): tokens without ClientPin
+
+Issue #3352: a token can advertise user verification without CTAP ClientPin (cable-uhid-bridge verifies on the phone), and `fido2-assert -v` then fails asking for a PIN before GetAssertion. Before a ceremony the handler reads `fido2-token -I` for the device it will use (`deviceHasClientPin`). For a get request on a token without ClientPin it asks for no PIN and runs `fido2-assert` with `-t uv=true -t pin=false`, on that same device. If `fido2-token -I` fails, the token is assumed to have a ClientPin. Registration is unchanged (`fido2-cred -M -v` asks for a PIN only when the key requires one), and the touch prompt is shown for every key.
+
 ## Erratum (2026-11-26)
 
 The root cause above overstates the gap: Electron's native WebAuthn did work with user-verifying (biometric) USB keys on Linux over hidraw, with no PIN asked, as reported in [#3261](https://github.com/IsmaelMartinez/teams-for-linux/issues/3261). What is missing is any UI for PIN entry, phone flows and cancel. The renderer gate therefore keeps native WebAuthn when a FIDO device is plugged in and hides it only when nothing can answer.

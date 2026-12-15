@@ -246,10 +246,10 @@ async function handleWebauthnRequest(operation, event, options) {
   if (backend === "browser") return handleBrowserRequest(operation, event.sender, origin, options, startedAt);
 
   try {
-    // Determine if UV is required (PIN will be needed). A get with no
-    // allowCredentials also needs the PIN: the discoverable flow lists the
-    // key's resident credentials via credential management, which is PIN-gated
-    // on most keys regardless of what userVerification asks for.
+    // UV may be required by the page without the token exposing CTAP ClientPin
+    // (e.g. cable-uhid-bridge: uv on the phone, not a USB PIN). Discoverable
+    // gets without allowCredentials still need ClientPin on most keys for
+    // credential management listing.
     const uvRequired = operation === "create"
       ? options.authenticatorSelection?.userVerification === "required"
       : options.userVerification === "required";
@@ -264,6 +264,7 @@ async function handleWebauthnRequest(operation, event, options) {
     // wait stops well before that and leaves time for the PIN and the touch.
     const insertDeadline = Date.now() + 60_000;
     let insertPrompt = null;
+    let devicePath = null;
     try {
       while ((await fido2Backend.discoverDevices()).length === 0) {
         if (Date.now() >= insertDeadline) throw new Error(fido2Backend.NO_DEVICE_MESSAGE);
@@ -273,15 +274,20 @@ async function handleWebauthnRequest(operation, event, options) {
       // A Cancel that lands while discovery itself is running never reaches
       // the sleep above, so check once more before asking for the PIN.
       abortController.signal.throwIfAborted();
+      const devices = await fido2Backend.discoverDevices();
+      devicePath = devices[0];
     } catch (err) {
       throw err.name === "AbortError" ? new Error(fido2Backend.CANCELLED_MESSAGE) : err;
     } finally {
       insertPrompt?.dismiss();
     }
 
+    const useClientPin = await fido2Backend.deviceHasClientPin(devicePath, abortController.signal);
+    const needsPin = discoverableGet || (uvRequired && useClientPin);
+
     let preCollectedPin = null;
-    if (uvRequired || discoverableGet) {
-      log.info("[WEBAUTHN] Collecting PIN upfront", { uvRequired, discoverableGet });
+    if (needsPin) {
+      log.info("[WEBAUTHN] Collecting PIN upfront", { uvRequired, discoverableGet, useClientPin });
       const pinStartedAt = Date.now();
       preCollectedPin = await collectPin(event.sender);
       pinMs = Date.now() - pinStartedAt;
@@ -291,6 +297,9 @@ async function handleWebauthnRequest(operation, event, options) {
     // From here the fido2 tool blocks on the user-presence check with no
     // output of its own, so the prompt spans the whole call and is dismissed
     // in `finally` on success, failure, cancel, or the backend's 60s timeout.
+    // It is shown for every key, including a UV-only one without ClientPin: a
+    // key with no window of its own has this Cancel as the only way to stop the
+    // request, and a second window is the smaller cost.
     const prompt = showTouchPrompt(() => abortController.abort());
     const backendOptions = {
       ...options,
@@ -301,6 +310,7 @@ async function handleWebauthnRequest(operation, event, options) {
       origin,
       topOrigin: senderOrigin,
       preCollectedPin,
+      useClientPin,
       abortSignal: abortController.signal,
     };
 
