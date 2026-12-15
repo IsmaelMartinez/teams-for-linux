@@ -98,7 +98,8 @@ function setupScreenSharing(selectedSource) {
 // `loadTargetWebContents` — the originating profile view — never the root
 // window, which is a different profile. Profile views previously had no
 // handler at all; see profileWindowOpenPolicy.js for what is deliberately
-// still left on Electron's default and why.
+// still left on Electron's default and why. Popups on untrusted sites open in
+// the default browser instead of sharing the profile's session.
 function bindWindowOpenHandler(targetWebContents, loadTargetWebContents, activate) {
   installProfileWindowOpenHandler(targetWebContents, {
     config,
@@ -106,6 +107,9 @@ function bindWindowOpenHandler(targetWebContents, loadTargetWebContents, activat
     activate,
     allowsLoad: (url) => navigationGuard.allowsLoad(url),
     interceptAuthPopup: (url) => interceptProfileAuthPopup(loadTargetWebContents, url),
+    isTrustedLink: sharesTeamsSession,
+    openExternally: (url) => openInBrowser({ url }),
+    onBlocked: showBlockedNavigationDialog,
   });
 }
 
