@@ -1,6 +1,7 @@
 const { WebContentsView, dialog, ipcMain, shell } = require("electron");
 const path = require("node:path");
-const { isM365AppUrl, launchKeyOf } = require("./m365Urls");
+const { launchKeyOf } = require("./launchKey");
+const { isInAppHostUrl } = require("../mainAppWindow/inAppWindowPolicy");
 const { registerAppTabContents } = require("./registry");
 const { isSafeExternalUrl } = require("../helpers/externalUrl");
 const { isAuthLoginUrl } = require("../helpers/teamsHosts");
@@ -76,6 +77,7 @@ function defaultOpenExternal(url) {
  */
 class AppTabsManager {
   #window;
+  #hosts;
   #userAgent;
   #tabs = []; // { id, launchKey, view, title, favicon }
   #activeId = TEAMS_TAB_ID;
@@ -91,7 +93,9 @@ class AppTabsManager {
 
   /**
    * @param {Electron.BrowserWindow} window - The main Teams window
-   * @param {{ userAgent?: string, openExternal?: (url: string) => void }} options
+   * @param {{ hosts?: Set<string>, userAgent?: string, openExternal?: (url: string) => void }} options
+   *   hosts is urlHandling.inAppHosts (from buildInAppHosts): links to these
+   *   hosts open as tabs, and only their pages may open popups from a tab.
    *   openExternal opens a link that leaves the app, honouring the configured
    *   URL handler (urlHandling.defaultHandler). Defaults to shell.openExternal.
    * @param {() => boolean} [options.quitsOnClose] - Whether closing the window
@@ -99,8 +103,9 @@ class AppTabsManager {
    * @param {() => void} [options.onQuitCancelled] - Called when the user keeps
    *   a tab with unsaved work open, so the quit that was under way is undone.
    */
-  constructor(window, { userAgent, openExternal, quitsOnClose, onQuitCancelled } = {}) {
+  constructor(window, { hosts, userAgent, openExternal, quitsOnClose, onQuitCancelled } = {}) {
     this.#window = window;
+    this.#hosts = hosts ?? new Set();
     this.#userAgent = userAgent;
     this.#openExternal = openExternal ?? defaultOpenExternal;
     this.#quitsOnClose = quitsOnClose ?? (() => false);
@@ -419,31 +424,49 @@ class AppTabsManager {
 
   // --- Links opened from inside an app tab --------------------------------
 
-  // Further Microsoft 365 links open as tabs too. Sign-in popups (an app
-  // confirming the account, e.g. Word's OneDrive file picker) and about:blank
-  // popups (Outlook's pop-out compose) open as their own window: the app
-  // script needs the window.open handle back, and sharing the session lets a
-  // sign-in popup complete silently. Everything else goes to the browser.
+  // Links to the listed hosts (urlHandling.inAppHosts) open as tabs too.
+  // Sign-in popups (an app confirming the account, e.g. Word's OneDrive file
+  // picker) and about:blank popups (Outlook's pop-out compose) open as their
+  // own window: the app script needs the window.open handle back, and sharing
+  // the session lets a sign-in popup complete silently. Everything else goes
+  // to the browser.
   #attachWindowOpenPolicy(webContents) {
     webContents.setWindowOpenHandler((details) => {
       const url = details?.url ?? "";
       if (isAuthLoginUrl(url) || url === "about:blank" || url.startsWith("about:blank#")) {
         return {
           action: "allow",
-          overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 1000, height: 760 },
+          overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 1000, height: 760, show: false },
         };
       }
-      if (isM365AppUrl(url)) {
+      if (isInAppHostUrl(this.#hosts, url)) {
         this.open(url);
         return { action: "deny" };
       }
       this.#openExternal(url);
       return { action: "deny" };
     });
-    // Popups inherit the tab's safe webPreferences; give them the same policy.
-    webContents.on("did-create-window", (child) => {
-      this.#attachWindowOpenPolicy(child.webContents);
-    });
+    webContents.on("did-create-window", (child, details) => this.#adoptPopup(child, details));
+  }
+
+  // At open time Electron does not say which frame called window.open, so
+  // the popup starts hidden and its opener is checked here: only a page on a
+  // listed host may open one, never a frame embedded from elsewhere (or a
+  // noopener link, which has no opener to report back to). A refused popup is
+  // closed before it is shown, and a page URL it was opened on goes to the
+  // browser. Accepted popups inherit the tab's safe webPreferences and get
+  // the same policy.
+  #adoptPopup(child, details) {
+    const opener = child.webContents.opener;
+    if (!opener || !isInAppHostUrl(this.#hosts, opener.origin)) {
+      console.warn("[APP_TABS] Closed a popup opened by a frame outside urlHandling.inAppHosts");
+      child.destroy();
+      const url = details?.url ?? "";
+      if (/^https?:\/\//i.test(url)) this.#openExternal(url);
+      return;
+    }
+    this.#attachWindowOpenPolicy(child.webContents);
+    child.show();
   }
 
   // --- Keyboard ------------------------------------------------------------
@@ -520,4 +543,4 @@ class AppTabsManager {
   }
 }
 
-module.exports = { AppTabsManager, TAB_BAR_HEIGHT, isM365AppUrl, tabShortcutOf };
+module.exports = { AppTabsManager, TAB_BAR_HEIGHT, tabShortcutOf };

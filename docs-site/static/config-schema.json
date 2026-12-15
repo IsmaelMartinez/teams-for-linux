@@ -1,7 +1,7 @@
 {
   "$generatedBy": "scripts/generateConfigDocs.js",
   "source": "app/config/options.js",
-  "optionCount": 30,
+  "optionCount": 31,
   "options": [
     {
       "name": "dbusControl",
@@ -1271,6 +1271,23 @@
           "type": "array",
           "default": [],
           "description": "Hostnames whose popups open as in-app windows sharing the session, instead of in the default browser: popups to these hosts and about:blank popups opened by their pages (e.g. Outlook's pop-out compose). For loading another web app through app.url, e.g. ['outlook.office.com', 'outlook.cloud.microsoft']. Exact bare hostnames only; empty by default."
+        }
+      ]
+    },
+    {
+      "name": "appTabs",
+      "type": "object",
+      "default": {
+        "enabled": false
+      },
+      "description": "In-app tabs (see ADR-038). With enabled set to true, a link to a host listed in urlHandling.inAppHosts opens as a tab in a tab bar at the top of the main window, sharing the Teams sign-in, instead of as a separate window. Does nothing while urlHandling.inAppHosts is empty.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": false,
+          "description": "Open links to urlHandling.inAppHosts as tabs in the main window instead of separate windows. Off by default."
         }
       ]
     },

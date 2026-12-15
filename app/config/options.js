@@ -1073,6 +1073,22 @@ module.exports = {
         },
         applyMode: "restart",
       },
+      appTabs: {
+        default: {
+          enabled: false,
+        },
+        describe:
+          "In-app tabs (see ADR-038). With enabled set to true, a link to a host listed in urlHandling.inAppHosts opens as a tab in a tab bar at the top of the main window, sharing the Teams sign-in, instead of as a separate window. Does nothing while urlHandling.inAppHosts is empty.",
+        type: "object",
+        fields: {
+          "enabled": {
+            type: "boolean",
+            describe:
+              "Open links to urlHandling.inAppHosts as tabs in the main window instead of separate windows. Off by default.",
+          },
+        },
+        applyMode: "restart",
+      },
       incomingCalls: {
         default: {
           toast: false,

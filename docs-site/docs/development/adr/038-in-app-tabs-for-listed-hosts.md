@@ -27,12 +27,12 @@ Add **opt-in in-app tabs**: when enabled, a URL on a host the user listed in `ur
 
 The work lands in three steps:
 
-1. **`urlHandling.inAppHosts` and its classifier**, carried upstream by #3203 as it stands (child windows for listed hosts).
+1. **`urlHandling.inAppHosts` and its classifier** (child windows for listed hosts, #3203). Carried in PR #3314 from fabiosammy/teams-for-linux#1, with its author kept, as the maintainer asked once that PR stalled.
 2. **Tabs on top of it, in PR #3314.** This covers:
-   - the `tab` result and `appTabs.enabled`
-   - multi-account ownership and the shared layout
-   - the navigation, popup and permission limits below
-   - the user close that waits for `beforeunload`, already in the PR with unit tests
+   - the `tab` result and `appTabs.enabled` (done: the built-in Microsoft 365 host list is gone, and tabs open only for listed hosts)
+   - the popup and permission limits below (done)
+   - the user close that waits for `beforeunload` (done, with unit tests)
+   - multi-account ownership and the shared layout, and the navigation limits (to do)
 3. **Sleep and keep-awake, as a follow-up PR.** This covers `appTabs.unloadHiddenAfterMinutes`, `appTabs.keepAwakeHosts`, the per-tab toggle and its store, as described under Memory. Until it lands, tabs stay loaded until the user closes them, and the README says so.
 
 ### Configuration

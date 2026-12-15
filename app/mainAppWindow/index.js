@@ -30,7 +30,7 @@ const { isHttpsUrl } = require("../profilesManager");
 const os = require("node:os");
 const path = require("node:path");
 const { installProfileWindowOpenHandler } = require("./profileWindowOpenPolicy");
-const { buildInAppHosts, isInAppPopup } = require("./inAppWindowPolicy");
+const { buildInAppHosts, isInAppPopup, classifyInAppPopup } = require("./inAppWindowPolicy");
 const { reloadIfSignedOut } = require("./signOutReload");
 const { createAuthRecovery } = require("./authRecovery");
 const { isSafeExternalUrl, schemeOf } = require("../helpers/externalUrl");
@@ -44,7 +44,8 @@ const {
 const { keepMsalEncryptionCookiePersistent } = require("./msalCookiePersistence");
 const { isUrlPreviewRequest } = require("./urlPreviewBlock");
 const { openHiddenAuthWindow } = require("./hiddenAuthWindow");
-const { AppTabsManager, isM365AppUrl } = require("../appTabs");
+const { AppTabsManager } = require("../appTabs");
+const { setAppTabHosts } = require("../appTabs/registry");
 const { createNavigationGuard } = require("../security/navigationGuard");
 const {
   inAppLinkWindowOptions,
@@ -1231,7 +1232,15 @@ function onNewWindow(details) {
   // Returning here also keeps listed pop-outs from bumping
   // aboutBlankRequestCount, which drives the silent sign-in recovery in
   // onBeforeRequestHandler: a counted pop-out would divert the next request.
-  if (isInAppPopup(inAppHosts, details.url, window.webContents.mainFrame.origin)) {
+  // With appTabs.enabled, a listed page opens as a tab instead of a window.
+  const inApp = classifyInAppPopup(inAppHosts, details.url, window.webContents.mainFrame.origin, {
+    tabs: Boolean(appTabs),
+  });
+  if (inApp === "tab") {
+    appTabs.open(details.url);
+    return { action: "deny" };
+  }
+  if (inApp === "child-window") {
     return inAppPopupResponse();
   }
 
@@ -1261,11 +1270,6 @@ function onNewWindow(details) {
     // consent and step-up prompts, adding an account) keep the original
     // open-externally behaviour via secureOpenLink below.
     triggerPopupRecovery('Direct login popup intercepted');
-    return { action: "deny" };
-  } else if (appTabs && isM365AppUrl(details.url)) {
-    // App launcher links (Outlook, Word, OneDrive, ...) open as tabs in the
-    // app tab bar, sharing the Teams sign-in, instead of the default browser.
-    appTabs.open(details.url);
     return { action: "deny" };
   }
 
@@ -1334,6 +1338,29 @@ function onWindowClosed() {
   app.quit();
 }
 
+// In-app tabs (appTabs.enabled, ADR-038) for the hosts in urlHandling.inAppHosts,
+// or null when they are off and listed hosts open as child windows instead.
+function createAppTabs() {
+  if (!config.appTabs?.enabled) return null;
+  if (inAppHosts.size === 0) {
+    console.warn("[APP_TABS] appTabs.enabled is set but urlHandling.inAppHosts is empty, so no link opens as a tab");
+    return null;
+  }
+  setAppTabHosts(inAppHosts);
+  const tabs = new AppTabsManager(window, {
+    hosts: inAppHosts,
+    userAgent: config.chromeUserAgent,
+    // Links leaving an app tab honour urlHandling.defaultHandler, as Teams' do.
+    openExternal: (url) => openInBrowser({ url }),
+    // Quitting asks tabs with unsaved work first; Stay undoes the quit.
+    quitsOnClose: () => Boolean(menus?.quitsOnClose()),
+    onQuitCancelled: () => menus?.cancelQuit(),
+  });
+  // Quit (Clear Storage) asks the app tabs before deleting anything.
+  if (menus) menus.confirmTabsClosed = () => tabs.closeAllForQuit();
+  return tabs;
+}
+
 function addEventHandlers() {
   customBackgroundService.initializeCustomBGServiceURL();
 
@@ -1349,16 +1376,7 @@ function addEventHandlers() {
   });
 
   window.on("page-title-updated", onPageTitleUpdated);
-  appTabs = new AppTabsManager(window, {
-    userAgent: config.chromeUserAgent,
-    // Links leaving an app tab honour urlHandling.defaultHandler, as Teams' do.
-    openExternal: (url) => openInBrowser({ url }),
-    // Quitting asks tabs with unsaved work first; Stay undoes the quit.
-    quitsOnClose: () => Boolean(menus?.quitsOnClose()),
-    onQuitCancelled: () => menus?.cancelQuit(),
-  });
-  // Quit (Clear Storage) asks the app tabs before deleting anything.
-  if (menus) menus.confirmTabsClosed = () => appTabs.closeAllForQuit();
+  appTabs = createAppTabs();
   window.webContents.setWindowOpenHandler(onNewWindow);
   bindNavigationGuard(window.webContents);
   // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)
@@ -1484,7 +1502,14 @@ function adoptInAppChildWindow(child, details) {
   child.webContents.setWindowOpenHandler((childDetails) => {
     // An about:blank pop-out keeps its opener's origin, so this is the
     // in-app host for Outlook's compose window too.
-    if (isInAppPopup(inAppHosts, childDetails.url, child.webContents.mainFrame.origin)) {
+    const inApp = classifyInAppPopup(inAppHosts, childDetails.url, child.webContents.mainFrame.origin, {
+      tabs: Boolean(appTabs),
+    });
+    if (inApp === "tab") {
+      appTabs.open(childDetails.url);
+      return { action: "deny" };
+    }
+    if (inApp === "child-window") {
       return inAppPopupResponse();
     }
     if (/^https?:\/\//i.test(childDetails.url)) {

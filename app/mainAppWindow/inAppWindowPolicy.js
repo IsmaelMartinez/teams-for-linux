@@ -92,4 +92,35 @@ function isInAppPopup(hosts, url, openerUrl) {
   return hosts.has(hostOf(url));
 }
 
-module.exports = { buildInAppHosts, isInAppPopup };
+/**
+ * Whether a URL is an https page on one of the in-app hosts.
+ * @param {Set<string>} hosts - from buildInAppHosts
+ * @param {string} url
+ * @returns {boolean}
+ */
+function isInAppHostUrl(hosts, url) {
+  return typeof url === "string" && hosts.has(hostOf(url));
+}
+
+/**
+ * How a `window.open` request is presented when it stays in the app.
+ *
+ *   - "tab": a page on an in-app host, with in-app tabs on (appTabs.enabled).
+ *   - "child-window": a page on an in-app host with tabs off, or an
+ *     about:blank popup opened by a page on one. A tab cannot host a popup
+ *     that its opener writes into through window.opener (Outlook's pop-out
+ *     compose), so that one is always a window.
+ *   - null: not in-app; the caller's usual handling applies.
+ *
+ * @param {Set<string>} hosts - from buildInAppHosts
+ * @param {string} url - the requested popup URL
+ * @param {string} openerUrl - URL of the page calling window.open
+ * @param {{ tabs?: boolean }} [options]
+ * @returns {"tab"|"child-window"|null}
+ */
+function classifyInAppPopup(hosts, url, openerUrl, { tabs = false } = {}) {
+  if (!isInAppPopup(hosts, url, openerUrl)) return null;
+  return tabs && !isAboutBlank(url) ? "tab" : "child-window";
+}
+
+module.exports = { buildInAppHosts, isInAppPopup, isInAppHostUrl, classifyInAppPopup };

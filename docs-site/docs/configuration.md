@@ -832,6 +832,29 @@ The app can run Outlook on the web as a separate instance, with its own data dir
 
 Start it with `--user-data-dir=$HOME/.config/outlook-for-linux` so it keeps its own `config.json` beside your Teams one. Without `urlHandling.inAppHosts`, Outlook's pop-outs (pop-out compose, open in new window) are denied or sent to the default browser, which has no session.
 
+#### In-app tabs
+
+With `appTabs.enabled`, links to the hosts in `urlHandling.inAppHosts`, such as the apps in the Teams app launcher, open as tabs in a bar at the top of the main window instead of as separate windows. Tabs share the Teams sign-in. Hosts match exactly, so list each one you use, including your SharePoint tenant's:
+
+```json
+{
+  "urlHandling": {
+    "inAppHosts": [
+      "outlook.office.com",
+      "outlook.cloud.microsoft",
+      "m365.cloud.microsoft",
+      "contoso.sharepoint.com",
+      "contoso-my.sharepoint.com"
+    ]
+  },
+  "appTabs": { "enabled": true }
+}
+```
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `appTabs.enabled` | `boolean` | `false` | Open links to `urlHandling.inAppHosts` as tabs in the main window instead of separate windows. Does nothing while the list is empty. See [ADR-038](development/adr/038-in-app-tabs-for-listed-hosts) |
+
 ### Keyboard Shortcuts
 
 | Option | Type | Default | Description |

@@ -5,6 +5,8 @@ const assert = require('node:assert');
 const {
   buildInAppHosts,
   isInAppPopup,
+  isInAppHostUrl,
+  classifyInAppPopup,
 } = require('../../app/mainAppWindow/inAppWindowPolicy');
 const options = require('../../app/config/options');
 
@@ -103,5 +105,57 @@ describe('isInAppPopup', () => {
     const none = hosts();
     assert.strictEqual(isInAppPopup(none, 'about:blank', OUTLOOK), false);
     assert.strictEqual(isInAppPopup(none, OUTLOOK, OUTLOOK), false);
+  });
+});
+
+describe('classifyInAppPopup', () => {
+  const listed = hosts('outlook.office.com', 'contoso.sharepoint.com');
+  const TEAMS = 'https://teams.cloud.microsoft/';
+
+  it('opens a page on a listed host as a tab when tabs are on', () => {
+    assert.strictEqual(
+      classifyInAppPopup(listed, 'https://contoso.sharepoint.com/sites/x', TEAMS, { tabs: true }),
+      'tab'
+    );
+  });
+
+  it('opens the same page as a child window when tabs are off', () => {
+    assert.strictEqual(
+      classifyInAppPopup(listed, 'https://contoso.sharepoint.com/sites/x', TEAMS),
+      'child-window'
+    );
+  });
+
+  it('keeps an about:blank pop-out from a listed page a window, even with tabs on', () => {
+    assert.strictEqual(classifyInAppPopup(listed, 'about:blank', OUTLOOK, { tabs: true }), 'child-window');
+  });
+
+  it('leaves everything else to the usual handling', () => {
+    for (const [url, opener] of [
+      ['https://contoso-my.sharepoint.com/', TEAMS],
+      ['https://outlook.office.com.evil.example/', TEAMS],
+      ['http://outlook.office.com/', TEAMS],
+      ['about:blank', TEAMS],
+      ['about:blank#blocked', OUTLOOK],
+    ]) {
+      assert.strictEqual(classifyInAppPopup(listed, url, opener, { tabs: true }), null, url);
+    }
+  });
+
+  it('claims nothing with an empty list', () => {
+    assert.strictEqual(classifyInAppPopup(hosts(), OUTLOOK, TEAMS, { tabs: true }), null);
+  });
+});
+
+describe('isInAppHostUrl', () => {
+  const listed = hosts('outlook.office.com');
+
+  it('matches an https page on a listed host only', () => {
+    assert.strictEqual(isInAppHostUrl(listed, OUTLOOK), true);
+    assert.strictEqual(isInAppHostUrl(listed, 'https://outlook.office.com'), true);
+    assert.strictEqual(isInAppHostUrl(listed, 'http://outlook.office.com/'), false);
+    assert.strictEqual(isInAppHostUrl(listed, 'https://mail.outlook.office.com/'), false);
+    assert.strictEqual(isInAppHostUrl(listed, 'not a url'), false);
+    assert.strictEqual(isInAppHostUrl(listed, undefined), false);
   });
 });
