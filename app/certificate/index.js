@@ -17,13 +17,14 @@ exports.onAppCertificateError = function onAppCertificateError(arg) {
   if (arg.error === "net::ERR_CERT_AUTHORITY_INVALID") {
     const fingerprints = arg.config.customCACertsFingerprints || [];
     const chain = getChain(arg.certificate);
-    if (
-      findAllowlistedIssuer(chain, fingerprints) !== -1 &&
-      chain.every(isCurrentlyValid) &&
-      matchesHostname(chain[0], hostnameOf(arg.url))
-    ) {
+    const refusal = checkAllowlistedChain(chain, fingerprints, hostnameOf(arg.url));
+    if (refusal === null) {
       arg.event.preventDefault();
       arg.callback(true);
+    } else if (refusal !== "not-allowlisted") {
+      // The fingerprint is configured; asking for it again would mislead.
+      reportRefusal(refusal);
+      arg.callback(false);
     } else {
       console.error("[CERT] Certificate authority not in allowlist for request");
       console.error(
@@ -85,9 +86,7 @@ exports.installCertificateVerifyProc = function installCertificateVerifyProc(
   // This proc runs per handshake, and behind an intercepting proxy a misconfigured
   // fingerprint fails every one of them. Report each outcome once so a persistent
   // misconfiguration is still visible without flooding the log.
-  let warnedOutOfDate = false;
   let warnedNotInAllowlist = false;
-  let warnedWrongHost = false;
 
   const verifyProc = (request, callback) => {
     if (request.verificationResult === "OK") {
@@ -108,31 +107,15 @@ exports.installCertificateVerifyProc = function installCertificateVerifyProc(
     // therefore checks every signature up to the allowlisted entry itself.
     const chain = getChain(request.validatedCertificate);
 
-    if (findAllowlistedIssuer(chain, fingerprints) !== -1) {
-      // Chromium reports only the most serious error, and CERT_STATUS_DATE_INVALID
-      // ranks below CERT_STATUS_AUTHORITY_INVALID (net/cert/cert_status_flags.cc),
-      // so an untrusted *and* expired certificate arrives here as -202. Check the
-      // validity window ourselves rather than letting the expiry pass unnoticed.
-      if (!chain.every(isCurrentlyValid)) {
-        if (!warnedOutOfDate) {
-          warnedOutOfDate = true;
-          console.error("[CERT] Allowlisted authority presented an out-of-date certificate");
-        }
-        callback(VERIFY_USE_CHROMIUM_RESULT);
-        return;
-      }
-      // CERT_STATUS_COMMON_NAME_INVALID ranks below the authority error too, and
-      // accepting here replaces Chromium's whole verdict, so the name is ours to check.
-      if (!matchesHostname(chain[0], request.hostname)) {
-        if (!warnedWrongHost) {
-          warnedWrongHost = true;
-          console.error("[CERT] Allowlisted authority presented a certificate for another host");
-        }
-        callback(VERIFY_USE_CHROMIUM_RESULT);
-        return;
-      }
+    const refusal = checkAllowlistedChain(chain, fingerprints, request.hostname);
+    if (refusal === null) {
       console.debug("[CERT] Accepting allowlisted certificate authority");
       callback(VERIFY_ACCEPT);
+      return;
+    }
+    if (refusal !== "not-allowlisted") {
+      reportRefusal(refusal);
+      callback(VERIFY_USE_CHROMIUM_RESULT);
       return;
     }
 
@@ -229,21 +212,84 @@ function isCurrentlyValid(cert) {
  */
 function findAllowlistedIssuer(chain, fingerprints) {
   const index = chain.findIndex((cert) => fingerprints.includes(cert.fingerprint));
-  if (index <= 0) return index;
+  if (index === -1) return { index, reason: "not-allowlisted" };
+  if (index === 0) return { index, reason: null };
   try {
     const parsed = chain.slice(0, index + 1).map((cert) => new X509Certificate(cert.data));
     for (let i = 0; i < index; i++) {
       const issuer = parsed[i + 1];
-      if (!issuer.ca || !parsed[i].checkIssued(issuer) || !parsed[i].verify(issuer.publicKey)) {
-        console.error("[CERT] Allowlisted authority did not issue the presented certificate");
-        return -1;
+      if (!parsed[i].checkIssued(issuer) || !parsed[i].verify(issuer.publicKey)) {
+        return { index: -1, reason: "not-issued" };
+      }
+      if (!issuer.ca) {
+        return { index: -1, reason: "not-a-ca" };
       }
     }
-    return index;
+    return { index, reason: null };
   } catch {
     // Unparseable or missing certificate data cannot be checked, so it never matches.
-    return -1;
+    return { index: -1, reason: "unreadable" };
   }
+}
+
+/**
+ * Why an allowlisted chain is refused, or null when it is accepted: the
+ * issuance checks of findAllowlistedIssuer, then the validity window, then the
+ * host name. "not-allowlisted" means no certificate in it is configured.
+ *
+ * @param {Electron.Certificate[]} chain - Certificates, leaf first
+ * @param {string[]} fingerprints - Allowlisted fingerprints
+ * @param {string} hostname - Host being connected to
+ * @returns {null|"not-allowlisted"|"not-issued"|"not-a-ca"|"unreadable"|"out-of-date"|"wrong-host"}
+ */
+function checkAllowlistedChain(chain, fingerprints, hostname) {
+  const { reason } = findAllowlistedIssuer(chain, fingerprints);
+  if (reason) return reason;
+  // Chromium reports only the most serious error, and CERT_STATUS_DATE_INVALID
+  // ranks below CERT_STATUS_AUTHORITY_INVALID (net/cert/cert_status_flags.cc),
+  // so an untrusted *and* expired certificate arrives here as -202. Check the
+  // validity window ourselves rather than letting the expiry pass unnoticed.
+  if (!chain.every(isCurrentlyValid)) return "out-of-date";
+  // CERT_STATUS_COMMON_NAME_INVALID ranks below the authority error too, and
+  // accepting replaces Chromium's whole verdict, so the name is ours to check.
+  if (!matchesHostname(chain[0], hostname)) return "wrong-host";
+  return null;
+}
+
+const CERTIFICATE_DOCS = "https://ismaelmartinez.github.io/teams-for-linux/certificate";
+
+// What to tell the user for each refusal. Each starts with the message the
+// documentation's log table lists, then says how to fix it. No host names or
+// fingerprints: the docs explain how to inspect the chain locally.
+const REFUSAL_MESSAGES = {
+  "not-issued":
+    "[CERT] Allowlisted authority did not issue the presented certificate: the chain names it, " +
+    "but its key did not sign the certificate below it. If this is your own proxy or server, " +
+    "check that it serves certificates signed by the allowlisted CA.",
+  "not-a-ca":
+    "[CERT] Allowlisted authority did not issue the presented certificate: it signed it, but is " +
+    "not marked as a CA (basicConstraints CA:TRUE). Reissue it as a CA, or import it into the " +
+    "NSS database instead of allowlisting it.",
+  unreadable:
+    "[CERT] Allowlisted authority did not issue the presented certificate: the chain could not " +
+    "be read, so it was not checked.",
+  "out-of-date":
+    "[CERT] Allowlisted authority presented an out-of-date certificate: a certificate in the " +
+    "chain has expired or is not valid yet. Renew it, and check the system clock.",
+  "wrong-host":
+    "[CERT] Allowlisted authority presented a certificate for another host: the server " +
+    "certificate must name the host being contacted in its Subject Alternative Name. Reissue it " +
+    "with that name.",
+};
+
+// Each refusal reason is logged once per run: the verify proc runs on every
+// handshake, and behind an intercepting proxy every one of them fails the same way.
+const reportedRefusals = new Set();
+
+function reportRefusal(reason) {
+  if (reportedRefusals.has(reason)) return;
+  reportedRefusals.add(reason);
+  console.error(`${REFUSAL_MESSAGES[reason] ?? "[CERT] Allowlisted certificate refused."} See ${CERTIFICATE_DOCS}`);
 }
 
 /**
