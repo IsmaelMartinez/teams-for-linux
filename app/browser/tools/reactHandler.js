@@ -3,9 +3,13 @@
 const TokenCache = require('./tokenCache');
 const { isTeamsHost } = require('../../helpers/teamsHosts');
 
+const MAX_FIBER_NODES = 600;
+
 class ReactHandler {
   _validationEnabled = true;
   _tokenCacheInjected = false;
+  #cachedRootKey = null;
+  #cachedCoreServices = null;
 
   /**
    * Initialize the ReactHandler (for compatibility with preload module loading)
@@ -309,11 +313,24 @@ class ReactHandler {
         reactElement?._reactRootContainer?._internalRoot ||
         reactElement?._reactRootContainer;
 
-      const coreProps = internalRoot?.current?.updateQueue?.baseState?.element?.props;
-      const coreServices = coreProps?.coreServices || coreProps?.children?.props?.coreServices;
+      const legacyCoreServices = this.#extractCoreServicesFromProps(
+        internalRoot?.current?.updateQueue?.baseState?.element?.props
+      );
+      if (legacyCoreServices) {
+        return legacyCoreServices;
+      }
 
-      // Additional validation that we have legitimate core services
-      if (coreServices && typeof coreServices === 'object') {
+      const { cacheKey, roots } = this.#collectReactRoots(reactElement, internalRoot);
+      if (roots.length === 0) return null;
+
+      if (cacheKey && this.#cachedRootKey === cacheKey && this.#cachedCoreServices) {
+        return this.#cachedCoreServices;
+      }
+
+      const coreServices = this.#findCoreServicesInFiberTree(roots);
+      if (coreServices) {
+        this.#cachedRootKey = cacheKey;
+        this.#cachedCoreServices = coreServices;
         return coreServices;
       }
 
@@ -322,6 +339,72 @@ class ReactHandler {
       console.error('ReactHandler: Error accessing core services:', error);
       return null;
     }
+  }
+
+  #extractCoreServicesFromProps(props) {
+    const coreServices = props?.coreServices || props?.children?.props?.coreServices;
+    return coreServices && typeof coreServices === 'object' ? coreServices : null;
+  }
+
+  #extractCoreServicesFromFiber(fiber) {
+    const candidates = [
+      fiber.updateQueue?.baseState?.element?.props,
+      fiber.memoizedState?.element?.props,
+      fiber.memoizedProps,
+      fiber.pendingProps,
+    ];
+    for (const candidate of candidates) {
+      const found = this.#extractCoreServicesFromProps(candidate);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  #collectReactRoots(reactElement, internalRoot) {
+    const roots = [];
+    let cacheKey = null;
+
+    if (internalRoot?.current) {
+      roots.push(internalRoot.current);
+      cacheKey = internalRoot;
+    }
+
+    for (const key of Object.getOwnPropertyNames(reactElement)) {
+      if (!key.startsWith('__reactContainer$') && !key.startsWith('__reactFiber$')) {
+        continue;
+      }
+      const val = reactElement[key];
+      if (!val || typeof val !== 'object') continue;
+
+      if (!cacheKey) cacheKey = val;
+      const liveRoot =
+        val.stateNode?.current && typeof val.stateNode.current === 'object'
+          ? val.stateNode.current
+          : val.current || val;
+      roots.push(liveRoot);
+    }
+
+    return { cacheKey, roots };
+  }
+
+  #findCoreServicesInFiberTree(roots) {
+    const visited = new Set();
+    const queue = [...roots];
+    let head = 0;
+
+    while (head < queue.length && visited.size < MAX_FIBER_NODES) {
+      const fiber = queue[head++];
+      if (!fiber || typeof fiber !== 'object' || visited.has(fiber)) continue;
+      visited.add(fiber);
+
+      const found = this.#extractCoreServicesFromFiber(fiber);
+      if (found) return found;
+
+      if (fiber.child) queue.push(fiber.child);
+      if (fiber.sibling) queue.push(fiber.sibling);
+    }
+
+    return null;
   }
 }
 
