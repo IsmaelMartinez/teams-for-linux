@@ -183,8 +183,17 @@ openssl x509 -req -in server.csr -CA internal-ca.pem -CAkey internal-ca.key -CAc
 openssl verify -CAfile internal-ca.pem server.pem
 ```
 
-Configure the server with `server.pem` and `server.key`, and keep `internal-ca.key` private:
-anyone who has it can issue certificates the app will accept.
+Configure the server with `server.key` and a certificate file that holds the server
+certificate followed by the CA:
+
+```bash
+cat server.pem internal-ca.pem > fullchain.pem
+```
+
+The app can only match an allowlisted fingerprint against certificates the server sends, so with
+the fingerprint allowlist the server must send `internal-ca.pem` too. With the NSS import it is
+optional, but harmless. Keep `internal-ca.key` private: anyone who has it can issue certificates
+the app will accept.
 
 For a single self-signed server certificate instead:
 
@@ -200,9 +209,10 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout server.key -out server.pem -da
     with `-i internal-ca.pem` (or `-i server.pem` for a single self-signed certificate). Chromium
     then trusts it with all of its own checks in place, and nothing needs to be configured in
     the app.
-2.  **Or allowlist its fingerprint.** Compute it from the CA (or the single self-signed
-    certificate) and add it to `auth.customCACertificateFingerprints` as shown
-    [above](#getting-custom-ca-certs-fingerprints):
+2.  **Or allowlist its fingerprint.** The server must then send the CA certificate along with
+    its own (the `fullchain.pem` above), since the app has no other copy of it. Compute the
+    fingerprint from the CA (or the single self-signed certificate) and add it to
+    `auth.customCACertificateFingerprints` as shown [above](#getting-custom-ca-certs-fingerprints):
 
     ```bash
     echo sha256/$(openssl x509 -in internal-ca.pem -outform der | openssl dgst -sha256 -binary | base64)
@@ -275,7 +285,7 @@ These appear in the app's log when `auth.customCACertificateFingerprints` is set
 
 | Message | Meaning |
 |---|---|
-| `Certificate authority not in allowlist for request` | No certificate in the chain matches a configured fingerprint. Check the fingerprint, or the config file location on Snap and Flatpak. |
+| `Certificate authority not in allowlist for request` | No certificate the server sent matches a configured fingerprint. Check the fingerprint, that the server sends the CA certificate, and the config file location on Snap and Flatpak. When a configured certificate is found but fails a check, one of the messages below appears instead. |
 | `Allowlisted authority did not issue the presented certificate` | The chain names your CA but was not signed by it, or the CA is not marked `CA:TRUE`. A forged chain is refused this way too. |
 | `Allowlisted authority presented a certificate for another host` | The server certificate does not name the host being contacted in its Subject Alternative Name. |
 | `Allowlisted authority presented an out-of-date certificate` | A certificate in the chain has expired or is not valid yet. |
