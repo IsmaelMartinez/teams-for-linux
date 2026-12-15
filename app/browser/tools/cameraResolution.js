@@ -11,7 +11,7 @@
  * video constraints, allowing the camera to use higher resolutions.
  */
 
-const { setLegacyChromeConstraint } = require("./_micConstraintHelpers");
+const { setLegacyChromeConstraint, modifyConstraintsSafely } = require("./_micConstraintHelpers");
 
 function removeLegacyChromeConstraint(constraint, name) {
   if (constraint.mandatory && name in constraint.mandatory) {
@@ -119,14 +119,14 @@ const applyCameraResolutionPatch = function (resolutionConfig) {
   // Patch modern getUserMedia API
   patchFunction(navigator.mediaDevices, "getUserMedia", function (original) {
     return function getUserMedia(constraints) {
-      modifyVideoConstraints(constraints);
+      modifyConstraintsSafely(modifyVideoConstraints, constraints);
       return original.call(this, constraints);
     };
   });
 
   function patchDeprecatedGetUserMedia(original) {
     return function getUserMedia(constraints, success, error) {
-      modifyVideoConstraints(constraints);
+      modifyConstraintsSafely(modifyVideoConstraints, constraints);
       return original.call(this, constraints, success, error);
     };
   }
@@ -149,7 +149,7 @@ const applyCameraResolutionPatch = function (resolutionConfig) {
         // can't tell them apart. Filter on the track itself instead.
         if (this.kind === "video" && !this.getSettings?.().displaySurface) {
           const wrappedConstraints = { video: constraints };
-          modifyVideoConstraints(wrappedConstraints);
+          modifyConstraintsSafely(modifyVideoConstraints, wrappedConstraints);
           constraints = wrappedConstraints.video;
         }
         return original.call(this, constraints);

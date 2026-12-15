@@ -22,6 +22,7 @@
 const {
   setLegacyChromeConstraint,
   setConstraint,
+  modifyConstraintsSafely,
 } = require("./_micConstraintHelpers");
 
 // Maps modern constraint names to their legacy goog*-prefixed equivalents.
@@ -86,14 +87,14 @@ const applyOverrideMicConstraintsPatch = function (overrides) {
   // Patch modern getUserMedia API
   patchFunction(navigator.mediaDevices, "getUserMedia", function (original) {
     return function getUserMedia(constraints) {
-      overrideConstraints(constraints);
+      modifyConstraintsSafely(overrideConstraints, constraints);
       return original.call(this, constraints);
     };
   });
 
   function patchDeprecatedGetUserMedia(original) {
     return function getUserMedia(constraints, success, error) {
-      overrideConstraints(constraints);
+      modifyConstraintsSafely(overrideConstraints, constraints);
       return original.call(this, constraints, success, error);
     };
   }
@@ -115,7 +116,7 @@ const applyOverrideMicConstraintsPatch = function (overrides) {
           // wrapper.audio aliases the same constraint object, so the overrides
           // applied inside overrideConstraints below are visible to original.call.
           const wrapper = { audio: constraints };
-          overrideConstraints(wrapper);
+          modifyConstraintsSafely(overrideConstraints, wrapper);
         }
         return original.call(this, constraints);
       };
