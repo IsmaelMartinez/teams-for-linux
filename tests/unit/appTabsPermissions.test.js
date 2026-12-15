@@ -1,13 +1,19 @@
-const { test } = require("node:test");
+const { test, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  setAppTabHosts,
   registerAppTabContents,
   isAppTabContents,
   isAppTabPermissionAllowed,
 } = require("../../app/appTabs/registry");
+const { buildInAppHosts } = require("../../app/mainAppWindow/inAppWindowPolicy");
 const { isPermissionAllowed } = require("../../app/security/permissions");
 
 const trusted = new Set(["https://teams.cloud.microsoft"]);
+
+beforeEach(() => {
+  setAppTabHosts(buildInAppHosts(["outlook.office.com", "contoso.sharepoint.com"]));
+});
 
 test("only registered webContents count as app tabs", () => {
   const tab = {};
@@ -17,13 +23,15 @@ test("only registered webContents count as app tabs", () => {
   assert.equal(isAppTabContents(null), false);
 });
 
-test("an app tab's Microsoft 365 page gets the app tab permission set", () => {
-  for (const permission of ["notifications", "media", "clipboard-read", "clipboard-sanitized-write", "fullscreen"]) {
-    assert.equal(
-      isPermissionAllowed({ permission, requestingUrl: "https://outlook.office.com", fromAppTab: true }, trusted),
-      true,
-      permission
-    );
+test("a page on a listed host in an app tab gets the app tab permission set", () => {
+  for (const permission of ["notifications", "media", "clipboard-sanitized-write", "fullscreen"]) {
+    for (const requestingUrl of ["https://outlook.office.com", "https://contoso.sharepoint.com/sites/x"]) {
+      assert.equal(
+        isPermissionAllowed({ permission, requestingUrl, fromAppTab: true }, trusted),
+        true,
+        `${permission} ${requestingUrl}`
+      );
+    }
   }
 });
 
@@ -33,13 +41,22 @@ test("app tab permissions stay narrow", () => {
     isPermissionAllowed({ permission: "notifications", requestingUrl: "https://outlook.office.com" }, trusted),
     false
   );
-  // Not for a non-Microsoft page that loaded inside an app tab.
-  assert.equal(
-    isPermissionAllowed({ permission: "media", requestingUrl: "https://example.com", fromAppTab: true }, trusted),
-    false
-  );
-  // Not beyond the set: screen capture, devices, external apps.
-  for (const permission of ["display-capture", "hid", "usb", "serial", "openExternal"]) {
+  // Not for a page on an unlisted host, including other Microsoft hosts and
+  // frames embedded in a listed page.
+  for (const requestingUrl of [
+    "https://example.com",
+    "https://contoso-my.sharepoint.com",
+    "https://word-edit.officeapps.live.com",
+    "http://outlook.office.com",
+  ]) {
+    assert.equal(
+      isPermissionAllowed({ permission: "media", requestingUrl, fromAppTab: true }, trusted),
+      false,
+      requestingUrl
+    );
+  }
+  // Not beyond the set: reading the clipboard, screen capture, devices, external apps.
+  for (const permission of ["clipboard-read", "display-capture", "hid", "usb", "serial", "openExternal"]) {
     assert.equal(isAppTabPermissionAllowed(permission, "https://outlook.office.com"), false, permission);
   }
   assert.equal(
@@ -49,4 +66,11 @@ test("app tab permissions stay narrow", () => {
     ),
     false
   );
+});
+
+test("nothing is allowed while no hosts are set", () => {
+  setAppTabHosts(new Set());
+  assert.equal(isAppTabPermissionAllowed("notifications", "https://outlook.office.com"), false);
+  setAppTabHosts(undefined);
+  assert.equal(isAppTabPermissionAllowed("notifications", "https://outlook.office.com"), false);
 });
