@@ -667,22 +667,12 @@ The `performance.electronCLIFlags` config option (`config.json`) **cannot** over
 
 #### Issue: Screen sharing misbehaves on the snap after the bundled PipeWire update
 
-**Description:** On a Wayland session the x64 snap ships its own `libpipewire-0.3` client library, so screen sharing goes through the PipeWire capturer and the xdg-desktop-portal picker instead of the X11 capturer. If sharing crashes, hangs, or fails to start on your host since that update, you can switch the snap back to the previous X11 capture path.
+**Description:** On a Wayland session the x64 snap uses its bundled `libpipewire-0.3` client library and the xdg-desktop-portal picker for screen sharing. On some hosts, sharing may crash, hang, or fail to start after the update. The old `disable-features` workaround has no effect because Chromium removed the `WebRTCPipeWireCapturer` flag.
 
 **Solutions/Workarounds:**
 
-1. **Disable the PipeWire capturer** in `~/snap/teams-for-linux/current/.config/teams-for-linux/config.json`, then quit the app from the tray menu and start it again:
-    ```json
-    {
-      "performance": {
-        "electronCLIFlags": [
-          ["disable-features", "HardwareMediaKeyHandling,UsePortalAccentColor,WebRTCPipeWireCapturer"]
-        ]
-      }
-    }
-    ```
-    A `disable-features` value replaces the app's default list instead of adding to it, so keep `HardwareMediaKeyHandling` and `UsePortalAccentColor` in it. Chromium gives `disable-features` precedence over the `WebRTCPipeWireCapturer` entry the app adds to `enable-features`. Sharing then behaves as described in the XWayland entry above: windows share normally and the whole screen shows only X11 content.
-2. **Report the problem** with your distribution, desktop environment, and session type so the bundle can be fixed.
+1. **Report the problem.** Include your distribution, desktop environment, and session type. Say whether the portal picker opened and whether you selected a window or the whole screen.
+2. **Remove the old workaround.** If you added a `disable-features` entry to `config.json` solely for this workaround, you can remove the entry. If you also disable other features, keep those and the Linux defaults `HardwareMediaKeyHandling` and `UsePortalAccentColor` in the list.
 
 **Related GitHub Issues:** [#3066](https://github.com/IsmaelMartinez/teams-for-linux/issues/3066), [#3180](https://github.com/IsmaelMartinez/teams-for-linux/issues/3180)
 

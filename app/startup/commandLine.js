@@ -171,27 +171,7 @@ class CommandLineManager {
     }
   }
 
-  // Wayland display server configuration.
-  // Handles three independent concerns:
-  //   1. PipeWire — always enabled for screen sharing
-  //   2. GPU — auto-disabled unless user overrides or XWayland optimizations are on
-  //   3. Fake media UI — applied unless XWayland optimizations skip it
   static #configureWayland(config) {
-    // 1. PipeWire is always required for screen sharing on Wayland
-    if (app.commandLine.hasSwitch("enable-features")) {
-      const features = app.commandLine.getSwitchValue("enable-features").split(",");
-      if (!features.includes("WebRTCPipeWireCapturer")) {
-        console.warn(
-          "enable-features switch already set without WebRTCPipeWireCapturer. " +
-          "Screen sharing on Wayland may not work correctly. " +
-          "Please add WebRTCPipeWireCapturer to your enable-features list."
-        );
-      }
-    } else {
-      console.info("[Wayland] Enabling PipeWire for screen sharing");
-      app.commandLine.appendSwitch("enable-features", "WebRTCPipeWireCapturer");
-    }
-
     // Detect XWayland: ozone-platform=x11 forces X11 rendering on a Wayland session.
     // The runtime check is needed because the same config file is used for both
     // native Wayland and XWayland sessions.
@@ -202,9 +182,8 @@ class CommandLineManager {
       console.info("[Wayland] XWayland optimizations enabled (wayland.xwaylandOptimizations)");
     }
 
-    // 2. GPU handling: respect explicit user setting, otherwise auto-configure.
-    //    Native Wayland auto-disables GPU to prevent blank windows.
-    //    XWayland with optimizations keeps GPU enabled for camera support (#2169).
+    // Respect the user's GPU setting. Native Wayland auto-disables GPU to prevent
+    // blank windows. XWayland with optimizations keeps GPU enabled for camera support (#2169).
     if (config.disableGpuExplicitlySet) {
       console.info(`[Wayland] Respecting user's disableGpu setting: ${config.disableGpu}`);
     } else if (xwaylandOptimizations) {
@@ -214,8 +193,8 @@ class CommandLineManager {
       config.disableGpu = true;
     }
 
-    // 3. Fake media UI: needed for screen sharing (#2217), but breaks camera
-    //    under XWayland (#2169). Only skip when XWayland optimizations are on.
+    // Fake media UI is needed for screen sharing (#2217), but breaks camera
+    // under XWayland (#2169). Only skip when XWayland optimizations are on.
     if (!xwaylandOptimizations) {
       app.commandLine.appendSwitch("use-fake-ui-for-media-stream");
     }
