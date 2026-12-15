@@ -87,14 +87,14 @@ const applyOverrideMicConstraintsPatch = function (overrides) {
   // Patch modern getUserMedia API
   patchFunction(navigator.mediaDevices, "getUserMedia", function (original) {
     return function getUserMedia(constraints) {
-      modifyConstraintsSafely(overrideConstraints, constraints);
+      constraints = modifyConstraintsSafely(overrideConstraints, constraints);
       return original.call(this, constraints);
     };
   });
 
   function patchDeprecatedGetUserMedia(original) {
     return function getUserMedia(constraints, success, error) {
-      modifyConstraintsSafely(overrideConstraints, constraints);
+      constraints = modifyConstraintsSafely(overrideConstraints, constraints);
       return original.call(this, constraints, success, error);
     };
   }
@@ -113,10 +113,9 @@ const applyOverrideMicConstraintsPatch = function (overrides) {
         // applyConstraints is called per-track, so `this.kind` tells us the
         // track type. We only want to touch audio tracks.
         if (this.kind === "audio" && constraints) {
-          // wrapper.audio aliases the same constraint object, so the overrides
-          // applied inside overrideConstraints below are visible to original.call.
-          const wrapper = { audio: constraints };
-          modifyConstraintsSafely(overrideConstraints, wrapper);
+          // Wrapped so overrideConstraints sees the getUserMedia shape; the
+          // result may be a copy when the page passed frozen constraints.
+          constraints = modifyConstraintsSafely(overrideConstraints, { audio: constraints }).audio;
         }
         return original.call(this, constraints);
       };
