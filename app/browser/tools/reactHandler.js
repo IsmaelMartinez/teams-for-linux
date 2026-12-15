@@ -8,8 +8,6 @@ const MAX_FIBER_NODES = 600;
 class ReactHandler {
   _validationEnabled = true;
   _tokenCacheInjected = false;
-  #cachedRootKey = null;
-  #cachedCoreServices = null;
 
   /**
    * Initialize the ReactHandler (for compatibility with preload module loading)
@@ -320,21 +318,10 @@ class ReactHandler {
         return legacyCoreServices;
       }
 
-      const { cacheKey, roots } = this.#collectReactRoots(reactElement, internalRoot);
+      const roots = this.#collectReactRoots(reactElement, internalRoot);
       if (roots.length === 0) return null;
 
-      if (cacheKey && this.#cachedRootKey === cacheKey && this.#cachedCoreServices) {
-        return this.#cachedCoreServices;
-      }
-
-      const coreServices = this.#findCoreServicesInFiberTree(roots);
-      if (coreServices) {
-        this.#cachedRootKey = cacheKey;
-        this.#cachedCoreServices = coreServices;
-        return coreServices;
-      }
-
-      return null;
+      return this.#findCoreServicesInFiberTree(roots);
     } catch (error) {
       console.error('ReactHandler: Error accessing core services:', error);
       return null;
@@ -362,11 +349,9 @@ class ReactHandler {
 
   #collectReactRoots(reactElement, internalRoot) {
     const roots = [];
-    let cacheKey = null;
 
     if (internalRoot?.current) {
       roots.push(internalRoot.current);
-      cacheKey = internalRoot;
     }
 
     for (const key of Object.getOwnPropertyNames(reactElement)) {
@@ -376,7 +361,6 @@ class ReactHandler {
       const val = reactElement[key];
       if (!val || typeof val !== 'object') continue;
 
-      if (!cacheKey) cacheKey = val;
       const liveRoot =
         val.stateNode?.current && typeof val.stateNode.current === 'object'
           ? val.stateNode.current
@@ -384,7 +368,7 @@ class ReactHandler {
       roots.push(liveRoot);
     }
 
-    return { cacheKey, roots };
+    return roots;
   }
 
   #findCoreServicesInFiberTree(roots) {

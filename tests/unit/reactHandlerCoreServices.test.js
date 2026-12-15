@@ -70,23 +70,37 @@ describe("ReactHandler._getTeams2CoreServices (#3358)", () => {
 		assert.strictEqual(reactHandler.getTeams2IdleTracker(), idleTracker);
 	});
 
-	it("does not cache null before mount and invalidates cache on root remount", () => {
+	it("picks up coreServices after initial mount and when the provider is replaced under the same root", () => {
 		const reactHandler = loadFreshReactHandler();
 
-		const loadingRoot = { child: { memoizedProps: { loading: true } } };
-		appElement = { "__reactContainer$mount1": loadingRoot };
+		const fiberRootNode = { current: { child: { memoizedProps: { loading: true } } } };
+		const containerMarker = { stateNode: fiberRootNode };
+		appElement = { "__reactContainer$sameRoot": containerMarker };
 		assert.strictEqual(reactHandler._getTeams2CoreServices(), null);
 
-		const firstServices = { clientState: { _idleTracker: { id: 1 } } };
-		loadingRoot.child.sibling = { pendingProps: { children: { props: { coreServices: firstServices } } } };
+		const firstTracker = { id: 1 };
+		const firstServices = { clientState: { _idleTracker: firstTracker } };
+		fiberRootNode.current = {
+			child: { pendingProps: { children: { props: { coreServices: firstServices } } } },
+		};
 		assert.strictEqual(reactHandler._getTeams2CoreServices(), firstServices);
+		assert.strictEqual(reactHandler.getTeams2IdleTracker(), firstTracker);
 
-		// Remount with a new React 18 container root invalidates the cached entry
-		const secondServices = { clientState: { _idleTracker: { id: 2 } } };
-		appElement = {
-			"__reactContainer$mount2": { memoizedProps: { coreServices: secondServices } },
+		// Provider remounts with new coreServices under the same React root marker
+		const secondTracker = { id: 2 };
+		const secondServices = { clientState: { _idleTracker: secondTracker } };
+		fiberRootNode.current = {
+			child: { memoizedProps: { coreServices: secondServices } },
 		};
 		assert.strictEqual(reactHandler._getTeams2CoreServices(), secondServices);
+		assert.strictEqual(reactHandler.getTeams2IdleTracker(), secondTracker);
+
+		// Full root replacement with a new container marker also resolves cleanly
+		const thirdServices = { clientState: { _idleTracker: { id: 3 } } };
+		appElement = {
+			"__reactContainer$newRoot": { memoizedProps: { coreServices: thirdServices } },
+		};
+		assert.strictEqual(reactHandler._getTeams2CoreServices(), thirdServices);
 	});
 
 	it("preserves legacy React _reactRootContainer lookup", () => {
