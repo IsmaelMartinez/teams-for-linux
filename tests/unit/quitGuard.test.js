@@ -37,4 +37,22 @@ describe('quitGuard', () => {
     handlers['before-quit']();
     assert.strictEqual(guard.isQuitting(), true);
   });
+
+  it('leaves an app tab to ask about unsaved work while quitting', () => {
+    const guard = fresh();
+    const registry = require('../../app/appTabs/registry');
+    const tab = {};
+    registry.registerAppTabContents(tab);
+    guard.markQuitting();
+    let prevented = false;
+    guard.allowUnloadWhenQuitting({ preventDefault: () => { prevented = true; } }, tab);
+    assert.strictEqual(prevented, false);
+  });
+
+  it('clearQuitting undoes a quit the user cancelled', () => {
+    const guard = fresh();
+    guard.markQuitting();
+    guard.clearQuitting();
+    assert.strictEqual(guard.isQuitting(), false);
+  });
 });
