@@ -1,7 +1,9 @@
 // Throwaway certificates for tests/unit/certificate.test.js, valid for 100 years.
 // Generated with openssl; the private keys were discarded. impostorRoot shares
 // root's subject but has its own key, and impostorLeaf is signed by it.
-// nonCaIssuer is marked basicConstraints CA:FALSE and signed leafFromNonCa.
+// nonCaIssuer is marked basicConstraints CA:FALSE and signed leafFromNonCa;
+// restrictedIssuer is CA:FALSE with keyUsage digitalSignature only and signed
+// leafFromRestricted.
 module.exports = {
 	root: `-----BEGIN CERTIFICATE-----
 MIIDKzCCAhOgAwIBAgIUasZpLQux6wRmLPlsEX2E4dgAj78wDQYJKoZIhvcNAQEL
@@ -187,6 +189,48 @@ g3y0Alpg2iZHQkBhJY6X2Soyf5aZaJzEweEzGDeRmSB1rvXk17BgFQ7CCazfzGRy
 KBXOtNL/lariAxcqVlD4wrb/3UUuy6yM5BjQIN+Dmdu+0pEcD8s7NgogOYBtGNJe
 BBBrYvFEpYwZXDEAqgh2Z4z6c4U/FIg2CNSwnEmD0f0XWFtISDaKm2E2hUykHV+m
 skqBaA==
+-----END CERTIFICATE-----
+`,
+	restrictedIssuer: `-----BEGIN CERTIFICATE-----
+MIIDPDCCAiSgAwIBAgIUKc3oBoi5Nxslw8JD22M5JWOs/BkwDQYJKoZIhvcNAQEL
+BQAwJjEkMCIGA1UEAwwbVW5pdCBUZXN0IFJlc3RyaWN0ZWQgSXNzdWVyMCAXDTI2
+MTIxNTA1NDgxNloYDzIxMjYxMTIxMDU0ODE2WjAmMSQwIgYDVQQDDBtVbml0IFRl
+c3QgUmVzdHJpY3RlZCBJc3N1ZXIwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEK
+AoIBAQCros8hBIb510c9OTCsubU+vcHZ8u6QeMsjhQMhxo6Hw9tDeIaAyuQHaGRU
+KYsilu0RE7oJLChGSzQI5ymW+vwDK6LAZc3r2Ay+BWh+TWyCdvqahcZ825mlavxv
+0bcuW5ukNJXIm3uvzuMsRbDSCa+7DXjqt7Cuwe3StPuCo5vazhFVYdBpwOPy4yqo
+L+dZBZbAlyuPT4iDM5Sub7DNHtddbIelZXg1XU7lgfwqOMnq1v5jCUjIz0xHH2t7
+iynOzduliAe241I3w5tN78Jmg2ssdoS+UZvYKzYSQ4lrlLUlObpWFvYpdHhkvn2J
+XRLrZK8zYOs8Mr37byfdG304mWtFAgMBAAGjYDBeMB0GA1UdDgQWBBSHIHjIVdSl
+dv5m0pbFJUrDBQquaTAfBgNVHSMEGDAWgBSHIHjIVdSldv5m0pbFJUrDBQquaTAM
+BgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDANBgkqhkiG9w0BAQsFAAOCAQEA
+Jisk4REEVwnMrRMzL++maxvbpQoLf/RcvWh+BU6CKB7PtbRIYBEWSoY2rdcNkykm
+2KcRoi4f9menvCj5iRNfiFmVLfa2rYDbHb9mP4Bh5duQpCq0JLdN8iV80QGs1BH3
+PFo9NLfApLfrjNb3WUlfvBdnokpoQfz3tZ9ttL5oaxyB3qKxMXI9P2kuHs9UCPiM
+gqsT7eNBruwAhAAQFUDwP40i2QgP3tuj5oLGkk9S1pHKVAq/N+BoKkc4N6+b8T/J
+fdWulcdZEGW4E/46BPt5sLmlWRVCXB8P7GlQBvJUIOllJpQv5uWpHg11uOfrcHr2
+5RQwHVIgLqL4hj+i7rLaGw==
+-----END CERTIFICATE-----
+`,
+	leafFromRestricted: `-----BEGIN CERTIFICATE-----
+MIIDNDCCAhygAwIBAgIUIA7EOEtb4WnkLzDVG0vb/tVnAREwDQYJKoZIhvcNAQEL
+BQAwJjEkMCIGA1UEAwwbVW5pdCBUZXN0IFJlc3RyaWN0ZWQgSXNzdWVyMCAXDTI2
+MTIxNTA1NDgxNloYDzIxMjYxMTIxMDU0ODE2WjAdMRswGQYDVQQDDBJ0ZWFtcy5l
+eGFtcGxlLnRlc3QwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQClxPX5
+SvbgUl9hHgrytX/Dm9jv8Akq+vBz7pFPFoMT9Ej9iYhLc1769OJNpARY4OAfeP3f
+MNW7i9m1T1tqG06iGBfhumDGxAo2EDRE6ywl4E9UjLKB65bmTn364+3kE/9iQN2N
+k89MkA5j8BkkHVfrtClkj62j9tUC8Tzq4TnD6eHL1PRdpcUSHOXrMGvSht+5F9D4
+V6whuGoADznTQokS7ewr2LZvSuT2VzqgTxJDGHoY8DNDc3qjhH7htqLV9xWWbq8A
+HBH/JO6+t2lf+KjqpfPgZ1f/8jV0KCY7m/w+oMy0qT0PO+vSBPhd/vRHULkpRXXv
+JfpGy+3Yh6lwS5AdAgMBAAGjYTBfMB0GA1UdEQQWMBSCEnRlYW1zLmV4YW1wbGUu
+dGVzdDAdBgNVHQ4EFgQUsbb/PZoea+sdz6e6YLFBDtEMWcwwHwYDVR0jBBgwFoAU
+hyB4yFXUpXb+ZtKWxSVKwwUKrmkwDQYJKoZIhvcNAQELBQADggEBAFJHvZpSPJEP
+Bktug+J1jY6+iBhW42TEMtHR5LhKiFRf/v7NopxYAQHjvLtyBp/wtiLeDueD57r8
+0E7XyXTxImryRTMx3eiRV+WtK65lNL7STRt5DaA0gaVy9TLV6tVN99tKrZyAewSq
+buRuCVFKEQsvuUZouDifMwDnm8QT+Z3KWofhU44R8WJnib/6VQKWMJ+UOI/vRMEk
+C0xd4cZ8HIQMKtLZ2DK0xk5Wau04VRzCCaSEBgJOnqWjLNugU857HMVswFYCepUr
+CZCXsjUcOZlGyQwuSNRcA0Gg7owN5ObdNAzn/AyELO2g0bW78w5vIQRrS2Cwe28Y
+sIXWVCj+z1U=
 -----END CERTIFICATE-----
 `,
 };

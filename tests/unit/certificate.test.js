@@ -444,6 +444,17 @@ describe('Certificate refusal messages', () => {
 		assert.match(messages[0], /did not issue the presented certificate: it signed it, but is not marked as a CA/);
 	});
 
+	// Copilot on #3363: checkIssued also rejects on key usage, so the signature
+	// is checked first and a restricted non-CA issuer still hears about the CA flag.
+	it('names the missing CA flag even when the issuer key usage is restricted', () => {
+		const cert = freshCertificateModule();
+		const issuer = realCert('restrictedIssuer');
+		const leaf = realCert('leafFromRestricted', issuer);
+		const { arg } = createArg({ certificate: leaf, config: { customCACertsFingerprints: [issuer.fingerprint] } });
+		const messages = captureErrors(() => cert.onAppCertificateError(arg));
+		assert.match(messages[0], /not marked as a CA/);
+	});
+
 	it('tells a forged chain apart from a missing CA flag', () => {
 		const cert = freshCertificateModule();
 		const root = realCert('root');

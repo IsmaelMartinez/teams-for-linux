@@ -218,11 +218,17 @@ function findAllowlistedIssuer(chain, fingerprints) {
     const parsed = chain.slice(0, index + 1).map((cert) => new X509Certificate(cert.data));
     for (let i = 0; i < index; i++) {
       const issuer = parsed[i + 1];
-      if (!parsed[i].checkIssued(issuer) || !parsed[i].verify(issuer.publicKey)) {
+      // Signature first, so the message names what is really wrong: a key that
+      // did not sign is a different problem from a signer not allowed to.
+      if (!parsed[i].verify(issuer.publicKey)) {
         return { index: -1, reason: "not-issued" };
       }
       if (!issuer.ca) {
         return { index: -1, reason: "not-a-ca" };
+      }
+      // checkIssued adds the name link and the issuer's key usage (keyCertSign).
+      if (!parsed[i].checkIssued(issuer)) {
+        return { index: -1, reason: "cannot-sign" };
       }
     }
     return { index, reason: null };
@@ -240,7 +246,7 @@ function findAllowlistedIssuer(chain, fingerprints) {
  * @param {Electron.Certificate[]} chain - Certificates, leaf first
  * @param {string[]} fingerprints - Allowlisted fingerprints
  * @param {string} hostname - Host being connected to
- * @returns {null|"not-allowlisted"|"not-issued"|"not-a-ca"|"unreadable"|"out-of-date"|"wrong-host"}
+ * @returns {null|"not-allowlisted"|"not-issued"|"not-a-ca"|"cannot-sign"|"unreadable"|"out-of-date"|"wrong-host"}
  */
 function checkAllowlistedChain(chain, fingerprints, hostname) {
   const { reason } = findAllowlistedIssuer(chain, fingerprints);
@@ -270,6 +276,10 @@ const REFUSAL_MESSAGES = {
     "[CERT] Allowlisted authority did not issue the presented certificate: it signed it, but is " +
     "not marked as a CA (basicConstraints CA:TRUE). Reissue it as a CA, or import it into the " +
     "NSS database instead of allowlisting it.",
+  "cannot-sign":
+    "[CERT] Allowlisted authority did not issue the presented certificate: it signed it, but its " +
+    "key usage does not allow signing certificates (keyCertSign), or the server certificate's " +
+    "issuer name does not match it. Reissue the CA with keyUsage keyCertSign.",
   unreadable:
     "[CERT] Allowlisted authority did not issue the presented certificate: the chain could not " +
     "be read, so it was not checked.",
