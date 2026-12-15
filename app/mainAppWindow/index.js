@@ -47,7 +47,6 @@ const { openHiddenAuthWindow } = require("./hiddenAuthWindow");
 const { createNavigationGuard } = require("../security/navigationGuard");
 const {
   inAppLinkWindowOptions,
-  isolatedLinkWindowOptions,
   isInAppSignInUrl,
   lockInAppSignInWindow,
 } = require("./openerWebPreferences");
@@ -1402,18 +1401,10 @@ function onBeforeInput(event, input) {
 
 function secureOpenLink(details) {
   console.debug('[LINK] Requesting to open external link');
-  const action = getLinkAction();
+  const action = getLinkAction(details.url);
 
   if (action === 0) {
     openInBrowser(details);
-  }
-
-  // Only sign-in pages and trusted sites share the Teams session, which holds
-  // the Microsoft sign-in cookies. Any other page the user lets in would run
-  // with them, so it opens in a window on its own in-memory partition.
-  if (action === 1 && !sharesTeamsSession(details.url)) {
-    openIsolatedLink(details.url);
-    return { action: "deny" };
   }
 
   const returnValue =
@@ -1436,32 +1427,6 @@ function secureOpenLink(details) {
 // which is where a federated identity provider outside Microsoft belongs.
 function sharesTeamsSession(url) {
   return isInAppSignInUrl(url) || navigationGuard.isTrustedDestination(url);
-}
-
-let hintedIsolatedLinks = false;
-
-function openIsolatedLink(url) {
-  const scheme = schemeOf(url);
-  if (scheme !== "https:" && scheme !== "http:") {
-    console.warn("[LINK] Refused to open a link with an unsupported scheme in the app", {
-      scheme: scheme ?? "unparseable",
-    });
-    return;
-  }
-  // Once per run is enough to point at the setting; the site is not logged,
-  // since a sign-in provider's host can name the tenant.
-  if (!hintedIsolatedLinks) {
-    hintedIsolatedLinks = true;
-    console.info(
-      "[LINK] Opening an in-app link in a separate session, without your Teams sign-in. If it is a " +
-        "sign-in site that needs it, add its origin to urlHandling.navigationLock.extraOrigins.",
-    );
-  }
-  const linkWindow = new BrowserWindow(isolatedLinkWindowOptions(window));
-  linkWindow.removeMenu();
-  linkWindow.loadURL(url).catch((error) => {
-    console.error("[LINK] Isolated link window failed to load", { code: error.code ?? "unknown" });
-  });
 }
 
 function openInBrowser(details) {
@@ -1496,7 +1461,18 @@ function openInBrowserErrorHandler(error) {
   }
 }
 
-function getLinkAction() {
+// The origin only: no path or query string, which may carry tokens, and no
+// user:password@ part, which can make a link look like another site.
+function linkOriginForDialog(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.origin === "null" ? `a ${parsed.protocol} link` : parsed.origin;
+  } catch {
+    return "an unreadable link";
+  }
+}
+
+function getLinkAction(url) {
   const action = isControlPressed
     ? dialog.showMessageBoxSync(window, {
         type: "warning",
@@ -1505,8 +1481,15 @@ function getLinkAction() {
         normalizeAccessKeys: true,
         defaultId: 1,
         cancelId: 1,
-        message:
-          "This will open the URL in the application context. If this is for SSO, click Allow otherwise Deny.",
+        // A window.open child always shares the Teams session, so the page
+        // runs with the Microsoft sign-in. Opening it in a separate session
+        // broke single sign-on to third-party sites (GHSA-6qcf-jcxp-6pcq,
+        // #3364), so the user decides, with that spelled out.
+        message: `Open ${linkOriginForDialog(url)} inside Teams for Linux?`,
+        detail:
+          "The page opens with your Microsoft sign-in, the same one Teams uses, so it can act as " +
+          "you. Only allow links you trust, such as your organisation's sign-in page. If you are " +
+          "not sure, choose Deny and click the link without Ctrl to open it in your browser.",
       }) + 1
     : 0;
 
