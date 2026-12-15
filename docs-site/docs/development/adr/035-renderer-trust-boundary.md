@@ -51,7 +51,7 @@ The shared world remains. Context isolation is still off, so these are compensat
 
 ### Neutral
 
-Popups opened from a profile view do not inherit the preload (Electron gives them context isolation, a sandbox and no preload), so their reach was already limited to permissions and phishing; the permission handlers close that remaining gap. The permission policy and the sender pinning are described operationally in the [security architecture](../security-architecture.md); this record holds the reasoning.
+Popups opened from a profile view do not inherit the preload (Electron gives them context isolation, a sandbox and no preload), so their reach was already limited to permissions and phishing; the permission handlers close that remaining gap. They do share the profile's session, though, which holds its Microsoft sign-in cookies, so the profile window-open policy keeps only `about:blank`, sign-in and trusted-site popups in the app and opens every other link in the default browser ([GHSA-6qcf-jcxp-6pcq](https://github.com/IsmaelMartinez/teams-for-linux/security/advisories/GHSA-6qcf-jcxp-6pcq)). The permission policy and the sender pinning are described operationally in the [security architecture](../security-architecture.md); this record holds the reasoning.
 
 ## Alternatives Considered
 

@@ -25,15 +25,20 @@
  *     and neither is a login host the recovery list does not know (sovereign
  *     clouds, federated IdPs): those keep the default below.
  *
- * Everything else stays on Electron's default `allow` — i.e. exactly what
- * profile views do today. The root window's remaining handling (ordinary
- * links → external browser with a Ctrl+click in-app override) is NOT ported,
- * deliberately: the Ctrl override reads input state tracked only on the root
- * window, and porting it piecemeal regresses profile views (links that open
- * in-app today would go external with no in-app escape hatch, stranding
- * sign-in). An about:blank login popup is not intercepted either: in a
- * profile view it opens as a real window the user can sign in from, unlike
- * the root window's, which dies in a hidden window.
+ *   - A popup on a site the profile view does not trust (anything but the
+ *     sign-in hosts, Teams and the trusted-site options, such as
+ *     `urlHandling.navigationLock.extraOrigins`): denied, and the link opens
+ *     in the default browser, as a plain click does in the root window. A
+ *     popup always shares its opener's session, which holds the profile's
+ *     Microsoft sign-in cookies, so an untrusted page must not get one
+ *     (GHSA-6qcf-jcxp-6pcq). The root window's Ctrl+click in-app override is
+ *     not ported: it reads input state tracked only on the root window.
+ *
+ * Everything else stays on Electron's default `allow`: sign-in and trusted
+ * popups, and about:blank, which in a profile view opens as a real window the
+ * user can sign in from, unlike the root window's, which dies in a hidden
+ * window. A popup that starts on a sign-in host and redirects to a federated
+ * identity provider is judged by its start URL, so federated sign-in works.
  *
  * Pure (no Electron imports): `loadInView` is injected so the branch is
  * unit-testable; `installProfileWindowOpenHandler` is the thin binder that
@@ -44,7 +49,13 @@ const {
   documentPictureInPictureWindows,
 } = require("./documentPictureInPicture");
 
-function createProfileWindowOpenHandler({ config, loadInView, interceptAuthPopup }) {
+function createProfileWindowOpenHandler({
+  config,
+  loadInView,
+  interceptAuthPopup,
+  isTrustedLink = () => false,
+  openExternally = () => {},
+}) {
   // Compiled once, not per window.open. `meetupJoinRegEx` is user-configurable
   // and the config validator only checks it is a string — a malformed pattern
   // must degrade to "no deep-link interception" (the pre-policy default),
@@ -74,7 +85,11 @@ function createProfileWindowOpenHandler({ config, loadInView, interceptAuthPopup
     if (interceptAuthPopup?.(url)) {
       return { action: "deny" };
     }
-    return { action: "allow" };
+    if (url === "" || url.startsWith("about:blank") || isTrustedLink(url)) {
+      return { action: "allow" };
+    }
+    openExternally(url);
+    return { action: "deny" };
   };
 }
 
@@ -90,7 +105,9 @@ function createProfileWindowOpenHandler({ config, loadInView, interceptAuthPopup
  * @param {Electron.WebContents} targetWebContents
  * @param {{ config: object, loadTargetWebContents?: Electron.WebContents,
  *           activate?: () => void, allowsLoad?: (url: string) => boolean,
- *           interceptAuthPopup?: (url: string) => boolean }} deps
+ *           interceptAuthPopup?: (url: string) => boolean,
+ *           isTrustedLink?: (url: string) => boolean,
+ *           openExternally?: (url: string) => void }} deps
  */
 // Fire-and-forget navigation into the originating profile view. The SPA
 // taking over the route rejects the load with ERR_ABORTED in normal use
@@ -110,12 +127,22 @@ async function navigateDeepLink(webContents, url, userAgent) {
 
 function installProfileWindowOpenHandler(
   targetWebContents,
-  { config, loadTargetWebContents = targetWebContents, activate, allowsLoad = () => true, interceptAuthPopup }
+  {
+    config,
+    loadTargetWebContents = targetWebContents,
+    activate,
+    allowsLoad = () => true,
+    interceptAuthPopup,
+    isTrustedLink,
+    openExternally,
+  }
 ) {
   targetWebContents.setWindowOpenHandler(
     createProfileWindowOpenHandler({
       config,
       interceptAuthPopup,
+      isTrustedLink,
+      openExternally,
       loadInView: (url) => {
         if (loadTargetWebContents.isDestroyed?.()) return;
         // loadURL raises no will-navigate, so the navigation lock is asked

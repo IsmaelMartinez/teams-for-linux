@@ -13,8 +13,18 @@ const defaults = require('../../app/config/defaults');
 
 const MEETUP_RE = '^https://teams\\.microsoft\\.com/l/meetup-join/';
 
+// Stands in for main's sharesTeamsSession: sign-in hosts, Teams and trusted sites.
+const TRUSTED = [
+  'https://login.microsoftonline.com/',
+  'https://login.microsoftonline.us/',
+  'https://teams.microsoft.com/',
+  'https://idp.example.org/',
+];
+const isTrustedLink = (url) => TRUSTED.some((prefix) => url.startsWith(prefix));
+
 function build(overrides = {}) {
   const loads = [];
+  const external = [];
   const handler = createProfileWindowOpenHandler({
     config: {
       meetupJoinRegEx: MEETUP_RE,
@@ -22,8 +32,10 @@ function build(overrides = {}) {
       ...overrides.config,
     },
     loadInView: (url) => loads.push(url),
+    isTrustedLink,
+    openExternally: (url) => external.push(url),
   });
-  return { handler, loads };
+  return { handler, loads, external };
 }
 
 describe('createProfileWindowOpenHandler', () => {
@@ -43,19 +55,51 @@ describe('createProfileWindowOpenHandler', () => {
     assert.deepStrictEqual(loads, []);
   });
 
-  it("leaves everything else on Electron's default allow (ordinary links, about:blank, login popups)", () => {
-    const { handler, loads } = build();
+  it("leaves about:blank, sign-in and trusted popups on Electron's default allow", () => {
+    const { handler, loads, external } = build();
     for (const url of [
-      'https://example.com/doc',
       'about:blank',
       'about:blank#blocked',
       'https://login.microsoftonline.com/common/oauth2',
       'https://login.microsoftonline.us/common/oauth2',
-      'https://adfs.example.org/adfs/ls/',
+      'https://teams.microsoft.com/v2/',
+      'https://idp.example.org/adfs/ls/',
     ]) {
       assert.deepStrictEqual(handler({ url }), { action: 'allow' }, url);
     }
     assert.deepStrictEqual(loads, []);
+    assert.deepStrictEqual(external, []);
+  });
+
+  // GHSA-6qcf-jcxp-6pcq: a popup shares the profile's session, which holds its
+  // Microsoft sign-in cookies, so an untrusted page goes to the browser instead.
+  it('opens a popup on an untrusted site in the default browser and denies it', () => {
+    const { handler, loads, external } = build();
+    for (const url of [
+      'https://example.com/doc',
+      'http://evil.localhost:8000/attack',
+      'https://adfs.untrusted.example/adfs/ls/',
+    ]) {
+      assert.deepStrictEqual(handler({ url }), { action: 'deny' }, url);
+    }
+    assert.deepStrictEqual(external, [
+      'https://example.com/doc',
+      'http://evil.localhost:8000/attack',
+      'https://adfs.untrusted.example/adfs/ls/',
+    ]);
+    assert.deepStrictEqual(loads, []);
+  });
+
+  it('trusts nothing when no trust check is wired', () => {
+    const external = [];
+    const handler = createProfileWindowOpenHandler({
+      config: { meetupJoinRegEx: MEETUP_RE },
+      loadInView: () => {},
+      openExternally: (url) => external.push(url),
+    });
+    assert.deepStrictEqual(handler({ url: 'https://example.com/' }), { action: 'deny' });
+    assert.deepStrictEqual(handler({ url: 'about:blank' }), { action: 'allow' });
+    assert.deepStrictEqual(external, ['https://example.com/']);
   });
 
   it('the default meetupJoinRegEx also captures other Teams deep links (chat, channel) — documented blast radius', () => {
@@ -100,6 +144,7 @@ describe('createProfileWindowOpenHandler auth-popup interception', () => {
         asked.push(url);
         return take;
       },
+      isTrustedLink,
     });
     assert.deepStrictEqual(handler({ url: LOGIN }), { action: 'deny' });
     take = false;
