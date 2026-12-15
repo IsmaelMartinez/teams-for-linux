@@ -3,6 +3,13 @@
 ## [2.35.1](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.35.0...v2.35.1) (2026-12-15)
 
 
+### Upgrade notes
+
+* **Custom CA fingerprints (`auth.customCACertificateFingerprints`):** the allowlisted certificate must now really have signed the chain and be marked as a CA (`basicConstraints CA:TRUE`), and the server certificate must name the host it is used for. Proxy roots normally meet this. If connections fail after upgrading, the log says which check failed and how to fix it; see the [certificate guide](https://ismaelmartinez.github.io/teams-for-linux/certificate), which also covers self-signed certificates. Importing the CA into the NSS database remains the recommended setup.
+* **Ctrl+click → Allow** works as before, and the dialog now names the link's site and warns that the page opens with your Microsoft sign-in. Only allow links you trust.
+* **Multi-account profiles** open links in your default browser, as Profile 0 does, and a window a link opened can no longer move on to an untrusted site. If a **Navigation blocked** dialog names your sign-in provider, add it to `urlHandling.navigationLock.extraOrigins`.
+* This release fixes two security issues: GHSA-rpgg-fv2r-vcmf and GHSA-fpfc-2qw4-px5c. Thanks to the reporters for their clear reports.
+
 ### Bug Fixes
 
 * **certificate:** say why an allowlisted certificate was refused and how to fix it ([#3363](https://github.com/IsmaelMartinez/teams-for-linux/issues/3363)) ([7e59ae9](https://github.com/IsmaelMartinez/teams-for-linux/commit/7e59ae9e064fb959608069953c2f55b99a68bab2))
