@@ -1,0 +1,20 @@
+proto: 0x02
+major: 0x01
+minor: 0x00
+build: 0x00
+caps: 0x0c (nowink, cbor, nomsg)
+version strings: FIDO_2_0
+transport strings: usb, hybrid
+algorithms: es256 (public-key)
+aaguid: f24a8e70d0d3f82c293732523cc4de5a
+options: rk, up, uv
+fwversion: 0x0
+maxmsgsiz: 1200
+maxcredcntlst: 32
+maxcredlen: 256
+maxcredblob: 0
+maxlargeblob: 0
+pin retries: undefined
+pin change required: false
+uv retries: undefined
+long touch for reset: false
