@@ -1401,7 +1401,7 @@ function onBeforeInput(event, input) {
 
 function secureOpenLink(details) {
   console.debug('[LINK] Requesting to open external link');
-  const action = getLinkAction();
+  const action = getLinkAction(details.url);
 
   if (action === 0) {
     openInBrowser(details);
@@ -1461,7 +1461,18 @@ function openInBrowserErrorHandler(error) {
   }
 }
 
-function getLinkAction() {
+// The origin only: no path or query string, which may carry tokens, and no
+// user:password@ part, which can make a link look like another site.
+function linkOriginForDialog(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.origin === "null" ? `a ${parsed.protocol} link` : parsed.origin;
+  } catch {
+    return "an unreadable link";
+  }
+}
+
+function getLinkAction(url) {
   const action = isControlPressed
     ? dialog.showMessageBoxSync(window, {
         type: "warning",
@@ -1474,7 +1485,7 @@ function getLinkAction() {
         // runs with the Microsoft sign-in. Opening it in a separate session
         // broke single sign-on to third-party sites (GHSA-6qcf-jcxp-6pcq,
         // #3364), so the user decides, with that spelled out.
-        message: "Open this link inside Teams for Linux?",
+        message: `Open ${linkOriginForDialog(url)} inside Teams for Linux?`,
         detail:
           "The page opens with your Microsoft sign-in, the same one Teams uses, so it can act as " +
           "you. Only allow links you trust, such as your organisation's sign-in page. If you are " +

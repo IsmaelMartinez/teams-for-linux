@@ -126,8 +126,10 @@ describe('mainAppWindow wiring of in-app sign-in popups', () => {
 
   // GHSA-6qcf: the page shares the Teams session, so the dialog has to say so.
   it('warns that an allowed link opens with the Microsoft sign-in', () => {
-    const fn = source.match(/function getLinkAction\(\) \{[\s\S]*?\n\}/)?.[0];
-    assert.ok(fn, 'getLinkAction() not found');
+    const fn = source.match(/function getLinkAction\(url\) \{[\s\S]*?\n\}/)?.[0];
+    assert.ok(fn, 'getLinkAction(url) not found');
+    assert.match(fn, /message: `Open \$\{linkOriginForDialog\(url\)\} inside Teams for Linux\?`/);
+    assert.match(source, /const action = getLinkAction\(details\.url\);/);
     assert.match(fn, /opens with your Microsoft sign-in/);
     assert.match(fn, /Only allow links you trust/);
     assert.match(fn, /defaultId: 1,\s*cancelId: 1,/);
