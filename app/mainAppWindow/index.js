@@ -109,6 +109,7 @@ function bindWindowOpenHandler(targetWebContents, loadTargetWebContents, activat
     interceptAuthPopup: (url) => interceptProfileAuthPopup(loadTargetWebContents, url),
     isTrustedLink: sharesTeamsSession,
     openExternally: (url) => openInBrowser({ url }),
+    onBlocked: showBlockedNavigationDialog,
   });
 }
 

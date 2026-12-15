@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const {
   createProfileWindowOpenHandler,
   installProfileWindowOpenHandler,
+  lockProfileLinkPopup,
 } = require('../../app/mainAppWindow/profileWindowOpenPolicy');
 const defaults = require('../../app/config/defaults');
 
@@ -292,5 +293,84 @@ describe('installProfileWindowOpenHandler', () => {
     assert.deepStrictEqual(popup.handler({ url: meeting }), { action: 'deny' });
     assert.deepStrictEqual(profileView.loads, []);
     assert.strictEqual(activated, 0);
+  });
+});
+
+// A trusted start URL is not enough: the popup's own redirects never reach the
+// window-open handler, and an OAuth request on the sign-in host can name a
+// callback on any site.
+describe('lockProfileLinkPopup', () => {
+  function fakeWebContents() {
+    const listeners = {};
+    return {
+      on: (event, fn) => {
+        (listeners[event] ??= []).push(fn);
+      },
+      emit(event, details) {
+        for (const fn of listeners[event] ?? []) fn(details);
+      },
+      listeners,
+    };
+  }
+  function navigation(url, isMainFrame = true) {
+    const details = { url, isMainFrame, prevented: false };
+    details.preventDefault = () => {
+      details.prevented = true;
+    };
+    return details;
+  }
+
+  for (const event of ['will-navigate', 'will-redirect']) {
+    it(`blocks a ${event} to an untrusted site and reports its origin`, () => {
+      const wc = fakeWebContents();
+      const blocked = [];
+      const warn = console.warn;
+      console.warn = () => {};
+      try {
+        lockProfileLinkPopup(wc, { isTrustedLink, onBlocked: (o) => blocked.push(o) });
+        const toAttacker = navigation('https://attacker.example/cb?code=SECRET');
+        wc.emit(event, toAttacker);
+        assert.strictEqual(toAttacker.prevented, true);
+        assert.deepStrictEqual(blocked, ['https://attacker.example']);
+      } finally {
+        console.warn = warn;
+      }
+    });
+  }
+
+  it('lets trusted sites, sub-frames and non-http schemes through', () => {
+    const wc = fakeWebContents();
+    lockProfileLinkPopup(wc, { isTrustedLink });
+    for (const details of [
+      navigation('https://login.microsoftonline.com/common/oauth2'),
+      navigation('https://idp.example.org/adfs/ls/'),
+      navigation('https://attacker.example/frame', false),
+      navigation('about:blank'),
+      navigation('not a url'),
+    ]) {
+      wc.emit('will-redirect', details);
+      assert.strictEqual(details.prevented, false, details.url);
+    }
+  });
+
+  it('is installed on popups that start on a URL, not on about:blank ones', () => {
+    let onCreate;
+    const target = {
+      setWindowOpenHandler: () => {},
+      on: (event, fn) => {
+        if (event === 'did-create-window') onCreate = fn;
+      },
+    };
+    installProfileWindowOpenHandler(target, {
+      config: { meetupJoinRegEx: MEETUP_RE },
+      isTrustedLink,
+    });
+    const linkPopup = fakeWebContents();
+    const blankPopup = fakeWebContents();
+    onCreate({ webContents: linkPopup }, { url: 'https://login.microsoftonline.com/x' });
+    onCreate({ webContents: blankPopup }, { url: 'about:blank' });
+    assert.strictEqual(linkPopup.listeners['will-redirect']?.length, 1);
+    assert.strictEqual(linkPopup.listeners['will-navigate']?.length, 1);
+    assert.strictEqual(blankPopup.listeners['will-redirect'], undefined);
   });
 });

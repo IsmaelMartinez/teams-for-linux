@@ -37,8 +37,11 @@
  * Everything else stays on Electron's default `allow`: sign-in and trusted
  * popups, and about:blank, which in a profile view opens as a real window the
  * user can sign in from, unlike the root window's, which dies in a hidden
- * window. A popup that starts on a sign-in host and redirects to a federated
- * identity provider is judged by its start URL, so federated sign-in works.
+ * window. A popup that starts on a URL is also kept on trusted sites after it
+ * opens (lockProfileLinkPopup), since a redirect never reaches this handler; a
+ * federated identity provider outside Microsoft has to be listed in
+ * `urlHandling.navigationLock.extraOrigins` (or `auth.webLogin.extraHosts`) for
+ * such a popup to reach it.
  *
  * Pure (no Electron imports): `loadInView` is injected so the branch is
  * unit-testable; `installProfileWindowOpenHandler` is the thin binder that
@@ -107,7 +110,8 @@ function createProfileWindowOpenHandler({
  *           activate?: () => void, allowsLoad?: (url: string) => boolean,
  *           interceptAuthPopup?: (url: string) => boolean,
  *           isTrustedLink?: (url: string) => boolean,
- *           openExternally?: (url: string) => void }} deps
+ *           openExternally?: (url: string) => void,
+ *           onBlocked?: (origin: string) => void }} deps
  */
 // Fire-and-forget navigation into the originating profile view. The SPA
 // taking over the route rejects the load with ERR_ABORTED in normal use
@@ -125,6 +129,47 @@ async function navigateDeepLink(webContents, url, userAgent) {
   }
 }
 
+/**
+ * Keep a popup that started on a URL off untrusted sites. Electron runs a
+ * redirect inside the popup without asking the window-open handler, so a
+ * trusted start URL is not enough: an OAuth request on the Microsoft sign-in
+ * host can name a callback on any site, which would then run with the
+ * profile's session. Main-frame navigations and redirects to an http(s) site
+ * that `isTrustedLink` refuses are prevented and reported through `onBlocked`
+ * with the site's origin. A popup that starts on about:blank is left alone:
+ * Teams' own code creates those and decides where they go.
+ *
+ * @param {Electron.WebContents} webContents - the popup's webContents
+ * @param {{ isTrustedLink: (url: string) => boolean,
+ *           onBlocked?: (origin: string) => void }} deps
+ */
+function lockProfileLinkPopup(webContents, { isTrustedLink, onBlocked = () => {} }) {
+  const keepOnTrustedSites = (details) => {
+    if (!details?.isMainFrame || typeof details.url !== "string") return;
+    let parsed;
+    try {
+      parsed = new URL(details.url);
+    } catch {
+      return;
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
+    if (isTrustedLink(details.url)) return;
+    details.preventDefault();
+    console.warn("[ProfileWindowOpenPolicy] Blocked a popup leaving the trusted sites");
+    try {
+      onBlocked(parsed.origin);
+    } catch {
+      // Reporting is best effort; the navigation is already blocked.
+    }
+  };
+  webContents.on("will-navigate", keepOnTrustedSites);
+  webContents.on("will-redirect", keepOnTrustedSites);
+}
+
+function startsOnUrl(url) {
+  return typeof url === "string" && /^https?:/i.test(url);
+}
+
 function installProfileWindowOpenHandler(
   targetWebContents,
   {
@@ -135,6 +180,7 @@ function installProfileWindowOpenHandler(
     interceptAuthPopup,
     isTrustedLink,
     openExternally,
+    onBlocked,
   }
 ) {
   targetWebContents.setWindowOpenHandler(
@@ -156,9 +202,18 @@ function installProfileWindowOpenHandler(
     })
   );
   documentPictureInPictureWindows.watchOpener(targetWebContents, config);
+  // Only wired with a trust check, the same one the handler above asked.
+  if (isTrustedLink) {
+    targetWebContents.on("did-create-window", (child, details) => {
+      if (startsOnUrl(details?.url) && child?.webContents) {
+        lockProfileLinkPopup(child.webContents, { isTrustedLink, onBlocked });
+      }
+    });
+  }
 }
 
 module.exports = {
   createProfileWindowOpenHandler,
   installProfileWindowOpenHandler,
+  lockProfileLinkPopup,
 };
