@@ -1438,6 +1438,8 @@ function sharesTeamsSession(url) {
   return isInAppSignInUrl(url) || navigationGuard.isTrustedDestination(url);
 }
 
+let hintedIsolatedLinks = false;
+
 function openIsolatedLink(url) {
   const scheme = schemeOf(url);
   if (scheme !== "https:" && scheme !== "http:") {
@@ -1446,7 +1448,15 @@ function openIsolatedLink(url) {
     });
     return;
   }
-  console.info("[LINK] Opening an in-app link in an isolated session");
+  // Once per run is enough to point at the setting; the site is not logged,
+  // since a sign-in provider's host can name the tenant.
+  if (!hintedIsolatedLinks) {
+    hintedIsolatedLinks = true;
+    console.info(
+      "[LINK] Opening an in-app link in a separate session, without your Teams sign-in. If it is a " +
+        "sign-in site that needs it, add its origin to urlHandling.navigationLock.extraOrigins.",
+    );
+  }
   const linkWindow = new BrowserWindow(isolatedLinkWindowOptions(window));
   linkWindow.removeMenu();
   linkWindow.loadURL(url).catch((error) => {

@@ -397,3 +397,71 @@ describe('Certificate validation - non-authority errors', () => {
 		assert.strictEqual(getCallbackValue(), false);
 	});
 });
+
+// The refusal logs say what is wrong and how to fix it, once per reason, and
+// never ask for a fingerprint that is already configured.
+describe('Certificate refusal messages', () => {
+	function freshCertificateModule() {
+		delete require.cache[require.resolve('../../app/certificate/index')];
+		return require('../../app/certificate/index');
+	}
+	function captureErrors(fn) {
+		const messages = [];
+		const originalError = console.error;
+		console.error = (...args) => messages.push(args.join(' '));
+		try {
+			fn();
+		} finally {
+			console.error = originalError;
+		}
+		return messages;
+	}
+
+	it('explains a wrong host without asking for the fingerprint again', () => {
+		const cert = freshCertificateModule();
+		const { root, leaf } = realChain('leafOtherHost');
+		const messages = captureErrors(() => {
+			const { arg } = createArg({ certificate: leaf, config: { customCACertsFingerprints: [root.fingerprint] } });
+			cert.onAppCertificateError(arg);
+		});
+		assert.strictEqual(messages.length, 1);
+		assert.match(messages[0], /presented a certificate for another host: .*Subject Alternative Name/);
+		assert.match(messages[0], /teams-for-linux\/certificate/);
+		assert.ok(!messages.some((m) => m.includes('not in allowlist')));
+		assert.ok(!messages[0].includes(HOST), 'the host is not logged');
+	});
+
+	it('says when the allowlisted issuer is not marked as a CA', () => {
+		const cert = freshCertificateModule();
+		const issuer = realCert('nonCaIssuer');
+		const leaf = realCert('leafFromNonCa', issuer);
+		const { arg, getCallbackValue } = createArg({
+			certificate: leaf,
+			config: { customCACertsFingerprints: [issuer.fingerprint] },
+		});
+		const messages = captureErrors(() => cert.onAppCertificateError(arg));
+		assert.strictEqual(getCallbackValue(), false);
+		assert.match(messages[0], /did not issue the presented certificate: it signed it, but is not marked as a CA/);
+	});
+
+	it('tells a forged chain apart from a missing CA flag', () => {
+		const cert = freshCertificateModule();
+		const root = realCert('root');
+		const impostor = realCert('impostorLeaf', root);
+		const { arg } = createArg({ certificate: impostor, config: { customCACertsFingerprints: [root.fingerprint] } });
+		const messages = captureErrors(() => cert.onAppCertificateError(arg));
+		assert.match(messages[0], /its key did not sign the certificate below it/);
+	});
+
+	it('logs each reason once, however many handshakes fail', () => {
+		const cert = freshCertificateModule();
+		const { root, leaf } = realChain('leafOtherHost');
+		const messages = captureErrors(() => {
+			for (let i = 0; i < 3; i++) {
+				const { arg } = createArg({ certificate: leaf, config: { customCACertsFingerprints: [root.fingerprint] } });
+				cert.onAppCertificateError(arg);
+			}
+		});
+		assert.strictEqual(messages.length, 1);
+	});
+});
