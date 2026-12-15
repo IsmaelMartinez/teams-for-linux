@@ -40,4 +40,35 @@ function setConstraint(constraint, name, value) {
   constraint[name] = value;
 }
 
-module.exports = { setLegacyChromeConstraint, setConstraint };
+/**
+ * Apply `modify` to the constraints a page passed in and return the
+ * constraints to hand on. A page can pass a frozen object (or one with frozen
+ * parts): in strict mode writing into it throws, where sloppy mode skipped the
+ * write. Then the change is made on a copy instead, so every override still
+ * applies, and the copy is returned. If even that fails, the constraints go on
+ * as given rather than failing getUserMedia or applyConstraints.
+ *
+ * @param {(constraints: object) => void} modify
+ * @param {object} constraints
+ * @returns {object} the constraints to pass to the original method
+ */
+function modifyConstraintsSafely(modify, constraints) {
+  try {
+    modify(constraints);
+    return constraints;
+  } catch {
+    // Read-only somewhere: retry on a copy below.
+  }
+  try {
+    const copy = structuredClone(constraints);
+    modify(copy);
+    return copy;
+  } catch (error) {
+    console.warn("[MEDIA_CONSTRAINTS] Could not adjust constraints, using them as given", {
+      error: error?.name ?? "unknown",
+    });
+    return constraints;
+  }
+}
+
+module.exports = { setLegacyChromeConstraint, setConstraint, modifyConstraintsSafely };
