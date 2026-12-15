@@ -166,4 +166,4 @@ function createNavigationGuard({ config, isTrustedPage, onBlocked = () => {}, lo
   return { isTrustedDestination, allowsLoad, attach };
 }
 
-module.exports = { createNavigationGuard };
+module.exports = { createNavigationGuard, loadsDocument, describeUrl };

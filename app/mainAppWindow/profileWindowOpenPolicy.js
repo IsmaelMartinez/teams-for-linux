@@ -37,11 +37,11 @@
  * Everything else stays on Electron's default `allow`: sign-in and trusted
  * popups, and about:blank, which in a profile view opens as a real window the
  * user can sign in from, unlike the root window's, which dies in a hidden
- * window. A popup that starts on a URL is also kept on trusted sites after it
- * opens (lockProfileLinkPopup), since a redirect never reaches this handler; a
+ * window. Any other popup is also kept on trusted sites after it opens
+ * (lockProfileLinkPopup), since a redirect never reaches this handler; a
  * federated identity provider outside Microsoft has to be listed in
- * `urlHandling.navigationLock.extraOrigins` (or `auth.webLogin.extraHosts`) for
- * such a popup to reach it.
+ * `urlHandling.navigationLock.extraOrigins` (or `auth.webLogin.extraHosts`)
+ * for such a popup to reach it.
  *
  * Pure (no Electron imports): `loadInView` is injected so the branch is
  * unit-testable; `installProfileWindowOpenHandler` is the thin binder that
@@ -51,6 +51,7 @@ const {
   isDocumentPictureInPictureRequest,
   documentPictureInPictureWindows,
 } = require("./documentPictureInPicture");
+const { loadsDocument, describeUrl } = require("../security/navigationGuard");
 
 function createProfileWindowOpenHandler({
   config,
@@ -134,10 +135,11 @@ async function navigateDeepLink(webContents, url, userAgent) {
  * redirect inside the popup without asking the window-open handler, so a
  * trusted start URL is not enough: an OAuth request on the Microsoft sign-in
  * host can name a callback on any site, which would then run with the
- * profile's session. Main-frame navigations and redirects to an http(s) site
- * that `isTrustedLink` refuses are prevented and reported through `onBlocked`
- * with the site's origin. A popup that starts on about:blank is left alone:
- * Teams' own code creates those and decides where they go.
+ * profile's session. Main-frame navigations and redirects to any document
+ * (http(s), blob:, data:, ...) that `isTrustedLink` refuses are prevented and
+ * reported through `onBlocked` with the site's origin. Installed on every
+ * allowed popup except those that start on about:blank, which Teams' own code
+ * creates and steers.
  *
  * @param {Electron.WebContents} webContents - the popup's webContents
  * @param {{ isTrustedLink: (url: string) => boolean,
@@ -146,18 +148,15 @@ async function navigateDeepLink(webContents, url, userAgent) {
 function lockProfileLinkPopup(webContents, { isTrustedLink, onBlocked = () => {} }) {
   const keepOnTrustedSites = (details) => {
     if (!details?.isMainFrame || typeof details.url !== "string") return;
-    let parsed;
-    try {
-      parsed = new URL(details.url);
-    } catch {
-      return;
-    }
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
+    // Every scheme that puts a document in the popup is judged, blob: and
+    // data: included; a link the operating system opens (mailto:, msteams:)
+    // leaves the popup where it is and is not this lock's concern.
+    if (!loadsDocument(details.url)) return;
     if (isTrustedLink(details.url)) return;
     details.preventDefault();
     console.warn("[ProfileWindowOpenPolicy] Blocked a popup leaving the trusted sites");
     try {
-      onBlocked(parsed.origin);
+      onBlocked(describeUrl(details.url).origin);
     } catch {
       // Reporting is best effort; the navigation is already blocked.
     }
@@ -166,8 +165,10 @@ function lockProfileLinkPopup(webContents, { isTrustedLink, onBlocked = () => {}
   webContents.on("will-redirect", keepOnTrustedSites);
 }
 
-function startsOnUrl(url) {
-  return typeof url === "string" && /^https?:/i.test(url);
+// about:blank popups are the one exception to the lock: Teams' own code
+// creates them and decides where they go.
+function startsBlank(url) {
+  return typeof url !== "string" || url === "" || url.startsWith("about:blank");
 }
 
 function installProfileWindowOpenHandler(
@@ -205,7 +206,7 @@ function installProfileWindowOpenHandler(
   // Only wired with a trust check, the same one the handler above asked.
   if (isTrustedLink) {
     targetWebContents.on("did-create-window", (child, details) => {
-      if (startsOnUrl(details?.url) && child?.webContents) {
+      if (!startsBlank(details?.url) && child?.webContents) {
         lockProfileLinkPopup(child.webContents, { isTrustedLink, onBlocked });
       }
     });

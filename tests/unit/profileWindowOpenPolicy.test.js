@@ -320,6 +320,25 @@ describe('lockProfileLinkPopup', () => {
     return details;
   }
 
+  // Copilot on #3359: blob: and data: documents are judged too.
+  it('blocks blob: and data: documents that are not trusted', () => {
+    const wc = fakeWebContents();
+    const blocked = [];
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      lockProfileLinkPopup(wc, { isTrustedLink, onBlocked: (o) => blocked.push(o) });
+      for (const url of ['blob:https://attacker.example/0b1c', 'data:text/html,x', 'not a url']) {
+        const details = navigation(url);
+        wc.emit('will-navigate', details);
+        assert.strictEqual(details.prevented, true, url);
+      }
+      assert.deepStrictEqual(blocked, ['https://attacker.example', 'data:', 'unparseable']);
+    } finally {
+      console.warn = warn;
+    }
+  });
+
   for (const event of ['will-navigate', 'will-redirect']) {
     it(`blocks a ${event} to an untrusted site and reports its origin`, () => {
       const wc = fakeWebContents();
@@ -338,15 +357,15 @@ describe('lockProfileLinkPopup', () => {
     });
   }
 
-  it('lets trusted sites, sub-frames and non-http schemes through', () => {
+  it('lets trusted sites, sub-frames and links the system opens through', () => {
     const wc = fakeWebContents();
     lockProfileLinkPopup(wc, { isTrustedLink });
     for (const details of [
       navigation('https://login.microsoftonline.com/common/oauth2'),
       navigation('https://idp.example.org/adfs/ls/'),
       navigation('https://attacker.example/frame', false),
-      navigation('about:blank'),
-      navigation('not a url'),
+      navigation('mailto:someone@example.com'),
+      navigation('msteams:/l/chat/0/0'),
     ]) {
       wc.emit('will-redirect', details);
       assert.strictEqual(details.prevented, false, details.url);
@@ -366,11 +385,15 @@ describe('lockProfileLinkPopup', () => {
       isTrustedLink,
     });
     const linkPopup = fakeWebContents();
+    const blobPopup = fakeWebContents();
     const blankPopup = fakeWebContents();
     onCreate({ webContents: linkPopup }, { url: 'https://login.microsoftonline.com/x' });
+    onCreate({ webContents: blobPopup }, { url: 'blob:https://teams.microsoft.com/0b1c' });
     onCreate({ webContents: blankPopup }, { url: 'about:blank' });
     assert.strictEqual(linkPopup.listeners['will-redirect']?.length, 1);
     assert.strictEqual(linkPopup.listeners['will-navigate']?.length, 1);
+    // Copilot on #3359: a trusted blob: popup is locked as well.
+    assert.strictEqual(blobPopup.listeners['will-navigate']?.length, 1);
     assert.strictEqual(blankPopup.listeners['will-redirect'], undefined);
   });
 });
