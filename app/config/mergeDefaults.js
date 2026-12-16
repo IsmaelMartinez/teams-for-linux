@@ -42,7 +42,9 @@ function mergeConfigFiles(systemConfig, userConfig) {
 // string "false", because the leaf is not a declared yargs option. That string
 // is truthy, so it is coerced back where the leaf is a boolean: either its
 // declared default is one, or the option's `fields` metadata says so (leaves
-// like overrideConstraints.echoCancellation have no default).
+// like overrideConstraints.echoCancellation have no default). A union type
+// such as storage.clearData's "boolean|object" counts as boolean, or
+// `--storage.clearData=false` would stay a truthy string and clear storage.
 function coerceBooleans(option, value, path = "") {
   if (isPlainObject(value)) {
     const result = { ...value };
@@ -54,7 +56,7 @@ function coerceBooleans(option, value, path = "") {
   if (value !== "true" && value !== "false") return value;
   const isBoolean =
     typeof path.split(".").reduce((object, key) => object?.[key], option.default) === "boolean" ||
-    option.fields?.[path]?.type === "boolean";
+    String(option.fields?.[path]?.type ?? "").split("|").includes("boolean");
   return isBoolean ? value === "true" : value;
 }
 

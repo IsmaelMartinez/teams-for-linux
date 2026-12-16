@@ -89,6 +89,21 @@ describe('config mergeDefaults - applyObjectDefaults', () => {
 		assert.strictEqual(config.media.microphone.overrideConstraints.echoCancellation, false);
 	});
 
+	it('coerces storage.clearData "false" and "true", whose field type is boolean|object', () => {
+		const off = JSON.parse('{"storage":{"clearData":"false"}}');
+		applyObjectDefaults(off, options);
+		assert.strictEqual(off.storage.clearData, false);
+		const on = JSON.parse('{"storage":{"clearData":"true"}}');
+		applyObjectDefaults(on, options);
+		assert.strictEqual(on.storage.clearData, true);
+	});
+
+	it('keeps a storage.clearData options object as is', () => {
+		const config = { storage: { clearData: { storages: ['cookies'] } } };
+		applyObjectDefaults(config, options);
+		assert.deepStrictEqual(config.storage.clearData, { storages: ['cookies'] });
+	});
+
 	it('leaves a string default alone when the value is "false"', () => {
 		const config = { mqtt: { topicPrefix: 'false' } };
 		applyObjectDefaults(config, options);
@@ -252,5 +267,25 @@ describe('config loader - object defaults', () => {
 		const config = argv(configDir, '0.0.0');
 		assert.strictEqual(config.network.webRTCIPHandlingPolicy, 'default_public_interface_only');
 		assert.strictEqual(config.network.disableQuic, true);
+	});
+
+	// An unset or "false" storage.clearData must not clear sign-ins: the field
+	// type is a "boolean|object" union that yargs leaves as a string.
+	it('reads --storage.clearData=false and STORAGE__CLEAR_DATA=false as false', () => {
+		const savedArgv = process.argv;
+		try {
+			process.argv = [savedArgv[0], 'app', '--storage.clearData=false'];
+			assert.strictEqual(load({}).storage.clearData, false);
+		} finally {
+			process.argv = savedArgv;
+		}
+		const savedEnv = process.env.STORAGE__CLEAR_DATA;
+		try {
+			process.env.STORAGE__CLEAR_DATA = 'false';
+			assert.strictEqual(load({}).storage.clearData, false);
+		} finally {
+			if (savedEnv === undefined) delete process.env.STORAGE__CLEAR_DATA;
+			else process.env.STORAGE__CLEAR_DATA = savedEnv;
+		}
 	});
 });
