@@ -82,11 +82,13 @@ const enabledConfig = { media: { audioDeviceRecovery: { enabled: true } } };
 
 describe('audioDeviceRecovery', () => {
   beforeEach(() => {
-    for (const name of ['setInterval']) {
+    for (const name of ['setInterval', 'setTimeout']) {
       originalDescriptors[name] = globalThis[name];
     }
     // Do not let the watcher leave a live timer behind in the test process.
     globalThis.setInterval = () => ({ unref() {} });
+    // Run the retry and recheck delays without waiting for them.
+    globalThis.setTimeout = (fn) => setImmediate(fn);
     setupGlobals();
   });
 
@@ -98,6 +100,7 @@ describe('audioDeviceRecovery', () => {
     }
     delete require.cache[toolPath];
     globalThis.setInterval = originalDescriptors.setInterval;
+    globalThis.setTimeout = originalDescriptors.setTimeout;
     Object.defineProperty(process, 'platform', originalPlatform);
     delete globalThis.navigator;
     delete globalThis.HTMLMediaElement;
@@ -194,8 +197,28 @@ describe('audioDeviceRecovery', () => {
         video: false,
       });
       assert.equal(stream.label, 'default');
+      // First attempt, three retries of the same device, then the default.
+      assert.equal(mediaDevices.calls.length, 5);
+      assert.deepEqual(mediaDevices.calls[4], { audio: { noiseSuppression: false }, video: false });
+    });
+
+    it('uses the pinned microphone when it returns during a profile switch', async () => {
+      mediaDevices.failFor.add('bt-mic');
+      loadTool().init(enabledConfig);
+      const pending = navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: 'bt-mic' } } });
+      mediaDevices.failFor.delete('bt-mic');
+      assert.equal((await pending).label, 'bt-mic');
       assert.equal(mediaDevices.calls.length, 2);
-      assert.deepEqual(mediaDevices.calls[1], { audio: { noiseSuppression: false }, video: false });
+    });
+
+    it('does not retry when another constraint failed', async () => {
+      mediaDevices.getUserMedia = () => {
+        mediaDevices.calls.push('call');
+        return Promise.reject(Object.assign(deviceError('OverconstrainedError'), { constraint: 'width' }));
+      };
+      loadTool().init(enabledConfig);
+      await assert.rejects(navigator.mediaDevices.getUserMedia({ audio: { deviceId: 'bt-mic' } }));
+      assert.equal(mediaDevices.calls.length, 1);
     });
 
     it('rethrows the original error when the fallback fails too', async () => {
@@ -237,7 +260,26 @@ describe('audioDeviceRecovery', () => {
       loadTool().init(enabledConfig);
       const element = new HTMLMediaElement(new Set(['bt-speaker']));
       await element.setSinkId('bt-speaker');
-      assert.deepEqual(element.sinkIds, ['bt-speaker', '']);
+      assert.deepEqual(element.sinkIds, ['bt-speaker', 'bt-speaker', 'bt-speaker', 'bt-speaker', '']);
+    });
+
+    it('uses the requested sink when it returns during a profile switch', async () => {
+      loadTool().init(enabledConfig);
+      const missing = new Set(['bt-speaker']);
+      const element = new HTMLMediaElement(missing);
+      const pending = element.setSinkId('bt-speaker');
+      missing.delete('bt-speaker');
+      await pending;
+      assert.deepEqual(element.sinkIds, ['bt-speaker', 'bt-speaker']);
+    });
+
+    it('does not override a speaker chosen while it was waiting', async () => {
+      loadTool().init(enabledConfig);
+      const element = new HTMLMediaElement(new Set(['bt-speaker']));
+      const stale = element.setSinkId('bt-speaker');
+      await element.setSinkId('usb');
+      await assert.rejects(stale, (error) => error.name === 'NotFoundError');
+      assert.deepEqual(element.sinkIds, ['bt-speaker', 'usb']);
     });
 
     it('leaves working sinks and default requests alone', async () => {
@@ -273,6 +315,22 @@ describe('audioDeviceRecovery', () => {
       assert.deepEqual(received, ['devicechange', 'devicechange'], 'removal is reported too');
     });
 
+    it('does not add a synthetic event when Chromium sends its own', async () => {
+      loadTool().init(enabledConfig);
+      const { checkForDeviceChanges } = require.cache[toolPath].exports._internal;
+      await checkForDeviceChanges(false);
+      const received = [];
+      mediaDevices.addEventListener('devicechange', (event) => received.push(event));
+      mediaDevices.enumerateDevices = async () => {
+        mediaDevices.enumerateDevices = async () => mediaDevices.devices;
+        mediaDevices.dispatchEvent(Object.assign(new Event('devicechange'), { isTrusted: true }));
+        return mediaDevices.devices;
+      };
+      mediaDevices.devices = [{ kind: 'audioinput', deviceId: 'b', label: 'Headset' }];
+      await checkForDeviceChanges(true);
+      assert.equal(received.length, 1);
+    });
+
     it('resyncs silently after a genuine browser devicechange', async () => {
       loadTool().init(enabledConfig);
       const tool = require.cache[toolPath].exports;
@@ -280,7 +338,7 @@ describe('audioDeviceRecovery', () => {
       await tool._internal.checkForDeviceChanges(false);
       mediaDevices.devices = [{ kind: 'audioinput', deviceId: 'b', label: 'USB' }];
       // The tool's own listener was registered by init(); fire the event.
-      mediaDevices.dispatchEvent(new Event('devicechange'));
+      mediaDevices.dispatchEvent(Object.assign(new Event('devicechange'), { isTrusted: true }));
       await new Promise((resolve) => setImmediate(resolve));
       assert.equal(tool._internal.state.lastSignature, tool._internal.deviceSignature(mediaDevices.devices));
     });

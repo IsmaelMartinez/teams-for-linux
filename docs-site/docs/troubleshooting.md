@@ -290,7 +290,7 @@ Both locations sit ahead of `/usr/share/applications` in `XDG_DATA_DIRS`, so the
 **Solutions/Workarounds:**
 
 1.  **Make sure recovery is enabled (it is by default):**
-    *   `media.audioDeviceRecovery.enabled` is `true` by default on Linux. It notifies Teams when devices change, retries the microphone with the system default when the selected one is gone, and falls back to the default speaker when the selected one cannot be opened.
+    *   `media.audioDeviceRecovery.enabled` is `true` by default on Linux. It notifies Teams when devices change, waits up to about 2.5 seconds for a selected microphone or speaker that is missing mid-switch, and uses the system default if it does not come back.
     *   If you set `media.preventDeviceSwitching`, the device list poller is off and only the retry paths stay active.
 
 2.  **Let the headset be the system default:**

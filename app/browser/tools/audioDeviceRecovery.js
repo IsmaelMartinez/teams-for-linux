@@ -1,3 +1,5 @@
+"use strict";
+
 /**
  * AudioDeviceRecovery Browser Tool
  *
@@ -29,11 +31,12 @@
  *      the last one seen, so Teams refreshes its device picker the way it
  *      does on Windows and macOS.
  *   2. It wraps `getUserMedia`: when a request that pins an audio device by
- *      id fails with a device error it is retried once without the id, so
- *      the call gets the system default microphone. With WirePlumber this is
- *      exactly what triggers the headset's switch to the call profile.
+ *      id fails with a device error, the same device is tried again for a
+ *      short while, because mid profile switch a headset is only missing
+ *      for a moment. If it stays away the request is made without the id, so
+ *      the call gets the system default microphone.
  *   3. It wraps `HTMLMediaElement.setSinkId` (and `AudioContext.setSinkId`
- *      where present): a rejected sink is replaced by the default output.
+ *      where present) the same way: wait for the sink, then use the default.
  *
  * Only the failure paths change behaviour; a request that succeeds is passed
  * through untouched, and the original error is rethrown if the fallback
@@ -42,6 +45,19 @@
 
 const LOG_PREFIX = "[AUDIO_DEVICE_RECOVERY]";
 const DEFAULT_POLL_INTERVAL_MS = 5000;
+
+// A profile switch removes the headset's devices and adds them again. Waits
+// between attempts at the same device before settling for the default one:
+// falling back at once would put the call on the laptop's mic and speakers.
+const RETRY_DELAYS_MS = [300, 700, 1500];
+
+// Opening or closing the microphone is what makes the sound server switch
+// profile, so look again soon after instead of waiting for the next poll.
+const RECHECK_DELAYS_MS = [500, 1500, 3000];
+
+// Chromium fires a real `devicechange` when an enumeration differs from its
+// own last one. Wait this long for it before sending a synthetic event.
+const NATIVE_EVENT_GRACE_MS = 250;
 
 // getUserMedia / setSinkId error names that mean "this particular device is
 // not usable right now" rather than "the user said no".
@@ -55,10 +71,46 @@ const DEVICE_ERROR_NAMES = new Set([
 const state = {
   lastSignature: null,
   timer: null,
+  nativeEvents: 0,
+  recheckTimers: [],
 };
 
+// Latest setSinkId call per element, so a slow retry never overrides a
+// speaker chosen in the meantime.
+const sinkRequests = new WeakMap();
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 function isDeviceError(error) {
-  return Boolean(error) && DEVICE_ERROR_NAMES.has(error.name);
+  if (!error || !DEVICE_ERROR_NAMES.has(error.name)) {
+    return false;
+  }
+  // Another constraint (a sample rate, a camera size) failed, not the device.
+  return !error.constraint || error.constraint === "deviceId";
+}
+
+/**
+ * Runs `attempt` again after each delay until it succeeds. Rejects with the
+ * last error once the delays run out, at once on an error that is not about
+ * the device, or when `isStale` says the request no longer matters.
+ */
+async function retryDevice(attempt, firstError, isStale = () => false) {
+  let lastError = firstError;
+  for (const delay of RETRY_DELAYS_MS) {
+    await sleep(delay);
+    if (isStale()) {
+      throw lastError;
+    }
+    try {
+      return await attempt();
+    } catch (error) {
+      lastError = error;
+      if (!isDeviceError(error)) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
 }
 
 /**
@@ -142,6 +194,7 @@ function dispatchDeviceChange() {
  * just refresh the snapshot (used after a genuine browser event).
  */
 async function checkForDeviceChanges(notify = true) {
+  const nativeEventsBefore = state.nativeEvents;
   let devices;
   try {
     devices = await navigator.mediaDevices.enumerateDevices();
@@ -157,9 +210,25 @@ async function checkForDeviceChanges(notify = true) {
       audioinput: devices.filter((d) => d.kind === "audioinput").length,
       audiooutput: devices.filter((d) => d.kind === "audiooutput").length,
     });
-    dispatchDeviceChange();
+    if (state.nativeEvents === nativeEventsBefore) {
+      await sleep(NATIVE_EVENT_GRACE_MS);
+    }
+    if (state.nativeEvents === nativeEventsBefore) {
+      dispatchDeviceChange();
+    }
   }
   return changed;
+}
+
+/** Looks for changes a few times shortly after the microphone was opened. */
+function scheduleRechecks() {
+  if (!state.timer) {
+    return; // Watcher off (media.preventDeviceSwitching).
+  }
+  state.recheckTimers.forEach(clearTimeout);
+  state.recheckTimers = RECHECK_DELAYS_MS.map((delay) =>
+    setTimeout(() => checkForDeviceChanges(true), delay)
+  );
 }
 
 function startDeviceWatcher(intervalMs) {
@@ -168,8 +237,11 @@ function startDeviceWatcher(intervalMs) {
   }
   // A genuine devicechange (e.g. a USB headset, which udev does report)
   // already reached Teams; just resync the snapshot so it is not re-sent.
-  navigator.mediaDevices.addEventListener("devicechange", () => {
-    checkForDeviceChanges(false);
+  navigator.mediaDevices.addEventListener("devicechange", (event) => {
+    if (event?.isTrusted) {
+      state.nativeEvents += 1;
+      checkForDeviceChanges(false);
+    }
   });
   checkForDeviceChanges(false);
   state.timer = setInterval(() => {
@@ -187,64 +259,92 @@ function patchFunction(object, name, createNewFunction) {
   return false;
 }
 
+async function openMicrophone(open, constraints, fallback) {
+  let deviceError;
+  try {
+    return await open(constraints);
+  } catch (error) {
+    if (!isDeviceError(error)) {
+      throw error;
+    }
+    deviceError = error;
+  }
+
+  // Inner wrappers may have changed `constraints`; they set the same values
+  // again, so passing it on each attempt is safe.
+  try {
+    const stream = await retryDevice(() => open(constraints), deviceError);
+    console.info(`${LOG_PREFIX} Requested microphone came back, using it`);
+    return stream;
+  } catch (error) {
+    if (!isDeviceError(error)) {
+      throw error;
+    }
+  }
+
+  console.warn(
+    `${LOG_PREFIX} Requested microphone is unavailable, retrying with the system default`,
+    { error: deviceError.name }
+  );
+  try {
+    return await open(fallback);
+  } catch {
+    throw deviceError;
+  }
+}
+
 function patchGetUserMedia() {
   patchFunction(navigator.mediaDevices, "getUserMedia", function (original) {
-    return function getUserMedia(constraints) {
-      if (!hasAudioDeviceId(constraints)) {
-        return original.call(this, constraints);
+    return async function getUserMedia(constraints) {
+      const open = (c) => original.call(this, c);
+      const stream = hasAudioDeviceId(constraints)
+        ? await openMicrophone(open, constraints, stripAudioDeviceId(constraints))
+        : await open(constraints);
+      if (constraints?.audio) {
+        scheduleRechecks();
       }
-      // Snapshot before the inner wrappers (mic constraint overrides etc.)
-      // mutate the object.
-      const fallback = stripAudioDeviceId(constraints);
-      const target = this;
-      return original.call(target, constraints).catch((error) => {
-        if (!isDeviceError(error)) {
-          throw error;
-        }
-        console.warn(
-          `${LOG_PREFIX} Requested microphone is unavailable, retrying with the system default`,
-          { error: error.name }
-        );
-        return original.call(target, fallback).then(
-          (stream) => {
-            // The pinned device is most likely gone; let Teams re-read the
-            // list so its picker matches what is actually in use.
-            checkForDeviceChanges(true);
-            return stream;
-          },
-          () => {
-            throw error;
-          }
-        );
-      });
+      return stream;
     };
   });
 }
 
 function makeSetSinkIdWrapper(original) {
-  return function setSinkId(sinkId) {
-    const target = this;
-    const result = original.call(target, sinkId);
-    if (!sinkId || !result || typeof result.then !== "function") {
-      return result;
-    }
-    return result.catch((error) => {
-      if (!isDeviceError(error)) {
+  return async function setSinkId(sinkId) {
+    const request = {};
+    sinkRequests.set(this, request);
+    const isStale = () => sinkRequests.get(this) !== request;
+    const apply = (id) => original.call(this, id);
+
+    let deviceError;
+    try {
+      return await apply(sinkId);
+    } catch (error) {
+      if (!sinkId || !isDeviceError(error)) {
         throw error;
       }
-      console.warn(
-        `${LOG_PREFIX} Requested speaker is unavailable, falling back to the system default`,
-        { error: error.name }
-      );
-      return original.call(target, "").then(
-        () => {
-          checkForDeviceChanges(true);
-        },
-        () => {
-          throw error;
-        }
-      );
-    });
+      deviceError = error;
+    }
+
+    try {
+      await retryDevice(() => apply(sinkId), deviceError, isStale);
+      console.info(`${LOG_PREFIX} Requested speaker came back, using it`);
+      return;
+    } catch (error) {
+      if (isStale() || !isDeviceError(error)) {
+        throw error;
+      }
+    }
+
+    console.warn(
+      `${LOG_PREFIX} Requested speaker is unavailable, falling back to the system default`,
+      { error: deviceError.name }
+    );
+    try {
+      await apply("");
+    } catch {
+      throw deviceError;
+    }
+    scheduleRechecks();
   };
 }
 

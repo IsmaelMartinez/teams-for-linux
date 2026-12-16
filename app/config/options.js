@@ -606,7 +606,7 @@ module.exports = {
           "audioDeviceRecovery.enabled": {
             type: "boolean",
             describe:
-              "On Linux, keep audio working when devices appear or disappear while Teams is running, which Bluetooth headsets do every time PipeWire/PulseAudio switches them between the music (A2DP) and call (HFP) profiles. Polls the device list and notifies Teams of changes (Chromium never does this on Linux for Bluetooth devices), retries a microphone request with the system default when the selected device is gone, and falls back to the default speaker when the selected one cannot be opened. Set false to restore the raw browser behaviour.",
+              "On Linux, keep audio working when devices appear or disappear while Teams is running, which Bluetooth headsets do every time PipeWire/PulseAudio switches them between the music (A2DP) and call (HFP) profiles. Polls the device list and notifies Teams of changes (Chromium never does this on Linux for Bluetooth devices), waits a moment for a selected microphone or speaker that is missing mid-switch, and uses the system default if it does not come back. Set false to restore the raw browser behaviour.",
           },
           // preventDeviceSwitching and documentPictureInPicture are documented
           // in the option's `describe` above; see the note in the
