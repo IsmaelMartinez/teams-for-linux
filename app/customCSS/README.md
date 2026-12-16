@@ -7,7 +7,7 @@ Provides custom styling capabilities for the Teams interface and its iframe cont
 - **`appearance.cssLocation`**: Path to custom CSS file
 - **`appearance.cssName`**: Built-in theme name or `custom:<id>` for a discovered user theme
 
-`appearance.cssName` takes precedence over `appearance.cssLocation`. Existing built-in names and deprecated `customCSSName` / `customCSSLocation` aliases remain supported. Theme settings are restart-only; the native **Settings → Theme** menu persists selection through `AppConfiguration` and offers a restart.
+`appearance.cssName` takes precedence over `appearance.cssLocation`. Existing built-in names remain supported; the flat `customCSSName` / `customCSSLocation` names were removed in 2.36.0 and are ignored. Theme settings are restart-only; the native **Settings → Theme** menu persists selection through `AppConfiguration` and offers a restart.
 
 ## Available Themes
 

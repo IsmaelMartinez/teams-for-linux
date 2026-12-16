@@ -77,7 +77,7 @@ class CommandLineManager {
     // WM_CLASS path to read from the XDG App ID rather than app.getName(),
     // and the Wayland app_id path has always read from the XDG App ID. The
     // XDG App ID is set via app.setDesktopName(), so calling setName() alone
-    // no longer reaches either compositor. Set both so --class propagates to
+    // no longer reaches either compositor. Set both so --window.class propagates to
     // X11 WM_CLASS and Wayland wayland_app_id consistently (#2383).
     if (config.window.class) {
       console.info("Setting WM_CLASS property to custom value " + config.window.class);

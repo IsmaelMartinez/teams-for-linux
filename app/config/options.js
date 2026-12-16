@@ -111,7 +111,7 @@ module.exports = {
             detectActive: 2,
           },
         },
-        describe: "Idle detection configuration. forceState: enables state file-based idle control (workaround for Wayland/Hyprland). stateFile: path to state file with $USER expansion support. setAwayOnIdle, timeout and checkInterval replace the deprecated awayOnSystemIdle, appIdleTimeout, appIdleTimeoutCheckInterval and appActiveCheckInterval options.",
+        describe: "Idle detection configuration. forceState: enables state file-based idle control (workaround for Wayland/Hyprland). stateFile: path to state file with $USER expansion support. setAwayOnIdle, timeout and checkInterval replace the retired awayOnSystemIdle, appIdleTimeout, appIdleTimeoutCheckInterval and appActiveCheckInterval options.",
         type: "object",
         fields: {
           "setAwayOnIdle": {
@@ -280,7 +280,7 @@ module.exports = {
           urgency: "normal",
         },
         describe:
-          "Notification behaviour. timeoutType: how long notifications stay in the system notification center (Linux/Windows only). Choices: `default` (auto-clear per system policy) or `never` (persist until the user dismisses, useful on GNOME and other desktops that auto-remove notifications). Mirrors Electron's Notification timeoutType. May not be honoured by every notification daemon. electron.clickAction: what clicking a notification does when notificationMethod is `electron`. Choices: `show` (reveal the window and let Teams open the conversation the notification came from, the default), `restore` (also un-minimise and focus, which helps on GNOME where a plain show does not raise the window) or `none` (do nothing, and do not open the conversation either). enabled, sound, windowFlash, badgeCountEnabled, method and urgency replace the deprecated disableNotifications, disableNotificationSound, disableNotificationSoundIfNotAvailable, disableNotificationWindowFlash, disableBadgeCount, notificationMethod and defaultNotificationUrgency options; the disable* booleans other than disableNotificationSoundIfNotAvailable are inverted, so `disableNotifications: true` becomes `enabled: false`.",
+          "Notification behaviour. timeoutType: how long notifications stay in the system notification center (Linux/Windows only). Choices: `default` (auto-clear per system policy) or `never` (persist until the user dismisses, useful on GNOME and other desktops that auto-remove notifications). Mirrors Electron's Notification timeoutType. May not be honoured by every notification daemon. electron.clickAction: what clicking a notification does when notificationMethod is `electron`. Choices: `show` (reveal the window and let Teams open the conversation the notification came from, the default), `restore` (also un-minimise and focus, which helps on GNOME where a plain show does not raise the window) or `none` (do nothing, and do not open the conversation either). enabled, sound, windowFlash, badgeCountEnabled, method and urgency replace the retired disableNotifications, disableNotificationSound, disableNotificationSoundIfNotAvailable, disableNotificationWindowFlash, disableBadgeCount, notificationMethod and defaultNotificationUrgency options; the disable* booleans other than disableNotificationSoundIfNotAvailable are inverted, so `disableNotifications: true` becomes `enabled: false`.",
         type: "object",
         fields: {
           "timeoutType": {
@@ -449,7 +449,7 @@ module.exports = {
     	  "disableQuic: Append Chromium's --disable-quic switch at startup. Defaults to true to work around issue #2518 " +
     	  "(concurrent SharePoint downloads abort with ERR_QUIC_PROTOCOL_ERROR on the shared QUIC session). Set to false " +
     	  "to re-enable QUIC if a future Chromium release fixes the underlying transport bug. " +
-    	  "proxyServer: proxy server with format address:port, replacing the deprecated proxyServer option.",
+    	  "proxyServer: proxy server with format address:port, replacing the retired proxyServer option.",
 	type: "object",
         fields: {
           "webRTCIPHandlingPolicy": {
@@ -808,7 +808,7 @@ module.exports = {
             days: 400
           }
         },
-        describe: "Authentication configuration. auth.allowLoopbackFor lists exact https sign-in origins (e.g. https://yourorg.okta.com for Okta FastPass) allowed to reach apps on this machine over localhost; it grants only that permission and is empty by default. auth.webauthn.enabled turns on hardware security key support on Linux (requires fido2-tools). auth.webauthn.debug enables verbose diagnostic logs, intended for beta testers only. auth.webauthn.extraOrigins adds exact https sign-in origins allowed to use hardware keys, for federated tenants whose FIDO2 prompt is served off the Microsoft login hosts. auth.webauthn.backend 'browser' (experimental) hands sign-in requests to a real Chrome, Edge, Chromium, Brave or Vivaldi instead of fido2-tools, which reaches a passkey on a phone (QR code); auth.webauthn.browserPath picks the browser. auth.reauthRecovery.enabled opts into the in-app re-authentication recovery feature and is off by default; while off, renderer auth-failure signals are ignored and Teams' own stale 'sign in again' banner is left untouched (you re-authenticate by relaunching, as before this feature existed). When on, a reliable MSAL InteractionRequired signal automatically clears stale auth state and reloads to force a fresh interactive login, and clicking the stale 'sign in again' banner is intercepted to recover in-app instead of opening the login popup externally. Uncaught Teams worker 'UPR' errors are noisy and fire on healthy sessions, so they never trigger an automatic reload on their own; they only help recognise a genuinely broken session for the banner interception. Interception only happens when the session has emitted a trusted auth-failure signal within the last hour, so login popups from healthy flows (initial sign-in, consent and step-up prompts, adding an account) are never diverted. During an active call, recovery is never run silently (it would end the call): the user is asked whether to sign in now, after the call, or not at all. With multiAccount.enabled, all of this is per profile: a failure in one profile clears and reloads only that profile, only that profile's call holds its recovery back, and the prompt names the profile. auth.clientCertificate.pinDialog.enabled (Linux only) shows a PIN dialog for smartcard / PKCS#11 client certificates and is off by default. auth.webLogin.* pre-fills the Microsoft/federated web sign-in page so you don't retype credentials each launch: auth.webLogin.user pre-fills the email/account field, auth.webLogin.passwordCommand runs a shell command (e.g. 'pass show teams') and pre-fills its first stdout line into the password field (the app stores no secret), auth.webLogin.autoSubmit clicks through the steps, auth.webLogin.verifyMethod clicks the matching option on the MFA 'Verify your identity' page (e.g. 'Text'), and auth.webLogin.extraHosts adds login hosts beyond the Microsoft defaults. All off/empty by default. Distinct from auth.basic.*, which drive the native HTTP Basic/NTLM dialog, not the web form. auth.serverWhitelist, auth.basic.user, auth.basic.passwordCommand, auth.clientCertificate.path, auth.clientCertificate.password and auth.customCACertificateFingerprints replace the deprecated authServerWhitelist, ssoBasicAuthUser, ssoBasicAuthPasswordCommand, clientCertPath, clientCertPassword and customCACertsFingerprints options.",
+        describe: "Authentication configuration. auth.allowLoopbackFor lists exact https sign-in origins (e.g. https://yourorg.okta.com for Okta FastPass) allowed to reach apps on this machine over localhost; it grants only that permission and is empty by default. auth.webauthn.enabled turns on hardware security key support on Linux (requires fido2-tools). auth.webauthn.debug enables verbose diagnostic logs, intended for beta testers only. auth.webauthn.extraOrigins adds exact https sign-in origins allowed to use hardware keys, for federated tenants whose FIDO2 prompt is served off the Microsoft login hosts. auth.webauthn.backend 'browser' (experimental) hands sign-in requests to a real Chrome, Edge, Chromium, Brave or Vivaldi instead of fido2-tools, which reaches a passkey on a phone (QR code); auth.webauthn.browserPath picks the browser. auth.reauthRecovery.enabled opts into the in-app re-authentication recovery feature and is off by default; while off, renderer auth-failure signals are ignored and Teams' own stale 'sign in again' banner is left untouched (you re-authenticate by relaunching, as before this feature existed). When on, a reliable MSAL InteractionRequired signal automatically clears stale auth state and reloads to force a fresh interactive login, and clicking the stale 'sign in again' banner is intercepted to recover in-app instead of opening the login popup externally. Uncaught Teams worker 'UPR' errors are noisy and fire on healthy sessions, so they never trigger an automatic reload on their own; they only help recognise a genuinely broken session for the banner interception. Interception only happens when the session has emitted a trusted auth-failure signal within the last hour, so login popups from healthy flows (initial sign-in, consent and step-up prompts, adding an account) are never diverted. During an active call, recovery is never run silently (it would end the call): the user is asked whether to sign in now, after the call, or not at all. With multiAccount.enabled, all of this is per profile: a failure in one profile clears and reloads only that profile, only that profile's call holds its recovery back, and the prompt names the profile. auth.clientCertificate.pinDialog.enabled (Linux only) shows a PIN dialog for smartcard / PKCS#11 client certificates and is off by default. auth.webLogin.* pre-fills the Microsoft/federated web sign-in page so you don't retype credentials each launch: auth.webLogin.user pre-fills the email/account field, auth.webLogin.passwordCommand runs a shell command (e.g. 'pass show teams') and pre-fills its first stdout line into the password field (the app stores no secret), auth.webLogin.autoSubmit clicks through the steps, auth.webLogin.verifyMethod clicks the matching option on the MFA 'Verify your identity' page (e.g. 'Text'), and auth.webLogin.extraHosts adds login hosts beyond the Microsoft defaults. All off/empty by default. Distinct from auth.basic.*, which drive the native HTTP Basic/NTLM dialog, not the web form. auth.serverWhitelist, auth.basic.user, auth.basic.passwordCommand, auth.clientCertificate.path, auth.clientCertificate.password and auth.customCACertificateFingerprints replace the retired authServerWhitelist, ssoBasicAuthUser, ssoBasicAuthPasswordCommand, clientCertPath, clientCertPassword and customCACertsFingerprints options.",
         type: "object",
         fields: {
           "intune.enabled": {
@@ -965,7 +965,7 @@ module.exports = {
           "Keyboard shortcut configuration. " +
           "global: global keyboard shortcuts that work system-wide, disabled by default (opt-in). " +
           "disableWhileFocused: global shortcuts to disable while the app is in focus. " +
-          "Replaces the deprecated globalShortcuts and disableGlobalShortcuts options.",
+          "Replaces the retired globalShortcuts and disableGlobalShortcuts options.",
         type: "object",
         fields: {
           "global": {
@@ -989,16 +989,13 @@ module.exports = {
           "Storage configuration. " +
           "clearData: flag to clear storage data, expects an object of the type " +
           "https://www.electronjs.org/docs/latest/api/session#sesclearstoragedataoptions. " +
-          "Replaces the deprecated clearStorageData option.",
+          "Replaces the retired clearStorageData option.",
         type: "object",
         fields: {
           "clearData": {
             // Union because the value is either a flag (clear everything) or a
             // clearStorageDataOptions object; both work, only the warn-only
-            // validator reads this. The deprecated flat clearStorageData keeps
-            // its plain "boolean" because that one IS handed to yargs, and an
-            // unrecognised type string silently disables boolean CLI parsing:
-            // --clearStorageData would yield null instead of true.
+            // validator reads this.
             type: "boolean|object",
             describe:
               "Flag to clear storage data. Expects an object of the type https://www.electronjs.org/docs/latest/api/session#sesclearstoragedataoptions",
@@ -1013,7 +1010,7 @@ module.exports = {
           configFetchInterval: 0,
         },
         describe:
-          "Custom background image configuration. Replaces the deprecated isCustomBackgroundEnabled, customBGServiceBaseUrl and customBGServiceConfigFetchInterval options.",
+          "Custom background image configuration. Replaces the retired isCustomBackgroundEnabled, customBGServiceBaseUrl and customBGServiceConfigFetchInterval options.",
         type: "object",
         fields: {
           "enabled": {
@@ -1042,7 +1039,7 @@ module.exports = {
           },
         },
         describe:
-          "How the app decides which URLs it opens itself and which it hands to the desktop. Replaces the deprecated defaultURLHandler, meetupJoinRegEx and onNewWindowOpenMeetupJoinUrlInApp options. urlHandling.navigationLock keeps the Teams window on the sites you trust: with enabled set to true, a navigation or redirect to any other site is blocked and a dialog names it; while it is off, such a navigation is only noted once in the log.",
+          "How the app decides which URLs it opens itself and which it hands to the desktop. Replaces the retired defaultURLHandler, meetupJoinRegEx and onNewWindowOpenMeetupJoinUrlInApp options. urlHandling.navigationLock keeps the Teams window on the sites you trust: with enabled set to true, a navigation or redirect to any other site is blocked and a dialog names it; while it is off, such a navigation is only noted once in the log.",
         type: "object",
         fields: {
           "defaultHandler": {
@@ -1077,7 +1074,7 @@ module.exports = {
           commandArgs: [],
         },
         describe:
-          "Incoming call notification and external command configuration. Replaces the deprecated enableIncomingCallToast, incomingCallCommand and incomingCallCommandArgs options.",
+          "Incoming call notification and external command configuration. Replaces the retired enableIncomingCallToast, incomingCallCommand and incomingCallCommandArgs options.",
         type: "object",
         fields: {
           "toast": {
@@ -1102,7 +1099,7 @@ module.exports = {
           followSystemTheme: false,
         },
         describe:
-          "Custom CSS and theme configuration. Replaces the deprecated customCSSName, customCSSLocation and followSystemTheme options.",
+          "Custom CSS and theme configuration. Replaces the retired customCSSName, customCSSLocation and followSystemTheme options.",
         type: "object",
         fields: {
           "cssName": {
@@ -1132,7 +1129,7 @@ module.exports = {
           disableUrlPreviews: false,
         },
         describe:
-          "Platform emulation and OS integration configuration. Replaces the deprecated chromeUserAgent, emulateWinChromiumPlatform, spellCheckerLanguages and disableTimestampOnCopy options.",
+          "Platform emulation and OS integration configuration. Replaces the retired chromeUserAgent, emulateWinChromiumPlatform, spellCheckerLanguages and disableTimestampOnCopy options.",
         type: "object",
         fields: {
           "chromeUserAgent": {
@@ -1165,7 +1162,7 @@ module.exports = {
           partition: "persist:teams-4-linux",
         },
         describe:
-          "Core application identity and the Teams URL it loads. Replaces the deprecated appTitle, url and partition options.",
+          "Core application identity and the Teams URL it loads. Replaces the retired appTitle, url and partition options.",
         type: "object",
         fields: {
           "title": {
@@ -1195,7 +1192,7 @@ module.exports = {
           class: null,
         },
         describe:
-          "Main window geometry, decoration and close behaviour. Replaces the deprecated frame, menubar, minimized, closeAppOnCross, minimizeOnClose, alwaysOnTop and class options.",
+          "Main window geometry, decoration and close behaviour. Replaces the retired frame, menubar, minimized, closeAppOnCross, minimizeOnClose, alwaysOnTop and class options.",
         type: "object",
         fields: {
           "frame": {
@@ -1243,7 +1240,7 @@ module.exports = {
           useMutationTitleLogic: true,
         },
         describe:
-          "Tray icon configuration. Replaces the deprecated trayIconEnabled, appIcon, appIconType and useMutationTitleLogic options.",
+          "Tray icon configuration. Replaces the retired trayIconEnabled, appIcon, appIconType and useMutationTitleLogic options.",
         type: "object",
         fields: {
           "enabled": {
@@ -1272,7 +1269,7 @@ module.exports = {
           electronCLIFlags: [],
         },
         describe:
-          "GPU and Chromium startup flag configuration. Replaces the deprecated disableGpu and electronCLIFlags options.",
+          "GPU and Chromium startup flag configuration. Replaces the retired disableGpu and electronCLIFlags options.",
         type: "object",
         fields: {
           "disableGpu": {
@@ -1292,7 +1289,7 @@ module.exports = {
           watchConfigFile: false,
         },
         describe:
-          "Debugging and development aids. Replaces the deprecated webDebug and watchConfigFile options.",
+          "Debugging and development aids. Replaces the retired webDebug and watchConfigFile options.",
         type: "object",
         fields: {
           "webDebug": {
