@@ -2,6 +2,7 @@ const { WebContentsView, dialog, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const { launchKeyOf } = require("./launchKey");
 const { isInAppHostUrl } = require("../mainAppWindow/inAppWindowPolicy");
+const { lockProfileLinkPopup } = require("../mainAppWindow/profileWindowOpenPolicy");
 const { registerAppTabContents } = require("./registry");
 const { isSafeExternalUrl } = require("../helpers/externalUrl");
 const { isAuthLoginUrl } = require("../helpers/teamsHosts");
@@ -86,6 +87,8 @@ class AppTabsManager {
   #nextId = 1;
   #listeners = [];
   #openExternal;
+  #isTrustedLink;
+  #onBlocked;
   #disposed = false;
   #quitsOnClose;
   #onQuitCancelled;
@@ -98,16 +101,26 @@ class AppTabsManager {
    *   hosts open as tabs, and only their pages may open popups from a tab.
    *   openExternal opens a link that leaves the app, honouring the configured
    *   URL handler (urlHandling.defaultHandler). Defaults to shell.openExternal.
+   * @param {(url: string) => boolean} [options.isTrustedLink] - Where a tab
+   *   or one of its popups may navigate or redirect; anywhere else is blocked.
+   *   Defaults to the listed hosts and the Microsoft sign-in hosts.
+   * @param {(origin: string) => void} [options.onBlocked] - Told the origin of
+   *   a blocked navigation, to show the user.
    * @param {() => boolean} [options.quitsOnClose] - Whether closing the window
    *   now ends the app (a Quit, or closeAppOnCross) rather than hiding it.
    * @param {() => void} [options.onQuitCancelled] - Called when the user keeps
    *   a tab with unsaved work open, so the quit that was under way is undone.
    */
-  constructor(window, { hosts, userAgent, openExternal, quitsOnClose, onQuitCancelled } = {}) {
+  constructor(
+    window,
+    { hosts, userAgent, openExternal, isTrustedLink, onBlocked, quitsOnClose, onQuitCancelled } = {}
+  ) {
     this.#window = window;
     this.#hosts = hosts ?? new Set();
     this.#userAgent = userAgent;
     this.#openExternal = openExternal ?? defaultOpenExternal;
+    this.#isTrustedLink = isTrustedLink ?? ((url) => isInAppHostUrl(this.#hosts, url) || isAuthLoginUrl(url));
+    this.#onBlocked = onBlocked ?? (() => {});
     this.#quitsOnClose = quitsOnClose ?? (() => false);
     this.#onQuitCancelled = onQuitCancelled ?? (() => {});
 
@@ -173,6 +186,7 @@ class AppTabsManager {
     const { webContents } = view;
     // Lets the permission handlers grant app tabs their narrow permission set.
     registerAppTabContents(webContents);
+    this.#lockNavigation(webContents);
     this.#attachWindowOpenPolicy(webContents);
     webContents.on("before-input-event", (event, input) => this.#onTabInput(event, input, tab));
     webContents.on("page-title-updated", (_event, title) => {
@@ -465,8 +479,16 @@ class AppTabsManager {
       if (/^https?:\/\//i.test(url)) this.#openExternal(url);
       return;
     }
+    this.#lockNavigation(child.webContents);
     this.#attachWindowOpenPolicy(child.webContents);
     child.show();
+  }
+
+  // The same navigation lock as the listed windows: a tab or popup cannot
+  // navigate or be redirected off the trusted sites with the Teams sign-in.
+  // An about:blank pop-out stays free to be written into by its opener.
+  #lockNavigation(webContents) {
+    lockProfileLinkPopup(webContents, { isTrustedLink: this.#isTrustedLink, onBlocked: this.#onBlocked });
   }
 
   // --- Keyboard ------------------------------------------------------------

@@ -123,4 +123,4 @@ function classifyInAppPopup(hosts, url, openerUrl, { tabs = false } = {}) {
   return tabs && !isAboutBlank(url) ? "tab" : "child-window";
 }
 
-module.exports = { buildInAppHosts, isInAppPopup, isInAppHostUrl, classifyInAppPopup };
+module.exports = { buildInAppHosts, isAboutBlank, isInAppPopup, isInAppHostUrl, classifyInAppPopup };
