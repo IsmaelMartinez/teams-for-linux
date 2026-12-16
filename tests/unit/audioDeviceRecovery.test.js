@@ -53,6 +53,9 @@ class FakeMediaElement {
 }
 
 let mediaDevices;
+let pollTick;
+let windowFocused;
+let focusListeners;
 let originalPlatform;
 const originalDescriptors = {};
 
@@ -64,6 +67,12 @@ function setupGlobals({ platform = 'linux' } = {}) {
     writable: true,
   });
   globalThis.HTMLMediaElement = FakeMediaElement;
+  windowFocused = false;
+  focusListeners = [];
+  globalThis.document = { hasFocus: () => windowFocused };
+  globalThis.addEventListener = (type, fn) => {
+    if (type === 'focus') focusListeners.push(fn);
+  };
   globalThis.Event = class Event {
     constructor(type) {
       this.type = type;
@@ -86,7 +95,10 @@ describe('audioDeviceRecovery', () => {
       originalDescriptors[name] = globalThis[name];
     }
     // Do not let the watcher leave a live timer behind in the test process.
-    globalThis.setInterval = () => ({ unref() {} });
+    globalThis.setInterval = (fn) => {
+      pollTick = fn;
+      return { unref() {} };
+    };
     // Run the retry and recheck delays without waiting for them.
     globalThis.setTimeout = (fn) => setImmediate(fn);
     setupGlobals();
@@ -104,6 +116,8 @@ describe('audioDeviceRecovery', () => {
     Object.defineProperty(process, 'platform', originalPlatform);
     delete globalThis.navigator;
     delete globalThis.HTMLMediaElement;
+    delete globalThis.document;
+    delete globalThis.addEventListener;
     delete globalThis.Event;
   });
 
@@ -292,6 +306,30 @@ describe('audioDeviceRecovery', () => {
   });
 
   describe('device watcher', () => {
+    it('polls only during a call or while the window has focus', async () => {
+      const activityHub = require('../../app/browser/tools/activityHub');
+      let enumerations = 0;
+      mediaDevices.enumerateDevices = async () => {
+        enumerations += 1;
+        return [];
+      };
+      loadTool().init(enabledConfig);
+      const during = (fn) => {
+        enumerations = 0;
+        fn();
+        return enumerations;
+      };
+      assert.equal(during(pollTick), 0, 'idle in the background');
+      assert.equal(during(() => focusListeners.forEach((fn) => fn())), 1, 'window gets focus');
+      windowFocused = true;
+      assert.equal(during(pollTick), 1, 'focused');
+      windowFocused = false;
+      activityHub.emit('call-connected');
+      assert.equal(during(pollTick), 1, 'in a call');
+      activityHub.emit('call-disconnected');
+      assert.equal(during(pollTick), 0, 'after the call');
+    });
+
     it('dispatches a synthetic devicechange only when the list changes', async () => {
       loadTool().init(enabledConfig);
       const received = [];

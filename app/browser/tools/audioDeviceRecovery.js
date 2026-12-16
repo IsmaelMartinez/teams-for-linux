@@ -29,7 +29,10 @@
  *   1. It polls `enumerateDevices()` and dispatches a synthetic
  *      `devicechange` on `navigator.mediaDevices` when the list differs from
  *      the last one seen, so Teams refreshes its device picker the way it
- *      does on Windows and macOS.
+ *      does on Windows and macOS. An enumeration covers every device, so it
+ *      only polls during a call or while the window has focus, and looks at
+ *      once when the window gets focus: that catches a headset connected
+ *      before the call, when the user comes back to Teams to join it.
  *   2. It wraps `getUserMedia`: when a request that pins an audio device by
  *      id fails with a device error, the same device is tried again for a
  *      short while, because mid profile switch a headset is only missing
@@ -42,6 +45,8 @@
  * through untouched, and the original error is rethrown if the fallback
  * fails as well.
  */
+
+const activityHub = require("./activityHub");
 
 const LOG_PREFIX = "[AUDIO_DEVICE_RECOVERY]";
 const DEFAULT_POLL_INTERVAL_MS = 5000;
@@ -73,6 +78,7 @@ const state = {
   timer: null,
   nativeEvents: 0,
   recheckTimers: [],
+  inCall: false,
 };
 
 // Latest setSinkId call per element, so a slow retry never overrides a
@@ -220,7 +226,7 @@ async function checkForDeviceChanges(notify = true) {
   return changed;
 }
 
-/** Looks for changes a few times shortly after the microphone was opened. */
+/** Looks for changes a few times shortly after the microphone was opened or the call ended. */
 function scheduleRechecks() {
   if (!state.timer) {
     return; // Watcher off (media.preventDeviceSwitching).
@@ -243,9 +249,20 @@ function startDeviceWatcher(intervalMs) {
       checkForDeviceChanges(false);
     }
   });
+  activityHub.on("call-connected", () => {
+    state.inCall = true;
+    checkForDeviceChanges(true);
+  });
+  activityHub.on("call-disconnected", () => {
+    state.inCall = false;
+    scheduleRechecks(); // The headset goes back to its music profile now.
+  });
+  globalThis.addEventListener("focus", () => checkForDeviceChanges(true));
   checkForDeviceChanges(false);
   state.timer = setInterval(() => {
-    checkForDeviceChanges(true);
+    if (state.inCall || document.hasFocus()) {
+      checkForDeviceChanges(true);
+    }
   }, intervalMs);
 }
 
