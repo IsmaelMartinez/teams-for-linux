@@ -246,10 +246,10 @@ async function handleWebauthnRequest(operation, event, options) {
   if (backend === "browser") return handleBrowserRequest(operation, event.sender, origin, options, startedAt);
 
   try {
-    // Determine if UV is required (PIN will be needed). A get with no
-    // allowCredentials also needs the PIN: the discoverable flow lists the
-    // key's resident credentials via credential management, which is PIN-gated
-    // on most keys regardless of what userVerification asks for.
+    // UV may be required by the page without the token exposing CTAP ClientPin
+    // (e.g. cable-uhid-bridge: uv on the phone, not a USB PIN). Discoverable
+    // gets without allowCredentials still need ClientPin on most keys for
+    // credential management listing.
     const uvRequired = operation === "create"
       ? options.authenticatorSelection?.userVerification === "required"
       : options.userVerification === "required";
@@ -264,24 +264,31 @@ async function handleWebauthnRequest(operation, event, options) {
     // wait stops well before that and leaves time for the PIN and the touch.
     const insertDeadline = Date.now() + 60_000;
     let insertPrompt = null;
+    let devicePath = null;
     try {
-      while ((await fido2Backend.discoverDevices()).length === 0) {
+      let devices = await fido2Backend.discoverDevices();
+      while (devices.length === 0) {
         if (Date.now() >= insertDeadline) throw new Error(fido2Backend.NO_DEVICE_MESSAGE);
         insertPrompt ??= showTouchPrompt(() => abortController.abort(), "insert");
         await sleep(1000, undefined, { signal: abortController.signal });
+        devices = await fido2Backend.discoverDevices();
       }
       // A Cancel that lands while discovery itself is running never reaches
       // the sleep above, so check once more before asking for the PIN.
       abortController.signal.throwIfAborted();
+      devicePath = devices[0];
     } catch (err) {
       throw err.name === "AbortError" ? new Error(fido2Backend.CANCELLED_MESSAGE) : err;
     } finally {
       insertPrompt?.dismiss();
     }
 
+    const useClientPin = await fido2Backend.deviceHasClientPin(devicePath, abortController.signal);
+    const needsPin = discoverableGet || (uvRequired && useClientPin);
+
     let preCollectedPin = null;
-    if (uvRequired || discoverableGet) {
-      log.info("[WEBAUTHN] Collecting PIN upfront", { uvRequired, discoverableGet });
+    if (needsPin) {
+      log.info("[WEBAUTHN] Collecting PIN upfront", { uvRequired, discoverableGet, useClientPin });
       const pinStartedAt = Date.now();
       preCollectedPin = await collectPin(event.sender);
       pinMs = Date.now() - pinStartedAt;
@@ -291,12 +298,23 @@ async function handleWebauthnRequest(operation, event, options) {
     // From here the fido2 tool blocks on the user-presence check with no
     // output of its own, so the prompt spans the whole call and is dismissed
     // in `finally` on success, failure, cancel, or the backend's 60s timeout.
-    const prompt = showTouchPrompt(() => abortController.abort());
+    // The cable-uhid-bridge token (no ClientPin) answers on the phone instead,
+    // and its own window (the bridge QR) is the place to cancel, so the Teams
+    // prompt is skipped for it only. Other keys keep their prompt, including a
+    // UV-only key without ClientPin, which has no window of its own.
+    const bridgeAnswers = !useClientPin && await fido2Backend.isCableBridgeDevice(devicePath, abortController.signal);
+    const prompt = bridgeAnswers
+      ? { dismiss: () => {} }
+      : showTouchPrompt(() => abortController.abort());
     const backendOptions = {
       ...options,
       origin,
       topOrigin: senderOrigin,
       preCollectedPin,
+      useClientPin,
+      // The key whose ClientPin setting was checked above, so the backend
+      // runs the request on that same key and not on whichever is first then.
+      device: devicePath,
       abortSignal: abortController.signal,
     };
 
