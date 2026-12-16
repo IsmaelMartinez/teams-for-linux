@@ -1078,7 +1078,7 @@ module.exports = {
           enabled: false,
         },
         describe:
-          "In-app tabs (see ADR-038). With enabled set to true, a link to a host listed in urlHandling.inAppHosts opens as a tab in a tab bar at the top of the main window, sharing the Teams sign-in, instead of as a separate window. Does nothing while urlHandling.inAppHosts is empty.",
+          "In-app tabs (see ADR-038). With enabled set to true, a link to a host listed in urlHandling.inAppHosts opens as a tab in a tab bar at the top of the main window, sharing the Teams sign-in, instead of as a separate window. Does nothing while urlHandling.inAppHosts is empty, or while multiAccount.enabled is set (per-account tabs are planned).",
         type: "object",
         fields: {
           "enabled": {

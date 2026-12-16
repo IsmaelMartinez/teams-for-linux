@@ -29,8 +29,14 @@ const { resolveLaunchUrl } = require("./protocolLink");
 const { isHttpsUrl } = require("../profilesManager");
 const os = require("node:os");
 const path = require("node:path");
-const { installProfileWindowOpenHandler } = require("./profileWindowOpenPolicy");
-const { buildInAppHosts, isInAppPopup, classifyInAppPopup } = require("./inAppWindowPolicy");
+const { installProfileWindowOpenHandler, lockProfileLinkPopup } = require("./profileWindowOpenPolicy");
+const {
+  buildInAppHosts,
+  isAboutBlank,
+  isInAppPopup,
+  isInAppHostUrl,
+  classifyInAppPopup,
+} = require("./inAppWindowPolicy");
 const { reloadIfSignedOut } = require("./signOutReload");
 const { createAuthRecovery } = require("./authRecovery");
 const { isSafeExternalUrl, schemeOf } = require("../helpers/externalUrl");
@@ -1241,6 +1247,15 @@ function onNewWindow(details) {
     return { action: "deny" };
   }
   if (inApp === "child-window") {
+    // The root window is unsandboxed and in-app popups are sandboxed, and on
+    // Electron 45 that mismatch drops window.opener (openerWebPreferences.js).
+    // An about:blank pop-out, such as Outlook's compose window when Outlook is
+    // app.url, would open blank, so it is denied rather than unsandboxed.
+    // Pop-outs from a listed window or a tab are sandboxed like their opener.
+    if (isAboutBlank(details.url)) {
+      console.info("[IN_APP_WINDOWS] Denied an about:blank pop-out from the main window");
+      return { action: "deny" };
+    }
     return inAppPopupResponse();
   }
 
@@ -1342,6 +1357,12 @@ function onWindowClosed() {
 // or null when they are off and listed hosts open as child windows instead.
 function createAppTabs() {
   if (!config.appTabs?.enabled) return null;
+  // Tabs use the root window's (Profile 0's) session, and profile views fill
+  // the content area over the bar (ADR-038), so they wait for a follow-up.
+  if (config.multiAccount?.enabled) {
+    console.warn("[APP_TABS] appTabs is not supported with multiAccount yet, so listed hosts open as windows");
+    return null;
+  }
   if (inAppHosts.size === 0) {
     console.warn("[APP_TABS] appTabs.enabled is set but urlHandling.inAppHosts is empty, so no link opens as a tab");
     return null;
@@ -1353,6 +1374,9 @@ function createAppTabs() {
     // Links leaving an app tab honour urlHandling.defaultHandler, as Teams' do.
     openExternal: (url) => openInBrowser({ url }),
     // Quitting asks tabs with unsaved work first; Stay undoes the quit.
+    // Tabs and their popups stay on the listed hosts and the sign-in sites.
+    isTrustedLink: isInAppTrustedUrl,
+    onBlocked: showBlockedNavigationDialog,
     quitsOnClose: () => Boolean(menus?.quitsOnClose()),
     onQuitCancelled: () => menus?.cancelQuit(),
   });
@@ -1499,6 +1523,13 @@ function adoptInAppChildWindow(child, details) {
   }
 
   child.removeMenu();
+  // Electron runs a redirect without asking the window-open handler, so a
+  // listed window could otherwise leave for any site with the Teams sign-in.
+  // An about:blank pop-out stays free to be written into by its opener.
+  lockProfileLinkPopup(child.webContents, {
+    isTrustedLink: isInAppTrustedUrl,
+    onBlocked: showBlockedNavigationDialog,
+  });
   child.webContents.setWindowOpenHandler((childDetails) => {
     // An about:blank pop-out keeps its opener's origin, so this is the
     // in-app host for Outlook's compose window too.
@@ -1549,6 +1580,12 @@ function secureOpenLink(details) {
 // which is where a federated identity provider outside Microsoft belongs.
 function sharesTeamsSession(url) {
   return isInAppSignInUrl(url) || navigationGuard.isTrustedDestination(url);
+}
+
+// Where a listed window, an app tab or one of their popups may navigate: the
+// listed hosts (urlHandling.inAppHosts) and the sites Teams itself may.
+function isInAppTrustedUrl(url) {
+  return isInAppHostUrl(inAppHosts, url) || sharesTeamsSession(url);
 }
 
 function openInBrowser(details) {

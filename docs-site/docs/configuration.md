@@ -830,7 +830,11 @@ The app can run Outlook on the web as a separate instance, with its own data dir
 }
 ```
 
-Start it with `--user-data-dir=$HOME/.config/outlook-for-linux` so it keeps its own `config.json` beside your Teams one. Without `urlHandling.inAppHosts`, Outlook's pop-outs (pop-out compose, open in new window) are denied or sent to the default browser, which has no session.
+Start it with `--user-data-dir=$HOME/.config/outlook-for-linux` so it keeps its own `config.json` beside your Teams one. Without `urlHandling.inAppHosts`, Outlook's pop-outs (open in new window) are denied or sent to the default browser, which has no session.
+
+Pop-out compose does not work from the main window when Outlook is `app.url`, and is denied: the main window is unsandboxed and its popups are sandboxed, so the popup would lose its link back to Outlook and open blank. Write the message in the main window instead, or pop it out from an Outlook window or tab opened through `urlHandling.inAppHosts`, where it works.
+
+A listed window, and any popup it opens, stays on the listed hosts and the sites Teams itself may reach. A navigation anywhere else is blocked and the dialog names the site; add a sign-in site to `urlHandling.navigationLock.extraOrigins`.
 
 #### In-app tabs
 
@@ -853,7 +857,7 @@ With `appTabs.enabled`, links to the hosts in `urlHandling.inAppHosts`, such as 
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `appTabs.enabled` | `boolean` | `false` | Open links to `urlHandling.inAppHosts` as tabs in the main window instead of separate windows. Does nothing while the list is empty. See [ADR-038](development/adr/038-in-app-tabs-for-listed-hosts) |
+| `appTabs.enabled` | `boolean` | `false` | Open links to `urlHandling.inAppHosts` as tabs in the main window instead of separate windows. Does nothing while the list is empty, or while `multiAccount.enabled` is set. See [ADR-038](development/adr/038-in-app-tabs-for-listed-hosts) |
 
 **If a link opens in your browser instead of a tab,** its site is not on the list. Add the site name from the browser's address bar, the part between `https://` and the next `/` (for example `contoso.sharepoint.com`), to `urlHandling.inAppHosts`, and restart the app.
 

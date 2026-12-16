@@ -25,15 +25,17 @@ Add **opt-in in-app tabs**: when enabled, a URL on a host the user listed in `ur
 
 ### Phasing
 
-The work lands in three steps:
+The work lands in four steps:
 
 1. **`urlHandling.inAppHosts` and its classifier** (child windows for listed hosts, #3203). Carried in PR #3314 from fabiosammy/teams-for-linux#1, with its author kept, as the maintainer asked once that PR stalled.
 2. **Tabs on top of it, in PR #3314.** This covers:
    - the `tab` result and `appTabs.enabled` (done: the built-in Microsoft 365 host list is gone, and tabs open only for listed hosts)
    - the popup and permission limits below (done)
    - the user close that waits for `beforeunload` (done, with unit tests)
-   - multi-account ownership and the shared layout, and the navigation limits (to do)
-3. **Sleep and keep-awake, as a follow-up PR.** This covers `appTabs.unloadHiddenAfterMinutes`, `appTabs.keepAwakeHosts`, the per-tab toggle and its store, as described under Memory. Until it lands, tabs stay loaded until the user closes them, and the README says so.
+   - the navigation limits below, shared with the listed child windows (done)
+   - tabs off while `multiAccount.enabled` is set: listed hosts then open as child windows, and a warning is logged (done)
+3. **Multi-account, as a follow-up PR.** This covers tab ownership, the per-account session and the shared layout, as described under Multi-account.
+4. **Sleep and keep-awake, as a follow-up PR.** This covers `appTabs.unloadHiddenAfterMinutes`, `appTabs.keepAwakeHosts`, the per-tab toggle and its store, as described under Memory. Until it lands, tabs stay loaded until the user closes them, and the README says so.
 
 ### Configuration
 
@@ -100,10 +102,11 @@ A URL that is already open in the account's tabs (same origin, path and query, i
 These rules go further than PR #3314, as the review asked:
 
 - **Navigation.**
-  - A main-frame navigation in a tab (`will-navigate` and `will-redirect`) to a host that is neither listed nor a Microsoft Entra sign-in host is cancelled and the URL opens externally. Subframes are not restricted, because Office documents embed frames from hosts such as `*.officeapps.live.com`.
-  - The sign-in hosts are a fixed set named in the module: `login.microsoftonline.com`, `login.microsoft.com`, `login.live.com`, and the sovereign-cloud equivalents. They are allowed only so that a sign-in redirect can return to a listed host.
-  - A federated identity provider (ADFS, Okta and so on) is added to `inAppHosts` by the user. The README says so.
+  - A main-frame navigation in a tab or one of its popups (`will-navigate` and `will-redirect`) is cancelled unless its host is listed or is a site Teams itself may reach: the Microsoft sign-in hosts and `urlHandling.navigationLock.extraOrigins`. The user is told which site was blocked, in the same dialog as the Teams navigation lock. Listed child windows (#3203) and their popups use the same lock, `lockProfileLinkPopup`, which closes for them the gap #3359 closed for profile popups. Subframes are not restricted, because Office documents embed frames from hosts such as `*.officeapps.live.com`.
+  - An `about:blank` pop-out is not restricted while it stays on `about:blank`, so its opener can still write into it (Outlook's pop-out compose).
+  - A federated identity provider (ADFS, Okta and so on) is added to `urlHandling.navigationLock.extraOrigins` by the user, as for Teams' own sign-in. The dialog says so.
 - **Popups.** A tab may open a popup only when the opening frame's origin is on a listed host. The origin is checked on `did-create-window` through `webContents.opener`, as #3203 does, because Electron does not report the calling frame at open time. Anything else is destroyed before it is shown, and its URL goes through the classifier.
+- **Pop-outs from the main window.** The root window is unsandboxed and in-app popups are sandboxed, and on Electron 45 that mismatch drops `window.opener` (`openerWebPreferences.js`). An `about:blank` pop-out from the root window, such as Outlook's compose window when Outlook is `app.url`, would open blank, so it is denied rather than unsandboxed ([ADR-035](035-renderer-trust-boundary.md) allows unsandboxed popups only for sign-in). Pop-outs from a tab or a listed window work, because their opener is sandboxed too. Loading a non-Teams `app.url` in a sandboxed view could lift this later.
 - **Permissions.**
   - A tab's requests are decided by the existing session permission handlers, marked by a registry of tab webContents. Only these are granted, and only when the requesting origin's host is exactly on `inAppHosts`: `notifications`, `media`, `clipboard-sanitized-write` and `fullscreen`.
   - `clipboard-read` is not granted. Keyboard paste (`Ctrl+V`) does not need it. Only buttons that read the clipboard through the async Clipboard API lose it, and those fall back to their own prompt.
@@ -150,7 +153,7 @@ The default experience does not change, because both `inAppHosts` and `appTabs.e
 ### Negative
 
 - **Setup.** Users have to list hosts, including tenant-specific SharePoint hosts. Some will not know which host an app uses. The README needs a worked example and a hint that the address bar of the opened page shows it.
-- **Sign-in edge cases.** Exact matching with a fixed set of sign-in hosts means a sign-in through an unlisted federated provider fails until it is listed. A redirect through an unlisted Microsoft host also sends the user to the browser. Both cases are visible and fixable from configuration, but they will produce issues.
+- **Sign-in edge cases.** Exact matching with a fixed set of sign-in hosts means a sign-in through an unlisted federated provider fails until it is listed. A redirect through an unlisted Microsoft host is blocked too, and the dialog names it. Both cases are visible and fixable from configuration, but they will produce issues.
 - **Lost state on sleep.** Putting a tab to sleep loses in-page state that the app did not save, such as scroll position and an unsent message without a draft.
 - **Teams page layout.** The CSS inset on the root window is the one place the wrapper restyles the Teams page's layout. Content sized with `100vh` can lose its bottom 34 px while the bar is visible.
 - **Memory.** Every awake tab costs about 200 to 260 MB, and nothing stops a user from keeping many awake. The default (everything sleeps after 15 minutes unless the user chooses otherwise) keeps the common case small, and the keep-awake marker makes the cost visible in the bar.
@@ -172,7 +175,7 @@ The default experience does not change, because both `inAppHosts` and `appTabs.e
 - E2E cases:
   - Opening a listed URL from the root window.
   - Opening a listed URL from a profile view, asserting the tab's partition.
-  - An unlisted navigation inside a tab going external.
+  - An unlisted navigation inside a tab being blocked.
   - A tab going to sleep and reloading on select, and a kept-awake tab staying loaded past the interval.
 
 ## Alternatives Considered
