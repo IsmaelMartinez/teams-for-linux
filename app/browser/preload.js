@@ -505,6 +505,7 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "customStickers", path: "./tools/customStickers", ipc: true },
       { name: "dockIconRenderer", path: "./tools/dockIconRenderer", ipc: true },
       { name: "preventDeviceSwitching", path: "./tools/preventDeviceSwitching", ipc: false },
+      { name: "audioDeviceRefresh", path: "./tools/audioDeviceRefresh", ipc: false },
       { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", ipc: false }
     ];
 
