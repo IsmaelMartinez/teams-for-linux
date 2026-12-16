@@ -97,7 +97,7 @@ describe('createProfileWindowOpenHandler', () => {
   it('trusts nothing when no trust check is wired', () => {
     const external = [];
     const handler = createProfileWindowOpenHandler({
-      config: { meetupJoinRegEx: MEETUP_RE },
+      config: { urlHandling: { meetupJoinRegEx: MEETUP_RE } },
       loadInView: () => {},
       openExternally: (url) => external.push(url),
     });
@@ -128,7 +128,7 @@ describe('createProfileWindowOpenHandler', () => {
   });
 
   it('tolerates a missing meetupJoinRegEx and malformed details', () => {
-    const { handler, loads } = build({ config: { meetupJoinRegEx: '' } });
+    const { handler, loads } = build({ config: { urlHandling: { meetupJoinRegEx: '' } } });
     assert.deepStrictEqual(handler({}), { action: 'allow' });
     assert.deepStrictEqual(handler(null), { action: 'allow' });
     assert.strictEqual(loads.length, 0);
@@ -180,7 +180,7 @@ describe('createProfileWindowOpenHandler auth-popup interception', () => {
       isDestroyed: () => false,
     };
     installProfileWindowOpenHandler(target, {
-      config: { meetupJoinRegEx: MEETUP_RE },
+      config: { urlHandling: { meetupJoinRegEx: MEETUP_RE } },
       interceptAuthPopup: () => true,
     });
     assert.deepStrictEqual(installed({ url: LOGIN }), { action: 'deny' });
@@ -364,7 +364,7 @@ describe('lockProfileLinkPopup', () => {
       },
     };
     installProfileWindowOpenHandler(target, {
-      config: { meetupJoinRegEx: MEETUP_RE },
+      config: { urlHandling: { meetupJoinRegEx: MEETUP_RE } },
       isTrustedLink,
     });
     const linkPopup = fakeWebContents();

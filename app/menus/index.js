@@ -335,7 +335,7 @@ class Menus {
         this.hide();
       }
     } else {
-      // Closing here ends the app (closeAppOnCross, or a Quit already under
+      // Closing here ends the app (window.closeOnCross, or a Quit already under
       // way), so mark quitting before logging or closing to allow page unload
       // and suppress IPC log forwarding to disposing frames.
       markQuitting();

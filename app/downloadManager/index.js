@@ -259,10 +259,10 @@ class DownloadManager {
   }
 
   #shouldNotify() {
-    // `disableNotifications` is the global "no toasts at all" switch. Honour
+    // `notifications.enabled: false` is the global "no toasts at all" switch. Honour
     // it here so the download toast respects the same kill-switch as Teams
     // chat / meeting notifications.
-    if ((this.#config?.notifications?.enabled === false)) {
+    if (this.#config?.notifications?.enabled === false) {
       return false;
     }
     if (this.#config?.download?.notifyOnDownloadComplete === false) {

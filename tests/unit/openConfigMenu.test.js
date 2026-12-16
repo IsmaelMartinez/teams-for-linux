@@ -37,7 +37,17 @@ after(() => {
 // this does not need updating when an unrelated entry is added.
 function fakeMenus(calls) {
   return new Proxy(
-    { configGroup: { startupConfig: {} } },
+    {
+      configGroup: {
+        // The nested groups the menu reads; real startup config always has them.
+        startupConfig: {
+          appearance: {},
+          notifications: { sound: {} },
+          tray: {},
+          window: {},
+        },
+      },
+    },
     {
       get(target, prop) {
         if (prop in target) return target[prop];

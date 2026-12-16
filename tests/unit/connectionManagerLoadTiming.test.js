@@ -48,7 +48,7 @@ function managerWithFakeWindow({ loadMs, loadError }) {
 	manager.refresh = () => {};
 	manager.start('https://teams.cloud.microsoft', {
 		window,
-		config: { url: 'https://teams.cloud.microsoft' },
+		config: { app: { url: 'https://teams.cloud.microsoft' }, platform: {} },
 	});
 	manager.refresh = realRefresh;
 	manager.isOnline = async () => true;
