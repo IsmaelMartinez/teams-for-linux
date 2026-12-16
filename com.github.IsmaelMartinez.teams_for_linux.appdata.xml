@@ -14,6 +14,21 @@
   <url type="bugtracker">https://github.com/IsmaelMartinez/teams-for-linux/issues</url>
   <launchable type="desktop-id">com.github.IsmaelMartinez.teams_for_linux.desktop</launchable>
   <releases>
+    <release version="2.35.1" date="2026-12-15">
+      <description>
+        <ul>
+          <li>certificate: say why an allowlisted certificate was refused and how to fix it (#3363)</li>
+          <li>certificate: verify the chain and host name before accepting an allowlisted authority (#3357)</li>
+          <li>media: keep frozen constraints from failing getUserMedia in strict mode (#3361)</li>
+          <li>multi-account: open untrusted popups from profile views in the browser (#3359)</li>
+          <li>security: keep Ctrl+click links in the Teams session and warn before allowing them (#3365)</li>
+          <li>security: open untrusted in-app links outside the Teams session (#3356)</li>
+          <li>security: run every module the preload loads in strict mode (#3355)</li>
+          <li>certificate: explain how to make and register self-signed certificates (#3362)</li>
+          <li>deps: bump the minor-and-patch group with 3 updates (#3354)</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.35.0" date="2026-12-11">
       <description>
         <ul>

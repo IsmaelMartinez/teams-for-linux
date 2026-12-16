@@ -1,3 +1,5 @@
+"use strict";
+
 const { nativeImage } = require("electron");
 const os = require("node:os");
 const path = require("node:path");

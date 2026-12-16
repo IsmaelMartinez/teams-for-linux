@@ -1,3 +1,5 @@
+"use strict";
+
 // The one place that names the Teams and Microsoft host lists, by purpose, and
 // the matchers that decide who may use them. Loaded by the preload, so this
 // stays a pure module: no Node or Electron requires.

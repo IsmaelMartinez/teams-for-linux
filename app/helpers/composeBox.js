@@ -1,3 +1,5 @@
+"use strict";
+
 // The chat compose box, most specific selector first. Teams can rename any of
 // these without notice, hence the cascade; a miss is for the caller to absorb.
 const COMPOSE_SELECTORS = [

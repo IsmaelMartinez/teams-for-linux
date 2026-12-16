@@ -96,7 +96,8 @@ function setupScreenSharing(selectedSource) {
 // `loadTargetWebContents` — the originating profile view — never the root
 // window, which is a different profile. Profile views previously had no
 // handler at all; see profileWindowOpenPolicy.js for what is deliberately
-// still left on Electron's default and why.
+// still left on Electron's default and why. Popups on untrusted sites open in
+// the default browser instead of sharing the profile's session.
 function bindWindowOpenHandler(targetWebContents, loadTargetWebContents, activate) {
   installProfileWindowOpenHandler(targetWebContents, {
     config,
@@ -104,6 +105,9 @@ function bindWindowOpenHandler(targetWebContents, loadTargetWebContents, activat
     activate,
     allowsLoad: (url) => navigationGuard.allowsLoad(url),
     interceptAuthPopup: (url) => interceptProfileAuthPopup(loadTargetWebContents, url),
+    isTrustedLink: sharesTeamsSession,
+    openExternally: (url) => openInBrowser({ url }),
+    onBlocked: showBlockedNavigationDialog,
   });
 }
 
@@ -1396,7 +1400,7 @@ function onBeforeInput(event, input) {
 
 function secureOpenLink(details) {
   console.debug('[LINK] Requesting to open external link');
-  const action = getLinkAction();
+  const action = getLinkAction(details.url);
 
   if (action === 0) {
     openInBrowser(details);
@@ -1415,6 +1419,13 @@ function secureOpenLink(details) {
   }
 
   return returnValue;
+}
+
+// Sign-in hosts, Teams itself and the sites the user trusted through
+// urlHandling.navigationLock.extraOrigins (or the other trusted-site options),
+// which is where a federated identity provider outside Microsoft belongs.
+function sharesTeamsSession(url) {
+  return isInAppSignInUrl(url) || navigationGuard.isTrustedDestination(url);
 }
 
 function openInBrowser(details) {
@@ -1449,7 +1460,18 @@ function openInBrowserErrorHandler(error) {
   }
 }
 
-function getLinkAction() {
+// The origin only: no path or query string, which may carry tokens, and no
+// user:password@ part, which can make a link look like another site.
+function linkOriginForDialog(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.origin === "null" ? `a ${parsed.protocol} link` : parsed.origin;
+  } catch {
+    return "an unreadable link";
+  }
+}
+
+function getLinkAction(url) {
   const action = isControlPressed
     ? dialog.showMessageBoxSync(window, {
         type: "warning",
@@ -1458,8 +1480,15 @@ function getLinkAction() {
         normalizeAccessKeys: true,
         defaultId: 1,
         cancelId: 1,
-        message:
-          "This will open the URL in the application context. If this is for SSO, click Allow otherwise Deny.",
+        // A window.open child always shares the Teams session, so the page
+        // runs with the Microsoft sign-in. Opening it in a separate session
+        // broke single sign-on to third-party sites (GHSA-6qcf-jcxp-6pcq,
+        // #3364), so the user decides, with that spelled out.
+        message: `Open ${linkOriginForDialog(url)} inside Teams for Linux?`,
+        detail:
+          "The page opens with your Microsoft sign-in, the same one Teams uses, so it can act as " +
+          "you. Only allow links you trust, such as your organisation's sign-in page. If you are " +
+          "not sure, choose Deny and click the link without Ctrl to open it in your browser.",
       }) + 1
     : 0;
 

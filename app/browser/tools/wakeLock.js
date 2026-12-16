@@ -1,3 +1,5 @@
+"use strict";
+
 let _WakeLock_lock = new WeakMap();
 class WakeLock {
   constructor() {
