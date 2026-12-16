@@ -1,4 +1,4 @@
-const { WebContentsView, dialog, ipcMain, shell } = require("electron");
+const { WebContentsView, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const { launchKeyOf } = require("./launchKey");
 const { isInAppHostUrl } = require("../mainAppWindow/inAppWindowPolicy");
@@ -6,6 +6,7 @@ const { lockProfileLinkPopup } = require("../mainAppWindow/profileWindowOpenPoli
 const { registerAppTabContents } = require("./registry");
 const { isSafeExternalUrl } = require("../helpers/externalUrl");
 const { isAuthLoginUrl } = require("../helpers/teamsHosts");
+const { confirmLeave, promptBeforeUnload } = require("../helpers/leavePrompt");
 
 // Height of the tab bar across the top of the window, in CSS pixels. Keep in
 // step with --bar-height in tabbar.css.
@@ -267,18 +268,9 @@ class AppTabsManager {
     // window that may be hidden in the tray when Quit was chosen there.
     if (!this.#window.isVisible()) this.#window.show();
     if (this.#activeId !== tab.id) this.select(tab.id);
-    const choice = dialog.showMessageBoxSync(this.#window, {
-      type: "question",
-      buttons: ["Leave", "Stay"],
-      defaultId: 1,
-      cancelId: 1,
-      title: "Leave page?",
-      message: "Leave this page?",
-      detail: "Changes you made may not be saved.",
-    });
     // preventDefault ignores the page's beforeunload, letting the close or
     // reload go ahead.
-    if (choice === 0) {
+    if (confirmLeave(this.#window)) {
       event.preventDefault();
     } else {
       tab.closeWaiter?.(false);
@@ -481,6 +473,8 @@ class AppTabsManager {
     }
     this.#lockNavigation(child.webContents);
     this.#attachWindowOpenPolicy(child.webContents);
+    // An unsent draft in a pop-out would otherwise make its close do nothing.
+    promptBeforeUnload(child);
     child.show();
   }
 
