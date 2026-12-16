@@ -171,6 +171,32 @@ describe('AppTabsManager tab close', () => {
 		assert.strictEqual(prevented, true);
 	});
 
+	// Outlook's pop-out compose: without a prompt, Electron cancels the close
+	// of a popup with an unsent draft silently and the window looks stuck.
+	it('asks before closing a pop-out with unsaved work, in the pop-out', () => {
+		const listed = new AppTabsManager(fakeWindow(), {
+			hosts: new Set(['outlook.office.com']),
+			openExternal: () => {},
+		});
+		listed.open('https://outlook.office.com/mail/');
+		const tab = views.filter((view) => !view.options.webPreferences.preload).at(-1);
+		const popup = { webContents: fakeWebContents(), show() {}, destroy() {} };
+		popup.webContents.opener = { origin: 'https://outlook.office.com' };
+		tab.webContents.emit('did-create-window', popup, { url: 'about:blank' });
+
+		const unload = () => {
+			let prevented = false;
+			popup.webContents.emit('will-prevent-unload', { preventDefault: () => { prevented = true; } });
+			return prevented;
+		};
+		dialogAnswer = 1;
+		assert.strictEqual(unload(), false);
+		dialogAnswer = 0;
+		assert.strictEqual(unload(), true);
+		assert.strictEqual(dialogCalls.length, 2);
+		assert.strictEqual(dialogCalls[0].parent, popup);
+	});
+
 	it('keeps the tab and its page when the user chooses Stay', () => {
 		const outlook = openTab('https://outlook.office.com/mail/');
 		manager.close('app-1');

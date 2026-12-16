@@ -40,6 +40,7 @@ const {
 const { reloadIfSignedOut } = require("./signOutReload");
 const { createAuthRecovery } = require("./authRecovery");
 const { isSafeExternalUrl, schemeOf } = require("../helpers/externalUrl");
+const { promptBeforeUnload } = require("../helpers/leavePrompt");
 // Host lists and matchers (including the Microsoft Cloud App Security proxy
 // handling) live in helpers/teamsHosts.js.
 const {
@@ -1549,6 +1550,9 @@ function adoptInAppChildWindow(child, details) {
     return { action: "deny" };
   });
   child.webContents.on("did-create-window", adoptInAppChildWindow);
+  // An unsent draft in a pop-out (Outlook's compose) would otherwise make its
+  // close do nothing: Electron cancels it silently without this prompt.
+  promptBeforeUnload(child);
   child.show();
 }
 
