@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCanonicalInputs, remapChromiumSwitches } = require('../../app/config/inputs');
+const { applyCanonicalInputs, matchBoolean, remapChromiumSwitches } = require('../../app/config/inputs');
 const options = require('../../app/config/options');
 
 test('legacy inputs do not set runtime values or override canonical defaults', () => {
@@ -44,4 +44,12 @@ test('only the exact permanent Chromium flags map to nested options', () => {
 			'--', '--disable-gpu',
 		],
 	);
+});
+
+test('a reread "true" or "false" keeps a boolean leaf boolean', () => {
+	assert.equal(matchBoolean(true, 'false'), false);
+	assert.equal(matchBoolean(false, 'true'), true);
+	assert.equal(matchBoolean(true, false), false);
+	assert.equal(matchBoolean('normal', 'false'), 'false');
+	assert.equal(matchBoolean(undefined, 'false'), 'false');
 });

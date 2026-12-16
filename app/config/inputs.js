@@ -53,6 +53,13 @@ function writePath(config, path, value) {
   node[leaf] = value;
 }
 
+// A hand-written "true" or "false" in config.json is coerced by the loader;
+// a later reread of the raw value must not undo that for a boolean leaf.
+function matchBoolean(current, value) {
+  if (typeof current !== "boolean" || (value !== "true" && value !== "false")) return value;
+  return value === "true";
+}
+
 // Choose the winning source per leaf. A command-line leaf must not wipe out
 // siblings set in the environment or file; an explicitly empty array wins.
 function applyCanonicalInputs(config, file, { cli, env }) {
@@ -82,4 +89,4 @@ function inspectInputs(file, argv) {
   return { cli, env, removed: { cli, env, file } };
 }
 
-module.exports = { applyCanonicalInputs, inspectInputs, nestedCliOptions, readPath, remapChromiumSwitches, writePath };
+module.exports = { applyCanonicalInputs, inspectInputs, matchBoolean, nestedCliOptions, readPath, remapChromiumSwitches, writePath };

@@ -648,12 +648,12 @@ function loadMenuToggleSettings() {
     'tray.icon'
   ];
 
-  const { writePath } = require("./config/inputs");
+  const { matchBoolean, readPath, writePath } = require("./config/inputs");
   for (const setting of menuToggleSettings) {
     // A value from the command line or environment beats config.json.
     if (config.optionsSetOutsideConfigFile?.includes(setting)) continue;
     const value = appConfig.legacyConfigStore.get(setting);
-    if (value !== undefined) writePath(config, setting, value);
+    if (value !== undefined) writePath(config, setting, matchBoolean(readPath(config, setting), value));
   }
 }
 
