@@ -264,6 +264,44 @@ function deviceInfoHasClientPin(stdout) {
   return true;
 }
 
+/** Product name cable-uhid-bridge gives its virtual token (src/vhid.rs). */
+const CABLE_BRIDGE_PRODUCT = "caBLE Virtual Passkey Token";
+
+/**
+ * Whether the `fido2-token -L` output lists `device` under the cable-uhid-bridge
+ * product name. Such a token answers on the phone and shows its own window.
+ *
+ * @param {string} stdout - fido2-token -L output
+ * @param {string} device - /dev/hidrawN
+ * @returns {boolean}
+ */
+function cableBridgeListed(stdout, device) {
+  if (typeof stdout !== "string" || !device) return false;
+  return stdout
+    .split("\n")
+    .some((line) => line.startsWith(`${device}:`) && line.includes(CABLE_BRIDGE_PRODUCT));
+}
+
+/**
+ * Whether `device` is the cable-uhid-bridge virtual token. On failure to list
+ * devices, false: the caller then shows the Teams touch prompt.
+ *
+ * @param {string} device - /dev/hidrawN
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<boolean>}
+ */
+async function isCableBridgeDevice(device, signal) {
+  throwIfCancelled(signal);
+  try {
+    const { stdout } = await execFileAsync("fido2-token", ["-L"], {
+      timeout: PROBE_TIMEOUT_MS,
+    });
+    return cableBridgeListed(stdout, device);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Query whether the device at `device` uses CTAP ClientPin for assertions.
  * On failure to read info, assume PIN (safe default for typical USB keys).
@@ -765,6 +803,7 @@ module.exports = {
   isAvailable,
   discoverDevices,
   deviceHasClientPin,
+  isCableBridgeDevice,
   createCredential,
   getAssertion,
   CANCELLED_MESSAGE,
@@ -783,3 +822,4 @@ module.exports._parseResidentCredentialList = parseResidentCredentialList;
 module.exports._parseAssertionOutput = parseAssertionOutput;
 module.exports._buildAssertArgs = buildAssertArgs;
 module.exports._deviceInfoHasClientPin = deviceInfoHasClientPin;
+module.exports._cableBridgeListed = cableBridgeListed;

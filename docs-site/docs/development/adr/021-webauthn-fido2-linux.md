@@ -60,7 +60,7 @@ Costs: a browser window appears during sign-in, a Chromium browser must be insta
 
 ### Addendum (2026-12): tokens without ClientPin
 
-Issue #3352: a token can advertise user verification without CTAP ClientPin (cable-uhid-bridge verifies on the phone), and `fido2-assert -v` then fails asking for a PIN before GetAssertion. Before a ceremony the handler reads `fido2-token -I` for the device it will use (`deviceHasClientPin`). For a get request on a token without ClientPin it asks for no PIN and runs `fido2-assert` with `-t uv=true -t pin=false`, on that same device. If `fido2-token -I` fails, the token is assumed to have a ClientPin. Registration is unchanged (`fido2-cred -M -v` asks for a PIN only when the key requires one), and the touch prompt is shown for every key.
+Issue #3352: a token can advertise user verification without CTAP ClientPin (cable-uhid-bridge verifies on the phone), and `fido2-assert -v` then fails asking for a PIN before GetAssertion. Before a ceremony the handler reads `fido2-token -I` for the device it will use (`deviceHasClientPin`). For a get request on a token without ClientPin it asks for no PIN and runs `fido2-assert` with `-t uv=true -t pin=false`, on that same device. If `fido2-token -I` fails, the token is assumed to have a ClientPin. Registration is unchanged (`fido2-cred -M -v` asks for a PIN only when the key requires one). The touch prompt is skipped only for the cable-uhid-bridge token, recognised by its product name in `fido2-token -L`, because the bridge's own window is the prompt. Other keys keep it, including a UV-only key without ClientPin.
 
 ## Erratum (2026-11-26)
 

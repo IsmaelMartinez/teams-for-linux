@@ -29,6 +29,7 @@ const {
 	_parseAssertionOutput: parseAssertionOutput,
 	_buildAssertArgs: buildAssertArgs,
 	_deviceInfoHasClientPin: deviceInfoHasClientPin,
+	_cableBridgeListed: cableBridgeListed,
 } = require('../../app/webauthn/fido2Backend');
 
 /** Replicates the createCredential() stdout parsing logic. */
@@ -448,6 +449,19 @@ describe('WebAuthn fido2Backend - deviceInfoHasClientPin', () => {
 
 	it('assumes ClientPin when info is missing', () => {
 		assert.strictEqual(deviceInfoHasClientPin(''), true);
+	});
+
+	it('recognises the cable-uhid-bridge token by its listed product name', () => {
+		const list = '/dev/hidraw3: vendor=0x1209, product=0x0001 ( caBLE Virtual Passkey Token)\n'
+			+ '/dev/hidraw5: vendor=0x1050, product=0x0407 (YubiKey OTP+FIDO+CCID)\n';
+		assert.strictEqual(cableBridgeListed(list, '/dev/hidraw3'), true);
+		assert.strictEqual(cableBridgeListed(list, '/dev/hidraw5'), false);
+	});
+
+	it('does not match the bridge name on a different device or with no list', () => {
+		const list = '/dev/hidraw3: vendor=0x1209, product=0x0001 ( caBLE Virtual Passkey Token)\n';
+		assert.strictEqual(cableBridgeListed(list, '/dev/hidraw30'), false);
+		assert.strictEqual(cableBridgeListed('', '/dev/hidraw3'), false);
 	});
 });
 
@@ -1499,8 +1513,10 @@ describe('WebAuthn IPC handler - UV-only token (no ClientPin)', () => {
 	const handlers = new Map();
 	const backendCalls = [];
 	const pinChecks = [];
+	const bridgeChecks = [];
 	const touchPromptViews = [];
 	let hasClientPin = false;
+	let isBridge = false;
 	let pinCalls = 0;
 
 	const webauthnMain = loadWebauthnWith({
@@ -1515,6 +1531,7 @@ describe('WebAuthn IPC handler - UV-only token (no ClientPin)', () => {
 			isAvailable: async () => true,
 			discoverDevices: async () => ['/dev/hidraw7'],
 			deviceHasClientPin: async (device) => { pinChecks.push(device); return hasClientPin; },
+			isCableBridgeDevice: async (device) => { bridgeChecks.push(device); return isBridge; },
 			getAssertion: async (options) => { backendCalls.push(options); return {}; },
 		},
 		[require.resolve('../../app/webauthn/touchPrompt')]: {
@@ -1543,8 +1560,10 @@ describe('WebAuthn IPC handler - UV-only token (no ClientPin)', () => {
 	beforeEach(() => {
 		backendCalls.length = 0;
 		pinChecks.length = 0;
+		bridgeChecks.length = 0;
 		touchPromptViews.length = 0;
 		pinCalls = 0;
+		isBridge = false;
 	});
 
 	before(async () => {
@@ -1573,13 +1592,25 @@ describe('WebAuthn IPC handler - UV-only token (no ClientPin)', () => {
 		assert.strictEqual(backendCalls[0].device, '/dev/hidraw7', 'the backend must not pick a different key');
 	});
 
-	it('still shows the Teams touch prompt for a UV-only token, so the request can be cancelled', async () => {
+	it('shows no Teams touch prompt for the cable-uhid-bridge token; the phone and bridge window answer instead', async () => {
 		hasClientPin = false;
+		isBridge = true;
 
 		const result = await invokeGet();
 
 		assert.strictEqual(result.success, true);
-		assert.deepStrictEqual(touchPromptViews, ['touch'], 'a key without a window of its own needs this Cancel');
+		assert.deepStrictEqual(bridgeChecks, ['/dev/hidraw7'], 'the bridge is recognised by the device it will use');
+		assert.deepStrictEqual(touchPromptViews, [], 'the bridge QR window is the only prompt for a caBLE token');
+	});
+
+	it('still shows the Teams touch prompt for a UV-only key that is not the bridge', async () => {
+		hasClientPin = false;
+		isBridge = false;
+
+		const result = await invokeGet();
+
+		assert.strictEqual(result.success, true);
+		assert.deepStrictEqual(touchPromptViews, ['touch'], 'a physical key without a window of its own needs this Cancel');
 	});
 
 	it('still shows the Teams touch prompt for a token with ClientPin', async () => {

@@ -298,10 +298,14 @@ async function handleWebauthnRequest(operation, event, options) {
     // From here the fido2 tool blocks on the user-presence check with no
     // output of its own, so the prompt spans the whole call and is dismissed
     // in `finally` on success, failure, cancel, or the backend's 60s timeout.
-    // It is shown for every key, including a UV-only one without ClientPin: a
-    // key with no window of its own has this Cancel as the only way to stop the
-    // request, and a second window is the smaller cost.
-    const prompt = showTouchPrompt(() => abortController.abort());
+    // The cable-uhid-bridge token (no ClientPin) answers on the phone instead,
+    // and its own window (the bridge QR) is the place to cancel, so the Teams
+    // prompt is skipped for it only. Other keys keep their prompt, including a
+    // UV-only key without ClientPin, which has no window of its own.
+    const bridgeAnswers = !useClientPin && await fido2Backend.isCableBridgeDevice(devicePath, abortController.signal);
+    const prompt = bridgeAnswers
+      ? { dismiss: () => {} }
+      : showTouchPrompt(() => abortController.abort());
     const backendOptions = {
       ...options,
       // rpId (rp.id on create) is optional and defaults to the caller's
