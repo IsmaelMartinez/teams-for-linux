@@ -120,14 +120,14 @@ function init(config, ipcRenderer) {
       return originalGet(options);
     }
 
-    // Do not intercept conditional mediation (passkey autofill probes).
-    // Microsoft's login page calls credentials.get({ mediation: "conditional" })
-    // on page load to check for discoverable credentials. This is an ambient
-    // check that should be handled natively, not routed to fido2-tools which
-    // would immediately trigger device discovery and a PIN dialog.
+    // Refuse conditional mediation instead of passing it to Chromium. Microsoft's
+    // login page calls credentials.get({ mediation: "conditional" }) on page load.
+    // Chromium answers that with its own passkey dialog and QR code (the system
+    // cable-uhid-bridge window) before the user has typed a name. Failing it here
+    // keeps the page's explicit passkey option as the only way to start one.
     if (options.mediation === "conditional") {
-      console.debug("[WEBAUTHN] Skipping conditional mediation (passkey autofill)");
-      return originalGet(options);
+      console.debug("[WEBAUTHN] Refusing conditional mediation (no passkey UI on page load)");
+      throw new DOMException("Conditional passkey sign-in is disabled", "NotAllowedError");
     }
 
     console.info("[WEBAUTHN] Intercepting credentials.get()");
