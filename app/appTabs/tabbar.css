@@ -42,6 +42,10 @@ body {
   align-items: stretch;
   height: 100%;
   padding: 0 6px;
+  /* With window.titleBar "integrated" the window buttons are drawn over the
+     right end of the bar; the titlebar-area variables say how much they take,
+     and fall back to no extra room without them. */
+  padding-right: calc(6px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   gap: 2px;
   border-bottom: 1px solid var(--divider);
 }
