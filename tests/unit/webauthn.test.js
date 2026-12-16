@@ -1564,6 +1564,15 @@ describe('WebAuthn IPC handler - UV-only token (no ClientPin)', () => {
 		assert.strictEqual(backendCalls[0].preCollectedPin, null);
 	});
 
+	it('hands the backend the same device whose ClientPin setting was checked', async () => {
+		hasClientPin = false;
+
+		const result = await invokeGet();
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(backendCalls[0].device, '/dev/hidraw7', 'the backend must not pick a different key');
+	});
+
 	it('still shows the Teams touch prompt for a UV-only token, so the request can be cancelled', async () => {
 		hasClientPin = false;
 

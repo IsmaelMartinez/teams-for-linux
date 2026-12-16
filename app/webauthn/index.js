@@ -266,15 +266,16 @@ async function handleWebauthnRequest(operation, event, options) {
     let insertPrompt = null;
     let devicePath = null;
     try {
-      while ((await fido2Backend.discoverDevices()).length === 0) {
+      let devices = await fido2Backend.discoverDevices();
+      while (devices.length === 0) {
         if (Date.now() >= insertDeadline) throw new Error(fido2Backend.NO_DEVICE_MESSAGE);
         insertPrompt ??= showTouchPrompt(() => abortController.abort(), "insert");
         await sleep(1000, undefined, { signal: abortController.signal });
+        devices = await fido2Backend.discoverDevices();
       }
       // A Cancel that lands while discovery itself is running never reaches
       // the sleep above, so check once more before asking for the PIN.
       abortController.signal.throwIfAborted();
-      const devices = await fido2Backend.discoverDevices();
       devicePath = devices[0];
     } catch (err) {
       throw err.name === "AbortError" ? new Error(fido2Backend.CANCELLED_MESSAGE) : err;
@@ -311,6 +312,9 @@ async function handleWebauthnRequest(operation, event, options) {
       topOrigin: senderOrigin,
       preCollectedPin,
       useClientPin,
+      // The key whose ClientPin setting was checked above, so the backend
+      // runs the request on that same key and not on whichever is first then.
+      device: devicePath,
       abortSignal: abortController.signal,
     };
 

@@ -213,14 +213,23 @@ async function discoverDevices() {
 }
 
 /**
- * Resolve the first connected FIDO2 device, or throw.
+ * Resolve the FIDO2 device for a request, or throw.
+ * With `preferred` (the device whose ClientPin setting the caller checked),
+ * that device is used, and the request fails if it is no longer connected.
+ * Without it, the first connected device is used.
  * v1 limitation: only the first device is used. Multi-device selection is a future enhancement.
+ * @param {string} [preferred] - Device path to use
  * @returns {Promise<string>} Device path
  */
-async function resolveDevice() {
+async function resolveDevice(preferred) {
   const devices = await discoverDevices();
   if (devices.length === 0) {
     throw new Error(NO_DEVICE_MESSAGE);
+  }
+  if (preferred) {
+    // Another key must not stand in: its PIN setting was not the one checked.
+    if (!devices.includes(preferred)) throw new Error(NO_DEVICE_MESSAGE);
+    return preferred;
   }
   return devices[0];
 }
@@ -366,7 +375,7 @@ async function createCredential(options) {
   // the previous step is still settling, and enumerating USB hardware for a
   // request the user already gave up on is pure latency.
   throwIfCancelled(options.abortSignal);
-  const device = await resolveDevice();
+  const device = await resolveDevice(options.device);
   log.info("[WEBAUTHN] createCredential", {
     devicePresent: true,
     uv: options.authenticatorSelection?.userVerification || "preferred",
@@ -639,7 +648,7 @@ async function getAssertion(options) {
   // the previous step is still settling, and enumerating USB hardware for a
   // request the user already gave up on is pure latency.
   throwIfCancelled(options.abortSignal);
-  const device = await resolveDevice();
+  const device = await resolveDevice(options.device);
   log.info("[WEBAUTHN] getAssertion", {
     devicePresent: true,
     uv: options.userVerification || "preferred",
