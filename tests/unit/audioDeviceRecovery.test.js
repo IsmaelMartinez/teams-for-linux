@@ -4,6 +4,7 @@ const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
 
 const toolPath = require.resolve('../../app/browser/tools/audioDeviceRecovery');
+const activityHubPath = require.resolve('../../app/browser/tools/activityHub');
 
 function deviceError(name) {
   const error = new Error(name);
@@ -51,6 +52,8 @@ class FakeMediaElement {
     return Promise.resolve();
   }
 }
+
+const originalSetSinkId = FakeMediaElement.prototype.setSinkId;
 
 let mediaDevices;
 let pollTick;
@@ -110,7 +113,11 @@ describe('audioDeviceRecovery', () => {
       tool._internal.state.timer = null;
       tool._internal.state.lastSignature = null;
     }
+    // A fresh tool, hub and setSinkId per test, so wrappers and listeners do
+    // not pile up.
     delete require.cache[toolPath];
+    delete require.cache[activityHubPath];
+    FakeMediaElement.prototype.setSinkId = originalSetSinkId;
     globalThis.setInterval = originalDescriptors.setInterval;
     globalThis.setTimeout = originalDescriptors.setTimeout;
     Object.defineProperty(process, 'platform', originalPlatform);
@@ -141,9 +148,9 @@ describe('audioDeviceRecovery', () => {
           deviceId: { exact: 'abc' },
           groupId: 'grp',
           echoCancellation: false,
-          advanced: [{ deviceId: 'abc' }, { sampleRate: 48000 }],
+          advanced: [{ deviceId: 'abc' }, { deviceId: 'abc', noiseSuppression: false }, { sampleRate: 48000 }],
           mandatory: { sourceId: 'abc', googEchoCancellation: false },
-          optional: [{ sourceId: 'abc' }, { googNoiseSuppression: true }],
+          optional: [{ sourceId: 'abc', googEchoCancellation: true }, { googNoiseSuppression: true }],
         },
         video: { deviceId: 'cam' },
       };
@@ -151,9 +158,9 @@ describe('audioDeviceRecovery', () => {
       assert.deepEqual(stripped, {
         audio: {
           echoCancellation: false,
-          advanced: [{ sampleRate: 48000 }],
+          advanced: [{ noiseSuppression: false }, { sampleRate: 48000 }],
           mandatory: { googEchoCancellation: false },
-          optional: [{ googNoiseSuppression: true }],
+          optional: [{ googEchoCancellation: true }, { googNoiseSuppression: true }],
         },
         video: { deviceId: 'cam' },
       });
@@ -223,6 +230,16 @@ describe('audioDeviceRecovery', () => {
       mediaDevices.failFor.delete('bt-mic');
       assert.equal((await pending).label, 'bt-mic');
       assert.equal(mediaDevices.calls.length, 2);
+    });
+
+    it('does not retry a request that also asks for the camera', async () => {
+      mediaDevices.failFor.add('bt-mic');
+      loadTool().init(enabledConfig);
+      await assert.rejects(
+        navigator.mediaDevices.getUserMedia({ audio: { deviceId: 'bt-mic' }, video: true }),
+        (error) => error.name === 'OverconstrainedError'
+      );
+      assert.equal(mediaDevices.calls.length, 1);
     });
 
     it('does not retry when another constraint failed', async () => {

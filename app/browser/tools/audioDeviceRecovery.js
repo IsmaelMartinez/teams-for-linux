@@ -157,6 +157,20 @@ function hasAudioDeviceId(constraints) {
   return Array.isArray(audio.optional) && audio.optional.some((c) => c && c.sourceId !== undefined);
 }
 
+/** Removes `key` from each entry and drops entries that held nothing else. */
+function withoutKey(entries, key) {
+  return entries
+    .map((entry) => {
+      if (!entry || entry[key] === undefined) {
+        return entry;
+      }
+      const copy = { ...entry };
+      delete copy[key];
+      return copy;
+    })
+    .filter((entry) => !entry || Object.keys(entry).length > 0);
+}
+
 /**
  * Returns a copy of `constraints` with every audio device pin removed, so
  * the browser picks the system default microphone. Other audio constraints
@@ -168,13 +182,13 @@ function stripAudioDeviceId(constraints) {
   delete audio.deviceId;
   delete audio.groupId;
   if (Array.isArray(audio.advanced)) {
-    audio.advanced = audio.advanced.filter((c) => !c || c.deviceId === undefined);
+    audio.advanced = withoutKey(audio.advanced, "deviceId");
   }
   if (audio.mandatory) {
     delete audio.mandatory.sourceId;
   }
   if (Array.isArray(audio.optional)) {
-    audio.optional = audio.optional.filter((c) => !c || c.sourceId === undefined);
+    audio.optional = withoutKey(audio.optional, "sourceId");
   }
   return copy;
 }
@@ -246,22 +260,22 @@ function startDeviceWatcher(intervalMs) {
   navigator.mediaDevices.addEventListener("devicechange", (event) => {
     if (event?.isTrusted) {
       state.nativeEvents += 1;
-      checkForDeviceChanges(false);
+      void checkForDeviceChanges(false);
     }
   });
   activityHub.on("call-connected", () => {
     state.inCall = true;
-    checkForDeviceChanges(true);
+    void checkForDeviceChanges(true);
   });
   activityHub.on("call-disconnected", () => {
     state.inCall = false;
     scheduleRechecks(); // The headset goes back to its music profile now.
   });
   globalThis.addEventListener("focus", () => checkForDeviceChanges(true));
-  checkForDeviceChanges(false);
+  void checkForDeviceChanges(false);
   state.timer = setInterval(() => {
     if (state.inCall || document.hasFocus()) {
-      checkForDeviceChanges(true);
+      void checkForDeviceChanges(true);
     }
   }, intervalMs);
 }
@@ -314,7 +328,9 @@ function patchGetUserMedia() {
   patchFunction(navigator.mediaDevices, "getUserMedia", function (original) {
     return async function getUserMedia(constraints) {
       const open = (c) => original.call(this, c);
-      const stream = hasAudioDeviceId(constraints)
+      // With a camera in the same request a device error may be about the
+      // camera, so only audio-only requests wait and fall back.
+      const stream = hasAudioDeviceId(constraints) && !constraints.video
         ? await openMicrophone(open, constraints, stripAudioDeviceId(constraints))
         : await open(constraints);
       if (constraints?.audio) {
