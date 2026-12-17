@@ -88,5 +88,5 @@ Add this to `~/.config/teams-for-linux/config.json` to turn the feature on:
 
 With `enabled: true`, set any sub-flag to `false` to opt out of that piece of
 feedback (notification, progress bar, title prefix). The global
-`disableNotifications` flag also suppresses the completion / failure toasts
+`notifications.enabled: false` setting also suppresses the completion / failure toasts
 (but does not affect the progress bar or title prefix).

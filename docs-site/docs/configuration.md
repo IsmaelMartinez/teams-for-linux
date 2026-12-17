@@ -107,6 +107,8 @@ Use **Settings > Show Updated Config…** to generate a migrated copy of your
 user config. Review the copy and put it in place of your `config.json` before
 restarting. The app does not rewrite your original. If you also use a system-wide
 config file, command-line flags, or environment variables, migrate those separately.
+The startup warning marks names found in `/etc/teams-for-linux/config.json` as
+coming from the system-wide config file; ask whoever manages that file to rename them.
 
 Use dots in CLI flags (`--app.partition nopersist`) and double underscores in
 environment variables (`APP__PARTITION=nopersist`). CLI settings override the
@@ -213,7 +215,7 @@ Invalid themes are ignored with concise warnings and never prevent startup. Buil
 
 Existing built-in names such as `compactDark` continue to work without migration. `appearance.cssName` takes precedence over `appearance.cssLocation`; a missing selected custom theme falls back to Default rather than loading a different stylesheet from `cssLocation`.
 
-Direct CSS files remain supported through `appearance.cssLocation` and its legacy alias `customCSSLocation`. When a location is configured, **Custom CSS file** in the Theme menu lets you reuse that stylesheet. Choosing a built-in or discovered theme preserves the location for reuse; choosing **Default** clears both theme settings. Legacy `customCSSName` continues to work, with the nested `appearance` values taking precedence as described in [Renamed options](#renamed-options).
+Direct CSS files remain supported through `appearance.cssLocation`. When a location is configured, **Custom CSS file** in the Theme menu lets you reuse that stylesheet. Choosing a built-in or discovered theme preserves the location for reuse; choosing **Default** clears both theme settings. The flat `customCSSName` and `customCSSLocation` names were removed in 2.36.0 and are ignored; see [Renamed options](#renamed-options).
 
 ### Tray Icon
 
@@ -773,7 +775,7 @@ Media settings are organized under the `media` configuration object with subgrou
 | `videoMenu` | `media.video.menuEnabled` | Renamed + moved to nested structure |
 
 > [!NOTE]
-> **Camera resolution overrides:** Using camera resolution override mode can cause laggy or stuttering camera video, resolution drops, or blocking on some systems. If you experience this, try disabling auto brightness adjustment (in your teams camera settings) to reduce or fix the issue. Adjusting GPU-related options (for example `disableGpu` under [Performance & Hardware](#performance--hardware) or [Electron CLI Flags](#electron-cli-flags)) also helps if you would like to retain auto brightness.
+> **Camera resolution overrides:** Using camera resolution override mode can cause laggy or stuttering camera video, resolution drops, or blocking on some systems. If you experience this, try disabling auto brightness adjustment (in your teams camera settings) to reduce or fix the issue. Adjusting GPU-related options (for example `performance.disableGpu` under [Performance & Hardware](#performance--hardware) or [Electron CLI Flags](#electron-cli-flags)) also helps if you would like to retain auto brightness.
 
 
 ### Virtual Backgrounds
@@ -1143,7 +1145,7 @@ Teams for Linux supports system-wide configuration files for enterprise and mult
 > [!NOTE]
 > User configurations take precedence over system-wide configurations. This allows administrators to set organization-wide defaults while still allowing individual users to customize their settings.
 >
-> The files merge per setting: a user file that sets one field inside an object option such as `mqtt` or `network` keeps every other field from the system file and the built-in defaults. Lists such as `electronCLIFlags` are replaced, not combined.
+> The files merge per setting: a user file that sets one field inside an object option such as `mqtt` or `network` keeps every other field from the system file and the built-in defaults. Lists such as `performance.electronCLIFlags` are replaced, not combined.
 
 #### Example System-wide Config
 
@@ -1196,7 +1198,7 @@ The configuration file can include Electron CLI flags that will be added when th
 > For options that require a value, provide them as an array where the first element is the flag and the second is its value. If no value is needed, you can use a simple string.
 
 > [!WARNING]
-> The `ozone-platform` flag **cannot** be set via `electronCLIFlags` because it must be applied before the Electron process starts (before any JavaScript executes). From the first release that includes [ADR-034](development/adr/034-native-wayland-default.md), the deb, rpm and AppImage ship no `--ozone-platform` flag and Chromium picks the backend per session (earlier releases force X11); the snap still ships `--ozone-platform=x11`. To force a backend, pass `--ozone-platform=x11` or `--ozone-platform=wayland` as a command-line argument when launching the app, or edit the `Exec=` line in your `.desktop` file. See [Troubleshooting: Wayland / Display Issues](troubleshooting.md#wayland--display-issues) for details.
+> The `ozone-platform` flag **cannot** be set via `performance.electronCLIFlags` because it must be applied before the Electron process starts (before any JavaScript executes). From the first release that includes [ADR-034](development/adr/034-native-wayland-default.md), the deb, rpm and AppImage ship no `--ozone-platform` flag and Chromium picks the backend per session (earlier releases force X11); the snap still ships `--ozone-platform=x11`. To force a backend, pass `--ozone-platform=x11` or `--ozone-platform=wayland` as a command-line argument when launching the app, or edit the `Exec=` line in your `.desktop` file. See [Troubleshooting: Wayland / Display Issues](troubleshooting.md#wayland--display-issues) for details.
 
 #### Custom Feature Flags (enable-features / disable-features)
 
@@ -1257,7 +1259,7 @@ This will execute the following on an incoming call:
 ```
 
 > [!NOTE]
-> - Only the property `incomingCallCommand` is necessary, `incomingCallCommandArgs` is completely optional
+> - Only `incomingCalls.command` is necessary, `incomingCalls.commandArgs` is completely optional
 > - The caller, subtext and image arguments come from the Teams page, so they never start with a dash and cannot be read by the command as an option
 > - This feature has no connection to the incoming call toast feature. These two features can be used separately
 

@@ -185,13 +185,13 @@ Some opt-in features let other software on the machine, or on the network, drive
 
 - **D-Bus control** (`dbusControl.enabled`, Linux): the service lives on the session bus with no per-caller access control, so any process in the user's session can call its methods (answer or decline a call, mute, leave, set presence) and read its signals (presence, call state, and the caller's identity when that is opted in). See [ADR-033](adr/033-dbus-control-api.md)
 - **MQTT** (`mqtt.enabled`): anyone who can publish to the command topic can toggle the microphone, camera and raised hand, leave a call and, when the Graph API integration is enabled, request calendar data, which is then published to the broker. A `mqtt://` broker URL is cleartext, so use `mqtts://` for anything beyond localhost
-- **Configured commands**: `auth.basic.passwordCommand`, `auth.webLogin.passwordCommand`, `incomingCallCommand` and `defaultURLHandler` run with the user's permissions
+- **Configured commands**: `auth.basic.passwordCommand`, `auth.webLogin.passwordCommand`, `incomingCalls.command` and `urlHandling.defaultHandler` run with the user's permissions
 
 The generated [automation contract reference](../automation-contract-generated.md) lists in one place every state field and command each of the first two exposes, and which fields carry personal data.
 
 ## Configuration Is Trusted
 
-Configuration decides which commands run and which servers are trusted, so anyone who can change it can act as the user. It is read from the user's `config.json`, the system-wide `/etc/teams-for-linux/config.json` (defaults that the user file overrides), environment variables named after options, command-line flags, and `electronCLIFlags`, which passes arbitrary switches to Chromium. None of these is a policy-enforcement mechanism: a system-wide file sets defaults, it cannot lock a setting.
+Configuration decides which commands run and which servers are trusted, so anyone who can change it can act as the user. It is read from the user's `config.json`, the system-wide `/etc/teams-for-linux/config.json` (defaults that the user file overrides), environment variables named after options, command-line flags, and `performance.electronCLIFlags`, which passes arbitrary switches to Chromium. None of these is a policy-enforcement mechanism: a system-wide file sets defaults, it cannot lock a setting.
 
 ## Token Storage
 
