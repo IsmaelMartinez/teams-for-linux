@@ -1371,7 +1371,7 @@ function createAppTabs() {
   setAppTabHosts(inAppHosts);
   const tabs = new AppTabsManager(window, {
     hosts: inAppHosts,
-    userAgent: config.chromeUserAgent,
+    userAgent: config.platform?.chromeUserAgent,
     // Links leaving an app tab honour urlHandling.defaultHandler, as Teams' do.
     openExternal: (url) => openInBrowser({ url }),
     // Quitting asks tabs with unsaved work first; Stay undoes the quit.
