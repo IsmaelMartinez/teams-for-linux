@@ -11,7 +11,7 @@ const {
 } = require('../../app/mainAppWindow/titleBar');
 const renderer = require('../../app/browser/tools/integratedTitleBar');
 
-const integrated = { frame: true, window: { titleBar: 'integrated' } };
+const integrated = { window: { frame: true, titleBar: 'integrated' } };
 
 describe('isIntegratedTitleBar', () => {
 	it('is on for "integrated" on Linux and Windows', () => {
@@ -20,16 +20,16 @@ describe('isIntegratedTitleBar', () => {
 	});
 
 	it('is off by default, on macOS and for a frameless window', () => {
-		assert.strictEqual(isIntegratedTitleBar({ frame: true, window: { titleBar: 'system' } }, 'linux'), false);
+		assert.strictEqual(isIntegratedTitleBar({ window: { frame: true, titleBar: 'system' } }, 'linux'), false);
 		assert.strictEqual(isIntegratedTitleBar({}, 'linux'), false);
 		assert.strictEqual(isIntegratedTitleBar(integrated, 'darwin'), false);
-		assert.strictEqual(isIntegratedTitleBar({ ...integrated, frame: false }, 'linux'), false);
+		assert.strictEqual(isIntegratedTitleBar({ window: { ...integrated.window, frame: false } }, 'linux'), false);
 	});
 });
 
 describe('titleBarWindowOptions', () => {
 	it('adds nothing when the integrated title bar is off', () => {
-		assert.deepStrictEqual(titleBarWindowOptions({ frame: true }, false, 'linux'), {});
+		assert.deepStrictEqual(titleBarWindowOptions({ window: { frame: true } }, false, 'linux'), {});
 	});
 
 	it('hides the title bar and draws the controls on a transparent overlay', () => {
@@ -76,7 +76,7 @@ describe('integratedTitleBar renderer helpers', () => {
 
 	it('matches the main-process enable rule on this platform', () => {
 		assert.strictEqual(isEnabled(integrated), process.platform !== 'darwin');
-		assert.strictEqual(isEnabled({ ...integrated, frame: false }), false);
+		assert.strictEqual(isEnabled({ window: { ...integrated.window, frame: false } }), false);
 		assert.strictEqual(isEnabled({ window: { titleBar: 'system' } }), false);
 	});
 

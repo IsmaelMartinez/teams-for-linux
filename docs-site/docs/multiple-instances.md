@@ -63,7 +63,7 @@ Replace the `user-data-dir` with the full path where you want to store the profi
 
 ## Command Line Options
 
-The options below use the nested names from the [configuration reference](configuration.md). The older flat spellings (`--appIcon`, `--appTitle`, `--class`, `--url`) still work until their scheduled removal (tracked in [#2842](https://github.com/IsmaelMartinez/teams-for-linux/issues/2842)) but print a Configuration Warning at startup, so update any `.desktop` files or scripts that use them.
+The options below use the nested names from the [configuration reference](configuration.md). From 2.36.0 the older flat spellings (`--appIcon`, `--appTitle`, `--class`, `--url`) are ignored, and the app names them in a Configuration Warning at startup, so update any `.desktop` files or scripts that still use them (see [Renamed options](configuration.md#renamed-options)).
 
 ### `--tray.icon`
 
@@ -303,7 +303,7 @@ $HOME/.config/
 
 ## Community Tools
 
-- [teams-for-linux-multiclient](https://github.com/JamesStuder/teams-for-linux-multiclient) (KDE Plasma 6): runs one isolated instance per tenant using the `--class` and `--user-data-dir` options above, and replaces the per-instance tray icons with a single icon that shows the combined unread count and a submenu per instance. Not maintained by this project.
+- [teams-for-linux-multiclient](https://github.com/JamesStuder/teams-for-linux-multiclient) (KDE Plasma 6): runs one isolated instance per tenant with its own window class and `--user-data-dir`, and replaces the per-instance tray icons with a single icon that shows the combined unread count and a submenu per instance. Not maintained by this project.
 
 ## Related Documentation
 

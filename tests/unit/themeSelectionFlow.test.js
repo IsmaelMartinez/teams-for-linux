@@ -6,7 +6,6 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
-const { applyRenamedOptions } = require("../../app/config/renames");
 
 const originals = new Map();
 const menusPath = require.resolve("../../app/menus");
@@ -36,12 +35,10 @@ const dialog = {};
 function loadConfig(configPath) {
   const raw = JSON.parse(fs.readFileSync(path.join(configPath, "config.json"), "utf8"));
   const config = {
+    ...Object.fromEntries(Object.entries(require("../../app/config/options")).map(([name, option]) => [name, structuredClone(option.default)])),
     ...raw,
-    customCSSName: raw.customCSSName ?? "",
-    customCSSLocation: raw.customCSSLocation ?? "",
     appearance: { cssName: "", cssLocation: "", ...raw.appearance },
   };
-  applyRenamedOptions(config, { file: raw });
   return config;
 }
 loadConfig.getConfigFilePath = (configPath) => path.join(configPath, "config.json");
@@ -99,7 +96,8 @@ function createContext(t, initialConfig = {}) {
   fs.writeFileSync(configFile, JSON.stringify({
     appearance: { cssName: "compactDark", followSystemTheme: false },
     window: { menubar: "auto" },
-    appTitle: "Preserve",
+    tray: { enabled: false },
+    app: { title: "Preserve" },
     ...initialConfig,
   }));
   dialog.showMessageBox = t.mock.fn(async () => ({ response: 1 }));
@@ -285,7 +283,7 @@ describe("Menus real theme selection restart flow", () => {
   });
 
   it("lets an active config watcher own the restart after saving and attaching the menu", async (t) => {
-    const context = createContext(t, { watchConfigFile: true });
+    const context = createContext(t, { development: { watchConfigFile: true } });
     const original = JSON.parse(fs.readFileSync(context.configFile, "utf8"));
     const startup = structuredClone(context.configuration.startupConfig);
     // Model an already registered watcher rather than waiting for fs events.
@@ -307,7 +305,7 @@ describe("Menus real theme selection restart flow", () => {
   });
 
   it("still prompts when watching was requested but no config watcher is active", async (t) => {
-    const context = createContext(t, { watchConfigFile: true });
+    const context = createContext(t, { development: { watchConfigFile: true } });
     const original = JSON.parse(fs.readFileSync(context.configFile, "utf8"));
     const watcher = t.mock.method(loadConfig, "isWatchingConfigFile", () => false);
     t.mock.method(dialog, "showMessageBox", async (parent, options) => {

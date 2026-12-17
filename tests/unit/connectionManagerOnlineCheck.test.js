@@ -70,7 +70,7 @@ function newManager() {
 	// start() would register listeners and kick off a refresh; the sweep only
 	// needs a config, so shadow the prototype getter instead.
 	Object.defineProperty(manager, 'config', {
-		value: { url: 'https://teams.microsoft.com' },
+		value: { app: { url: 'https://teams.microsoft.com' }, platform: {} },
 	});
 	return manager;
 }
@@ -213,7 +213,7 @@ describe('ConnectionManager did-fail-load retry scheduling', () => {
 		manager.refresh = () => {};
 		manager.start('https://teams.cloud.microsoft', {
 			window,
-			config: { url: 'https://teams.cloud.microsoft' },
+			config: { app: { url: 'https://teams.cloud.microsoft' }, platform: {} },
 		});
 		let scheduled = 0;
 		manager.debouncedRefresh = () => { scheduled += 1; };
@@ -301,7 +301,7 @@ describe('ConnectionManager refresh on a loaded page', () => {
 		manager.refresh = () => {};
 		manager.start('https://teams.cloud.microsoft', {
 			window,
-			config: { url: 'https://teams.cloud.microsoft' },
+			config: { app: { url: 'https://teams.cloud.microsoft' }, platform: {} },
 		});
 		manager.refresh = realRefresh;
 		let online = true;

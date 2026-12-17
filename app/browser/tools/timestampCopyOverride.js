@@ -56,13 +56,13 @@ class TimestampCopyOverride {
 
         const coreSettings = coreServices.coreSettings;
 
-        if (coreSettings.get('compose').disableTimestampOnCopy === this.config.disableTimestampOnCopy) {
+        if (coreSettings.get('compose').disableTimestampOnCopy === this.config.platform.disableTimestampOnCopy) {
             console.debug('Setting disableTimestampOnCopy is correct, stopping polling');
             this.stop();
         }
 
         const overrides = {
-            disableTimestampOnCopy: this.config.disableTimestampOnCopy
+            disableTimestampOnCopy: this.config.platform.disableTimestampOnCopy
         }
 
         // Override the get method

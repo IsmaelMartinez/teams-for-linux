@@ -14,7 +14,6 @@ const login = require("../login");
 const customCSS = require("../customCSS");
 const Menus = require("../menus");
 const { SpellCheckProvider } = require("../spellCheckProvider");
-const { writeStoredOption } = require("../config/renames");
 const { execFile } = require("node:child_process");
 const TrayIconChooser = require("../browser/tools/trayIconChooser");
 require("../appConfiguration");
@@ -453,10 +452,10 @@ let deepLinkUrlResolver = null;
 let deepLinkTargetedHook = null;
 function getDeepLinkTeamsUrl(webContents) {
   try {
-    return deepLinkUrlResolver?.(webContents) || config.url;
+    return deepLinkUrlResolver?.(webContents) || config.app.url;
   } catch {
     console.debug('[DEEPLINK] profile URL lookup failed, using the configured URL');
-    return config.url;
+    return config.app.url;
   }
 }
 
@@ -479,7 +478,7 @@ const { open: openDeepLink, deferred: deferredDeepLink } = createDeepLinkOpener(
 // anything it cannot classify, so the failure is handled here. Only the error
 // code is logged: the message carries the URL.
 function loadInWindow(url) {
-  window.loadURL(url, { userAgent: config.chromeUserAgent }).catch((error) => {
+  window.loadURL(url, { userAgent: config.platform.chromeUserAgent }).catch((error) => {
     console.debug("[WINDOW] Navigation interrupted", { code: error?.code ?? error?.errno });
   });
 }
@@ -503,7 +502,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
     await intune.initSso(intuneUser);
   }
 
-  if (config.trayIconEnabled) {
+  if (config.tray.enabled) {
     iconChooser = new TrayIconChooser(config);
 
     if (isMac) {
@@ -511,8 +510,8 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
 
       // macOS requires >=128x128 for the dock; use the 256x256 asset by default.
       const DEFAULT_MACOS_DOCK_ICON = "assets/icons/icon-256x256.png";
-      const dockIconPath = config.appIcon && config.appIcon.trim() !== ""
-        ? config.appIcon
+      const dockIconPath = config.tray.icon && config.tray.icon.trim() !== ""
+        ? config.tray.icon
         : path.join(config.appPath, DEFAULT_MACOS_DOCK_ICON);
 
       const icon = nativeImage.createFromPath(dockIconPath);
@@ -677,8 +676,8 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
 
   login.handleLoginDialogTry(
     window,
-    config.ssoBasicAuthUser,
-    config.ssoBasicAuthPasswordCommand,
+    config.auth.basic.user,
+    config.auth.basic.passwordCommand,
     config.auth?.basic?.hosts,
   );
 
@@ -777,7 +776,7 @@ exports.setDeepLinkActivator = function setDeepLinkActivator(activate) {
 };
 
 function onSpellCheckerLanguageChanged(languages) {
-  writeStoredOption(appConfig.legacyConfigStore, "spellCheckerLanguages", languages);
+  appConfig.legacyConfigStore.set("platform.spellCheckerLanguages", languages);
 }
 
 let allowFurtherRequests = true;
@@ -885,14 +884,14 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
 };
 
 function applyAppConfiguration(config, window) {
-  applySpellCheckerConfiguration(config.spellCheckerLanguages, window);
+  applySpellCheckerConfiguration(config.platform.spellCheckerLanguages, window);
 
-  const certPath = config.clientCertPath;
+  const certPath = config.auth.clientCertificate.path;
   if (certPath) {
     app.importCertificate(
       {
         certificate: certPath,
-        password: config.clientCertPassword || "",
+        password: config.auth.clientCertificate.password || "",
       },
       (result) => {
         console.info(
@@ -901,15 +900,15 @@ function applyAppConfiguration(config, window) {
       }
     );
   }
-  window.webContents.setUserAgent(config.chromeUserAgent);
+  window.webContents.setUserAgent(config.platform.chromeUserAgent);
 
-  if (!config.minimized) {
+  if (!config.window.minimized) {
     window.show();
   } else {
     window.hide();
   }
 
-  if (config.webDebug) {
+  if (config.development.webDebug) {
     window.openDevTools();
   }
 }
@@ -942,7 +941,7 @@ function onDidFinishLoad() {
     return;
   }
 
-  if (reloadIfSignedOut(window.webContents, config.url, config.chromeUserAgent)) {
+  if (reloadIfSignedOut(window.webContents, config.app.url, config.platform.chromeUserAgent)) {
     return;
   }
 
@@ -989,7 +988,7 @@ function injectScreenSharingLogic(webContents) {
 }
 
 function initSystemThemeFollow(config) {
-  if (config.followSystemTheme) {
+  if (config.appearance.followSystemTheme) {
     nativeTheme.on("updated", () => {
       window.webContents.send(
         "system-theme-changed",
@@ -1205,8 +1204,8 @@ function onNewWindow(details) {
     console.info('[WINDOW_OPEN] Auth-related popup', { origin });
   }
 
-  if (new RegExp(config.meetupJoinRegEx).test(details.url)) {
-    if (config.onNewWindowOpenMeetupJoinUrlInApp && navigationGuard.allowsLoad(details.url)) {
+  if (new RegExp(config.urlHandling.meetupJoinRegEx).test(details.url)) {
+    if (config.urlHandling.openMeetupJoinInApp && navigationGuard.allowsLoad(details.url)) {
       loadInWindow(details.url);
     }
     return { action: "deny" };
@@ -1241,10 +1240,10 @@ function onNewWindow(details) {
 // title untouched.
 function formatWindowTitle(title) {
   const defaultTitle = "Microsoft Teams";
-  if (!config.appTitle || config.appTitle === defaultTitle) return title;
+  if (!config.app.title || config.app.title === defaultTitle) return title;
   return title.endsWith(defaultTitle)
-    ? title.slice(0, -defaultTitle.length) + config.appTitle
-    : `${title} - ${config.appTitle}`;
+    ? title.slice(0, -defaultTitle.length) + config.app.title
+    : `${title} - ${config.app.title}`;
 }
 
 function onPageTitleUpdated(event, title) {
@@ -1437,7 +1436,7 @@ function openInBrowser(details) {
     console.warn("[LINK] Refused to open a link with an unsupported scheme", { scheme });
     return;
   }
-  if (config.defaultURLHandler.trim() === "") {
+  if (config.urlHandling.defaultHandler.trim() === "") {
     // A scheme with no handling app rejects; uncaught, that reaches the
     // process-wide unhandledRejection handler and exits the app.
     // Only the scheme is logged: the OS error message can echo the URL.
@@ -1446,7 +1445,7 @@ function openInBrowser(details) {
     });
   } else {
     execFile(
-      config.defaultURLHandler.trim(),
+      config.urlHandling.defaultHandler.trim(),
       [details.url],
       openInBrowserErrorHandler
     );

@@ -15,7 +15,7 @@ const net = require("node:net");
  */
 exports.onAppCertificateError = function onAppCertificateError(arg) {
   if (arg.error === "net::ERR_CERT_AUTHORITY_INVALID") {
-    const fingerprints = arg.config.customCACertsFingerprints || [];
+    const fingerprints = arg.config.auth?.customCACertificateFingerprints || [];
     const chain = getChain(arg.certificate);
     const refusal = checkAllowlistedChain(chain, fingerprints, hostnameOf(arg.url));
     if (refusal === null) {
@@ -49,7 +49,7 @@ const VERIFY_ACCEPT = 0;
 const VERIFY_USE_CHROMIUM_RESULT = -3;
 
 /**
- * Installs a session-level certificate verify proc so `customCACertsFingerprints`
+ * Installs a session-level certificate verify proc so `auth.customCACertificateFingerprints`
  * also applies to connections that never surface a certificate error to a window.
  *
  * The `certificate-error` event only fires when a page load reports the error, so
@@ -69,7 +69,7 @@ const VERIFY_USE_CHROMIUM_RESULT = -3;
  * CA through the NSS database keeps every Chromium check in place and remains
  * the stricter option; see docs-site/docs/certificate.md.
  *
- * @param {Object} config - App configuration containing customCACertsFingerprints
+ * @param {Object} config - App configuration containing auth.customCACertificateFingerprints
  * @param {Electron.App} app - Electron app, used to catch sessions as they are created
  * @param {Electron.Session} defaultSession - Session that may already exist
  */
@@ -78,7 +78,7 @@ exports.installCertificateVerifyProc = function installCertificateVerifyProc(
   app,
   defaultSession,
 ) {
-  const fingerprints = config.customCACertsFingerprints || [];
+  const fingerprints = config.auth?.customCACertificateFingerprints || [];
   if (fingerprints.length === 0) {
     return;
   }

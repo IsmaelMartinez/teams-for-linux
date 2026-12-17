@@ -43,7 +43,7 @@ function resolveLaunchUrl(args, config) {
   const v1msTeams = new RegExp(config.msTeamsProtocols.v1);
   // Modern Teams protocol format: msteams://teams.microsoft.com/l/...
   const v2msTeams = new RegExp(config.msTeamsProtocols.v2);
-  const meetupJoin = new RegExp(config.meetupJoinRegEx);
+  const meetupJoin = new RegExp(config.urlHandling.meetupJoinRegEx);
   for (const rawArg of args) {
     // The launcher may use `web+msteams:` in place of `msteams:`.
     const arg = stripWebPrefix(rawArg);
@@ -54,7 +54,7 @@ function resolveLaunchUrl(args, config) {
     }
     if (v1msTeams.test(arg)) {
       console.debug("A url argument received with msteams v1 protocol");
-      return config.url + arg.substring(8, arg.length);
+      return config.app.url + arg.substring(8, arg.length);
     }
     if (v2msTeams.test(arg)) {
       console.debug("A url argument received with msteams v2 protocol");

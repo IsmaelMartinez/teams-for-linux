@@ -28,9 +28,12 @@ function build(overrides = {}) {
   const external = [];
   const handler = createProfileWindowOpenHandler({
     config: {
-      meetupJoinRegEx: MEETUP_RE,
-      onNewWindowOpenMeetupJoinUrlInApp: true,
       ...overrides.config,
+      urlHandling: {
+        meetupJoinRegEx: MEETUP_RE,
+        openMeetupJoinInApp: true,
+        ...overrides.config?.urlHandling,
+      },
     },
     loadInView: (url) => loads.push(url),
     isTrustedLink,
@@ -49,7 +52,7 @@ describe('createProfileWindowOpenHandler', () => {
 
   it('denies a meeting-join popup without loading when in-app join is off', () => {
     const { handler, loads } = build({
-      config: { onNewWindowOpenMeetupJoinUrlInApp: false },
+      config: { urlHandling: { openMeetupJoinInApp: false } },
     });
     const url = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc';
     assert.deepStrictEqual(handler({ url }), { action: 'deny' });
@@ -94,7 +97,7 @@ describe('createProfileWindowOpenHandler', () => {
   it('trusts nothing when no trust check is wired', () => {
     const external = [];
     const handler = createProfileWindowOpenHandler({
-      config: { meetupJoinRegEx: MEETUP_RE },
+      config: { urlHandling: { meetupJoinRegEx: MEETUP_RE } },
       loadInView: () => {},
       openExternally: (url) => external.push(url),
     });
@@ -105,7 +108,7 @@ describe('createProfileWindowOpenHandler', () => {
 
   it('the default meetupJoinRegEx also captures other Teams deep links (chat, channel) — documented blast radius', () => {
     const { handler, loads } = build({
-      config: { meetupJoinRegEx: defaults.meetupJoinRegEx },
+      config: { urlHandling: { meetupJoinRegEx: defaults.meetupJoinRegEx } },
     });
     const chat = 'https://teams.microsoft.com/l/chat/0/0?users=someone';
     assert.deepStrictEqual(handler({ url: chat }), { action: 'deny' });
@@ -113,7 +116,7 @@ describe('createProfileWindowOpenHandler', () => {
   });
 
   it('degrades a malformed meetupJoinRegEx to no interception instead of throwing (user-configurable value)', () => {
-    const { handler, loads } = build({ config: { meetupJoinRegEx: '[' } });
+    const { handler, loads } = build({ config: { urlHandling: { meetupJoinRegEx: '[' } } });
     // Before this policy existed, profile views had no handler at all — a
     // bad pattern must reproduce that default (allow), never throw inside
     // the window-open handler (an uncaught main-process exception is fatal).
@@ -125,7 +128,7 @@ describe('createProfileWindowOpenHandler', () => {
   });
 
   it('tolerates a missing meetupJoinRegEx and malformed details', () => {
-    const { handler, loads } = build({ config: { meetupJoinRegEx: '' } });
+    const { handler, loads } = build({ config: { urlHandling: { meetupJoinRegEx: '' } } });
     assert.deepStrictEqual(handler({}), { action: 'allow' });
     assert.deepStrictEqual(handler(null), { action: 'allow' });
     assert.strictEqual(loads.length, 0);
@@ -139,7 +142,7 @@ describe('createProfileWindowOpenHandler auth-popup interception', () => {
     const asked = [];
     let take = true;
     const handler = createProfileWindowOpenHandler({
-      config: { meetupJoinRegEx: MEETUP_RE, onNewWindowOpenMeetupJoinUrlInApp: true },
+      config: { urlHandling: { meetupJoinRegEx: MEETUP_RE, openMeetupJoinInApp: true } },
       loadInView: () => {},
       interceptAuthPopup: (url) => {
         asked.push(url);
@@ -157,7 +160,7 @@ describe('createProfileWindowOpenHandler auth-popup interception', () => {
     const asked = [];
     const loads = [];
     const handler = createProfileWindowOpenHandler({
-      config: { meetupJoinRegEx: MEETUP_RE, onNewWindowOpenMeetupJoinUrlInApp: true },
+      config: { urlHandling: { meetupJoinRegEx: MEETUP_RE, openMeetupJoinInApp: true } },
       loadInView: (url) => loads.push(url),
       interceptAuthPopup: (url) => asked.push(url) > 0,
     });
@@ -177,7 +180,7 @@ describe('createProfileWindowOpenHandler auth-popup interception', () => {
       isDestroyed: () => false,
     };
     installProfileWindowOpenHandler(target, {
-      config: { meetupJoinRegEx: MEETUP_RE },
+      config: { urlHandling: { meetupJoinRegEx: MEETUP_RE } },
       interceptAuthPopup: () => true,
     });
     assert.deepStrictEqual(installed({ url: LOGIN }), { action: 'deny' });
@@ -204,9 +207,8 @@ describe('installProfileWindowOpenHandler', () => {
     };
   }
   const config = {
-    meetupJoinRegEx: MEETUP_RE,
-    onNewWindowOpenMeetupJoinUrlInApp: true,
-    chromeUserAgent: 'UA/1',
+    urlHandling: { meetupJoinRegEx: MEETUP_RE, openMeetupJoinInApp: true },
+    platform: { chromeUserAgent: 'UA/1' },
   };
   const meeting = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc';
 
@@ -362,7 +364,7 @@ describe('lockProfileLinkPopup', () => {
       },
     };
     installProfileWindowOpenHandler(target, {
-      config: { meetupJoinRegEx: MEETUP_RE },
+      config: { urlHandling: { meetupJoinRegEx: MEETUP_RE } },
       isTrustedLink,
     });
     const linkPopup = fakeWebContents();

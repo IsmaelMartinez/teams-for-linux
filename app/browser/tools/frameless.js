@@ -13,7 +13,7 @@
  * respective module. This function only needs to make the search box and waffle menu non-draggable.
  */
 function init(config) {
-	if (!config.frame) {
+	if (!config.window.frame) {
 		const style = document.createElement('style');
 		style.id = 'frameless-tweaks';
 		style.textContent = `

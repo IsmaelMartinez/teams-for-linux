@@ -4,7 +4,7 @@ class MutationObserverTitle {
   #lastNumber = -1;
 
   init(config) {
-    if (config.useMutationTitleLogic) {
+    if (config.tray.useMutationTitleLogic) {
       console.debug("MutationObserverTitle enabled");
       if (document.readyState === 'loading') {
         globalThis.addEventListener(

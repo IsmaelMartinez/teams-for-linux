@@ -78,7 +78,7 @@ function register(config, mainAppWindow, app) {
     return;
   }
 
-  if (!Array.isArray(config.globalShortcuts) || config.globalShortcuts.length === 0) {
+  if (!Array.isArray(config.shortcuts.global) || config.shortcuts.global.length === 0) {
     console.debug("[GLOBAL_SHORTCUTS] No global shortcuts configured");
     isRegistered = true; // Mark as registered even with no shortcuts to maintain guard integrity
     return;
@@ -86,7 +86,7 @@ function register(config, mainAppWindow, app) {
 
   let registeredCount = 0;
 
-  for (const shortcut of config.globalShortcuts) {
+  for (const shortcut of config.shortcuts.global) {
     // Skip empty or invalid shortcuts
     if (!shortcut || typeof shortcut !== "string") {
       console.debug(`[GLOBAL_SHORTCUTS] Skipping invalid shortcut: ${shortcut}`);

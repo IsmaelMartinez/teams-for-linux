@@ -251,9 +251,9 @@ describe('DownloadManager', () => {
 		assert.strictEqual(notificationInstances.length, 0);
 	});
 
-	it('does not notify when disableNotifications is true (global kill-switch)', () => {
+	it('does not notify when notifications.enabled is false (global kill-switch)', () => {
 		const DownloadManager = require(downloadManagerPath);
-		const manager = new DownloadManager(enabledConfig({ disableNotifications: true }));
+		const manager = new DownloadManager(enabledConfig({ notifications: { enabled: false } }));
 		const fakeSession = makeFakeSession();
 		manager.initialize(fakeSession);
 

@@ -48,14 +48,6 @@ module.exports = {
         },
         applyMode: "restart",
       },
-      appActiveCheckInterval: {
-        default: 2,
-        describe:
-          "A numeric value in seconds as poll interval to check if the system is active from being idle",
-        type: "number",
-        applyMode: "restart",
-        deprecated: "use idleDetection.checkInterval.detectActive instead",
-      },
       screenSharing: {
         default: {
           thumbnail: {
@@ -108,66 +100,6 @@ module.exports = {
         },
         applyMode: "restart",
       },
-      appIcon: {
-        default: "",
-        describe:
-          "Custom app icon (PNG) for the tray, the window icon on Windows and Linux, and the dock on macOS. Also settable from the App Icon menu, which on Linux can also copy it into the user icon theme (~/.local/share/icons) so the taskbar and launcher follow; those files outlive the package and are not written under Snap or Flatpak",
-        type: "string",
-        applyMode: "live",
-        deprecated: "use tray.icon instead",
-      },
-      appIconType: {
-        default: "default",
-        describe: "Type of tray icon to be used",
-        type: "string",
-        choices: ["default", "light", "dark"],
-        applyMode: "restart",
-        deprecated: "use tray.iconType instead",
-      },
-      appIdleTimeout: {
-        default: 300,
-        describe:
-          "A numeric value in seconds as duration before app considers the system as idle",
-        type: "number",
-        applyMode: "restart",
-        deprecated: "use idleDetection.timeout instead",
-      },
-      appIdleTimeoutCheckInterval: {
-        default: 10,
-        describe:
-          "A numeric value in seconds as poll interval to check if the appIdleTimeout is reached",
-        type: "number",
-        applyMode: "restart",
-        deprecated: "use idleDetection.checkInterval.detectIdle instead",
-      },
-      appTitle: {
-        default: "Microsoft Teams",
-        describe: "Replaces 'Microsoft Teams' in the window title (when changed from the default) and is used as the tray tooltip",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use app.title instead",
-      },
-      alwaysOnTop: {
-        default: true,
-        describe: "Keep the pop-out window always on top of other windows.",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use window.alwaysOnTop instead",
-      },
-      authServerWhitelist: {
-        default: "*",
-        describe: "Set auth-server-whitelist value",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use auth.serverWhitelist instead",
-      },
-      awayOnSystemIdle: {
-        default: false,
-        describe: "Sets the user status as away when system goes idle",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use idleDetection.setAwayOnIdle instead",
-      },
       idleDetection: {
         default: {
           forceState: false,
@@ -179,7 +111,7 @@ module.exports = {
             detectActive: 2,
           },
         },
-        describe: "Idle detection configuration. forceState: enables state file-based idle control (workaround for Wayland/Hyprland). stateFile: path to state file with $USER expansion support. setAwayOnIdle, timeout and checkInterval replace the deprecated awayOnSystemIdle, appIdleTimeout, appIdleTimeoutCheckInterval and appActiveCheckInterval options.",
+        describe: "Idle detection configuration. forceState: enables state file-based idle control (workaround for Wayland/Hyprland). stateFile: path to state file with $USER expansion support. setAwayOnIdle, timeout and checkInterval replace the retired awayOnSystemIdle, appIdleTimeout, appIdleTimeoutCheckInterval and appActiveCheckInterval options.",
         type: "object",
         fields: {
           "setAwayOnIdle": {
@@ -209,52 +141,6 @@ module.exports = {
           },
         },
         applyMode: "restart",
-      },
-      chromeUserAgent: {
-        default: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`,
-        describe: "Google Chrome User Agent",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use platform.chromeUserAgent instead",
-      },
-      customBGServiceBaseUrl: {
-        default: "http://localhost",
-        describe:
-          "Base URL of the server which provides custom background images",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use customBackground.serviceBaseUrl instead",
-      },
-      customBGServiceConfigFetchInterval: {
-        default: 0,
-        describe:
-          "No longer has any effect: the custom background service config.json is not downloaded any more",
-        type: "number",
-        applyMode: "restart",
-        deprecated: "use customBackground.configFetchInterval instead",
-      },
-      customCACertsFingerprints: {
-        default: [],
-        describe:
-          "Array of custom CA Certs Fingerprints to allow SSL unrecognized signer or self signed certificate",
-        type: "array",
-        applyMode: "restart",
-        deprecated: "use auth.customCACertificateFingerprints instead",
-      },
-      customCSSName: {
-        default: "",
-        describe:
-          'Packaged CSS theme name (compactDark, compactLight, tweaks, condensedDark, condensedLight), or custom:<id> for a discovered user theme. An empty name uses customCSSLocation when configured.',
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use appearance.cssName instead",
-      },
-      customCSSLocation: {
-        default: "",
-        describe: "custom CSS styles file location",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use appearance.cssLocation instead",
       },
       customStickers: {
         default: {
@@ -308,21 +194,6 @@ module.exports = {
         },
         applyMode: "restart",
       },
-      disableTimestampOnCopy: {
-        default: false,
-        describe:
-          "Controls whether timestamps are included when copying messages in chats",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use platform.disableTimestampOnCopy instead",
-      },
-      class: {
-        default: null,
-        describe: "A custom value for the WM_CLASS property",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use window.class instead",
-      },
       cacheManagement: {
         default: {
           enabled: false,
@@ -348,60 +219,6 @@ module.exports = {
           },
         },
         applyMode: "restart",
-      },
-      clearStorageData: {
-        default: null,
-        describe:
-          "Flag to clear storage data. Expects an object of the type https://www.electronjs.org/docs/latest/api/session#sesclearstoragedataoptions",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use storage.clearData instead",
-      },
-      clientCertPath: {
-        default: "",
-        describe:
-          "Custom Client Certs for corporate authentication (certificate must be in pkcs12 format)",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use auth.clientCertificate.path instead",
-      },
-      clientCertPassword: {
-        default: "",
-        describe:
-          "Custom Client Certs password for corporate authentication (certificate must be in pkcs12 format)",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use auth.clientCertificate.password instead",
-      },
-      closeAppOnCross: {
-        default: false,
-        describe: "Close the app when clicking the close (X) cross",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use window.closeOnCross instead",
-      },
-      defaultNotificationUrgency: {
-        default: "normal",
-        describe: "Default urgency for new notifications (low/normal/critical)",
-        type: "string",
-        choices: ["low", "normal", "critical"],
-        applyMode: "live",
-        deprecated: "use notifications.urgency instead",
-      },
-      defaultURLHandler: {
-        default: "",
-        describe: "Default application to be used to open the HTTP URLs",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use urlHandling.defaultHandler instead",
-      },
-      disableGpu: {
-        default: false,
-        describe:
-          "A flag to disable GPU and hardware acceleration (can be useful if the window remains blank)",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use performance.disableGpu instead",
       },
       download: {
         default: {
@@ -444,36 +261,6 @@ module.exports = {
         },
         applyMode: "restart",
       },
-      disableNotifications: {
-        default: false,
-        describe: "A flag to disable all notifications",
-        type: "boolean",
-        applyMode: "live",
-        deprecated: "use notifications.enabled instead",
-      },
-      disableNotificationSound: {
-        default: false,
-        describe: "Disable chat/meeting start notification sound",
-        type: "boolean",
-        applyMode: "live",
-        deprecated: "use notifications.sound.enabled instead",
-      },
-      disableNotificationSoundIfNotAvailable: {
-        default: false,
-        describe:
-          "Disables notification sound unless status is Available (e.g. while in a call, busy, etc.)",
-        type: "boolean",
-        applyMode: "live",
-        deprecated: "use notifications.sound.onlyWhenAvailable instead",
-      },
-      disableNotificationWindowFlash: {
-        default: false,
-        describe:
-          "A flag indicates whether to disable window flashing when there is a notification",
-        type: "boolean",
-        applyMode: "live",
-        deprecated: "use notifications.windowFlash instead",
-      },
       notifications: {
         default: {
           timeoutType: "default",
@@ -493,7 +280,7 @@ module.exports = {
           urgency: "normal",
         },
         describe:
-          "Notification behaviour. timeoutType: how long notifications stay in the system notification center (Linux/Windows only). Choices: `default` (auto-clear per system policy) or `never` (persist until the user dismisses, useful on GNOME and other desktops that auto-remove notifications). Mirrors Electron's Notification timeoutType. May not be honoured by every notification daemon. electron.clickAction: what clicking a notification does when notificationMethod is `electron`. Choices: `show` (reveal the window and let Teams open the conversation the notification came from, the default), `restore` (also un-minimise and focus, which helps on GNOME where a plain show does not raise the window) or `none` (do nothing, and do not open the conversation either). enabled, sound, windowFlash, badgeCountEnabled, method and urgency replace the deprecated disableNotifications, disableNotificationSound, disableNotificationSoundIfNotAvailable, disableNotificationWindowFlash, disableBadgeCount, notificationMethod and defaultNotificationUrgency options; the disable* booleans other than disableNotificationSoundIfNotAvailable are inverted, so `disableNotifications: true` becomes `enabled: false`.",
+          "Notification behaviour. timeoutType: how long notifications stay in the system notification center (Linux/Windows only). Choices: `default` (auto-clear per system policy) or `never` (persist until the user dismisses, useful on GNOME and other desktops that auto-remove notifications). Mirrors Electron's Notification timeoutType. May not be honoured by every notification daemon. electron.clickAction: what clicking a notification does when notificationMethod is `electron`. Choices: `show` (reveal the window and let Teams open the conversation the notification came from, the default), `restore` (also un-minimise and focus, which helps on GNOME where a plain show does not raise the window) or `none` (do nothing, and do not open the conversation either). enabled, sound, windowFlash, badgeCountEnabled, method and urgency replace the retired disableNotifications, disableNotificationSound, disableNotificationSoundIfNotAvailable, disableNotificationWindowFlash, disableBadgeCount, notificationMethod and defaultNotificationUrgency options; the disable* booleans other than disableNotificationSoundIfNotAvailable are inverted, so `disableNotifications: true` becomes `enabled: false`.",
         type: "object",
         fields: {
           "timeoutType": {
@@ -541,89 +328,6 @@ module.exports = {
         },
         applyMode: "restart",
       },
-      disableBadgeCount: {
-        default: false,
-        describe:
-          "A flag indicates whether to disable the badge counter on the taskbar/dock icon",
-        type: "boolean",
-        applyMode: "live",
-        deprecated: "use notifications.badgeCountEnabled instead",
-      },
-      disableGlobalShortcuts: {
-        default: [],
-        describe:
-          "Array of global shortcuts to disable while the app is in focus. See https://www.electronjs.org/docs/latest/tutorial/keyboard-shortcuts#accelerators for available accelerators to use",
-        type: "array",
-        applyMode: "restart",
-        deprecated: "use shortcuts.disableWhileFocused instead",
-      },
-      globalShortcuts: {
-        default: [],
-        describe:
-          "Global keyboard shortcuts that work system-wide. Disabled by default (opt-in). See configuration docs for details and limitations",
-        type: "array",
-        applyMode: "restart",
-        deprecated: "use shortcuts.global instead",
-      },
-      electronCLIFlags: {
-        default: [],
-        describe: "Electron CLI flags",
-        type: "array",
-        applyMode: "restart",
-        deprecated: "use performance.electronCLIFlags instead",
-      },
-      emulateWinChromiumPlatform: {
-        default: false,
-        describe:
-          "Use windows platform information in chromium. This is helpful if MFA app does not support Linux.",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use platform.emulateWindowsChromium instead",
-      },
-      enableIncomingCallToast: {
-        default: false,
-        describe: "Enable incoming call toast",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use incomingCalls.toast instead",
-      },
-      followSystemTheme: {
-        default: false,
-        describe:
-          "Follow the operating-system dark/light theme preference. Default is false; set true to drive Teams's theme from the OS preference.",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use appearance.followSystemTheme instead",
-      },
-      frame: {
-        default: true,
-        describe: "Specify false to create a Frameless Window. Default is true",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use window.frame instead",
-      },
-      incomingCallCommand: {
-        default: null,
-        describe:
-          'Command to execute on an incoming call. (caution: "~" in path is not supported)',
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use incomingCalls.command instead",
-      },
-      incomingCallCommandArgs: {
-        default: [],
-        describe: "Arguments for the incoming call command.",
-        type: "array",
-        applyMode: "restart",
-        deprecated: "use incomingCalls.commandArgs instead",
-      },
-      isCustomBackgroundEnabled: {
-        default: false,
-        describe: "A flag indicates whether to enable custom background or not",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use customBackground.enabled instead",
-      },
       logConfig: {
         default: {
           transports: {
@@ -659,45 +363,6 @@ module.exports = {
           },
         },
         applyMode: "restart",
-      },
-      meetupJoinRegEx: {
-        default: defaults.meetupJoinRegEx,
-        describe: "Regex for Teams meetup-join and related links",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use urlHandling.meetupJoinRegEx instead",
-      },
-      menubar: {
-        default: "auto",
-        describe: "A value controls the menu bar behaviour",
-        type: "string",
-        choices: ["auto", "visible", "hidden"],
-        applyMode: "restart",
-        deprecated: "use window.menubar instead",
-      },
-      minimized: {
-        default: false,
-        describe: "Start the application minimized",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use window.minimized instead",
-      },
-      minimizeOnClose: {
-        default: false,
-        describe:
-          "Minimize the window when clicking the close (X) cross instead of hiding it to the tray (ignored when closeAppOnCross is true)",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use window.minimizeOnClose instead",
-      },
-      notificationMethod: {
-        default: "web",
-        describe:
-          "Notification method to be used by the application (web/electron/custom)",
-        type: "string",
-        choices: ["web", "electron", "custom"],
-        applyMode: "restart",
-        deprecated: "use notifications.method instead",
       },
       customNotification: {
         default: {
@@ -768,28 +433,6 @@ module.exports = {
         },
         applyMode: "restart",
       },
-      onNewWindowOpenMeetupJoinUrlInApp: {
-        default: true,
-        describe:
-          "Open meetupJoinRegEx URLs in the app instead of the default browser",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use urlHandling.openMeetupJoinInApp instead",
-      },
-      partition: {
-        default: "persist:teams-4-linux",
-        describe: "BrowserWindow webpreferences partition",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use app.partition instead",
-      },
-      proxyServer: {
-        default: null,
-        describe: "Proxy Server with format address:port",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use network.proxyServer instead",
-      },
       network: {
 	default: {
 		webRTCIPHandlingPolicy: null,
@@ -806,7 +449,7 @@ module.exports = {
     	  "disableQuic: Append Chromium's --disable-quic switch at startup. Defaults to true to work around issue #2518 " +
     	  "(concurrent SharePoint downloads abort with ERR_QUIC_PROTOCOL_ERROR on the shared QUIC session). Set to false " +
     	  "to re-enable QUIC if a future Chromium release fixes the underlying transport bug. " +
-    	  "proxyServer: proxy server with format address:port, replacing the deprecated proxyServer option.",
+    	  "proxyServer: proxy server with format address:port, replacing the retired proxyServer option.",
 	type: "object",
         fields: {
           "webRTCIPHandlingPolicy": {
@@ -832,35 +475,6 @@ module.exports = {
         },
         applyMode: "restart",
       },
-      spellCheckerLanguages: {
-        default: [],
-        describe:
-          "Array of languages to use with Electron's spell checker (experimental)",
-        type: "array",
-        applyMode: "restart",
-        deprecated: "use platform.spellCheckerLanguages instead",
-      },
-      ssoBasicAuthUser: {
-        default: "",
-        describe: "User to use for SSO basic auth.",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use auth.basic.user instead",
-      },
-      ssoBasicAuthPasswordCommand: {
-        default: "",
-        describe: "Command to execute to retrieve password for SSO basic auth.",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use auth.basic.passwordCommand instead",
-      },
-      trayIconEnabled: {
-        default: true,
-        describe: "Enable tray icon",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use tray.enabled instead",
-      },
       msTeamsProtocols: {
         default: {
           v1: "^msteams:/(?:meet/|l/(?:app|call|channel|chat|entity|file|meet(?:ing|up-join)|message|task|team)/)",
@@ -882,34 +496,6 @@ module.exports = {
           },
         },
         applyMode: "restart",
-      },
-      url: {
-        default: "https://teams.cloud.microsoft",
-        describe: "Microsoft Teams URL",
-        type: "string",
-        applyMode: "restart",
-        deprecated: "use app.url instead",
-      },
-      useMutationTitleLogic: {
-        default: true,
-        describe: "Use MutationObserver to update counter from title",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use tray.useMutationTitleLogic instead",
-      },
-      watchConfigFile: {
-        default: false,
-        describe: "Watch for changes in the config file and reload the app",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use development.watchConfigFile instead",
-      },
-      webDebug: {
-        default: false,
-        describe: "Enable debug at start",
-        type: "boolean",
-        applyMode: "restart",
-        deprecated: "use development.webDebug instead",
       },
       media: {
         default: {
@@ -1222,7 +808,7 @@ module.exports = {
             days: 400
           }
         },
-        describe: "Authentication configuration. auth.allowLoopbackFor lists exact https sign-in origins (e.g. https://yourorg.okta.com for Okta FastPass) allowed to reach apps on this machine over localhost; it grants only that permission and is empty by default. auth.webauthn.enabled turns on hardware security key support on Linux (requires fido2-tools). auth.webauthn.debug enables verbose diagnostic logs, intended for beta testers only. auth.webauthn.extraOrigins adds exact https sign-in origins allowed to use hardware keys, for federated tenants whose FIDO2 prompt is served off the Microsoft login hosts. auth.webauthn.backend 'browser' (experimental) hands sign-in requests to a real Chrome, Edge, Chromium, Brave or Vivaldi instead of fido2-tools, which reaches a passkey on a phone (QR code); auth.webauthn.browserPath picks the browser. auth.reauthRecovery.enabled opts into the in-app re-authentication recovery feature and is off by default; while off, renderer auth-failure signals are ignored and Teams' own stale 'sign in again' banner is left untouched (you re-authenticate by relaunching, as before this feature existed). When on, a reliable MSAL InteractionRequired signal automatically clears stale auth state and reloads to force a fresh interactive login, and clicking the stale 'sign in again' banner is intercepted to recover in-app instead of opening the login popup externally. Uncaught Teams worker 'UPR' errors are noisy and fire on healthy sessions, so they never trigger an automatic reload on their own; they only help recognise a genuinely broken session for the banner interception. Interception only happens when the session has emitted a trusted auth-failure signal within the last hour, so login popups from healthy flows (initial sign-in, consent and step-up prompts, adding an account) are never diverted. During an active call, recovery is never run silently (it would end the call): the user is asked whether to sign in now, after the call, or not at all. With multiAccount.enabled, all of this is per profile: a failure in one profile clears and reloads only that profile, only that profile's call holds its recovery back, and the prompt names the profile. auth.clientCertificate.pinDialog.enabled (Linux only) shows a PIN dialog for smartcard / PKCS#11 client certificates and is off by default. auth.webLogin.* pre-fills the Microsoft/federated web sign-in page so you don't retype credentials each launch: auth.webLogin.user pre-fills the email/account field, auth.webLogin.passwordCommand runs a shell command (e.g. 'pass show teams') and pre-fills its first stdout line into the password field (the app stores no secret), auth.webLogin.autoSubmit clicks through the steps, auth.webLogin.verifyMethod clicks the matching option on the MFA 'Verify your identity' page (e.g. 'Text'), and auth.webLogin.extraHosts adds login hosts beyond the Microsoft defaults. All off/empty by default. Distinct from auth.basic.*, which drive the native HTTP Basic/NTLM dialog, not the web form. auth.serverWhitelist, auth.basic.user, auth.basic.passwordCommand, auth.clientCertificate.path, auth.clientCertificate.password and auth.customCACertificateFingerprints replace the deprecated authServerWhitelist, ssoBasicAuthUser, ssoBasicAuthPasswordCommand, clientCertPath, clientCertPassword and customCACertsFingerprints options.",
+        describe: "Authentication configuration. auth.allowLoopbackFor lists exact https sign-in origins (e.g. https://yourorg.okta.com for Okta FastPass) allowed to reach apps on this machine over localhost; it grants only that permission and is empty by default. auth.webauthn.enabled turns on hardware security key support on Linux (requires fido2-tools). auth.webauthn.debug enables verbose diagnostic logs, intended for beta testers only. auth.webauthn.extraOrigins adds exact https sign-in origins allowed to use hardware keys, for federated tenants whose FIDO2 prompt is served off the Microsoft login hosts. auth.webauthn.backend 'browser' (experimental) hands sign-in requests to a real Chrome, Edge, Chromium, Brave or Vivaldi instead of fido2-tools, which reaches a passkey on a phone (QR code); auth.webauthn.browserPath picks the browser. auth.reauthRecovery.enabled opts into the in-app re-authentication recovery feature and is off by default; while off, renderer auth-failure signals are ignored and Teams' own stale 'sign in again' banner is left untouched (you re-authenticate by relaunching, as before this feature existed). When on, a reliable MSAL InteractionRequired signal automatically clears stale auth state and reloads to force a fresh interactive login, and clicking the stale 'sign in again' banner is intercepted to recover in-app instead of opening the login popup externally. Uncaught Teams worker 'UPR' errors are noisy and fire on healthy sessions, so they never trigger an automatic reload on their own; they only help recognise a genuinely broken session for the banner interception. Interception only happens when the session has emitted a trusted auth-failure signal within the last hour, so login popups from healthy flows (initial sign-in, consent and step-up prompts, adding an account) are never diverted. During an active call, recovery is never run silently (it would end the call): the user is asked whether to sign in now, after the call, or not at all. With multiAccount.enabled, all of this is per profile: a failure in one profile clears and reloads only that profile, only that profile's call holds its recovery back, and the prompt names the profile. auth.clientCertificate.pinDialog.enabled (Linux only) shows a PIN dialog for smartcard / PKCS#11 client certificates and is off by default. auth.webLogin.* pre-fills the Microsoft/federated web sign-in page so you don't retype credentials each launch: auth.webLogin.user pre-fills the email/account field, auth.webLogin.passwordCommand runs a shell command (e.g. 'pass show teams') and pre-fills its first stdout line into the password field (the app stores no secret), auth.webLogin.autoSubmit clicks through the steps, auth.webLogin.verifyMethod clicks the matching option on the MFA 'Verify your identity' page (e.g. 'Text'), and auth.webLogin.extraHosts adds login hosts beyond the Microsoft defaults. All off/empty by default. Distinct from auth.basic.*, which drive the native HTTP Basic/NTLM dialog, not the web form. auth.serverWhitelist, auth.basic.user, auth.basic.passwordCommand, auth.clientCertificate.path, auth.clientCertificate.password and auth.customCACertificateFingerprints replace the retired authServerWhitelist, ssoBasicAuthUser, ssoBasicAuthPasswordCommand, clientCertPath, clientCertPassword and customCACertsFingerprints options.",
         type: "object",
         fields: {
           "intune.enabled": {
@@ -1379,7 +965,7 @@ module.exports = {
           "Keyboard shortcut configuration. " +
           "global: global keyboard shortcuts that work system-wide, disabled by default (opt-in). " +
           "disableWhileFocused: global shortcuts to disable while the app is in focus. " +
-          "Replaces the deprecated globalShortcuts and disableGlobalShortcuts options.",
+          "Replaces the retired globalShortcuts and disableGlobalShortcuts options.",
         type: "object",
         fields: {
           "global": {
@@ -1403,16 +989,13 @@ module.exports = {
           "Storage configuration. " +
           "clearData: flag to clear storage data, expects an object of the type " +
           "https://www.electronjs.org/docs/latest/api/session#sesclearstoragedataoptions. " +
-          "Replaces the deprecated clearStorageData option.",
+          "Replaces the retired clearStorageData option.",
         type: "object",
         fields: {
           "clearData": {
             // Union because the value is either a flag (clear everything) or a
             // clearStorageDataOptions object; both work, only the warn-only
-            // validator reads this. The deprecated flat clearStorageData keeps
-            // its plain "boolean" because that one IS handed to yargs, and an
-            // unrecognised type string silently disables boolean CLI parsing:
-            // --clearStorageData would yield null instead of true.
+            // validator reads this.
             type: "boolean|object",
             describe:
               "Flag to clear storage data. Expects an object of the type https://www.electronjs.org/docs/latest/api/session#sesclearstoragedataoptions",
@@ -1427,7 +1010,7 @@ module.exports = {
           configFetchInterval: 0,
         },
         describe:
-          "Custom background image configuration. Replaces the deprecated isCustomBackgroundEnabled, customBGServiceBaseUrl and customBGServiceConfigFetchInterval options.",
+          "Custom background image configuration. Replaces the retired isCustomBackgroundEnabled, customBGServiceBaseUrl and customBGServiceConfigFetchInterval options.",
         type: "object",
         fields: {
           "enabled": {
@@ -1456,7 +1039,7 @@ module.exports = {
           },
         },
         describe:
-          "How the app decides which URLs it opens itself and which it hands to the desktop. Replaces the deprecated defaultURLHandler, meetupJoinRegEx and onNewWindowOpenMeetupJoinUrlInApp options. urlHandling.navigationLock keeps the Teams window on the sites you trust: with enabled set to true, a navigation or redirect to any other site is blocked and a dialog names it; while it is off, such a navigation is only noted once in the log.",
+          "How the app decides which URLs it opens itself and which it hands to the desktop. Replaces the retired defaultURLHandler, meetupJoinRegEx and onNewWindowOpenMeetupJoinUrlInApp options. urlHandling.navigationLock keeps the Teams window on the sites you trust: with enabled set to true, a navigation or redirect to any other site is blocked and a dialog names it; while it is off, such a navigation is only noted once in the log.",
         type: "object",
         fields: {
           "defaultHandler": {
@@ -1491,7 +1074,7 @@ module.exports = {
           commandArgs: [],
         },
         describe:
-          "Incoming call notification and external command configuration. Replaces the deprecated enableIncomingCallToast, incomingCallCommand and incomingCallCommandArgs options.",
+          "Incoming call notification and external command configuration. Replaces the retired enableIncomingCallToast, incomingCallCommand and incomingCallCommandArgs options.",
         type: "object",
         fields: {
           "toast": {
@@ -1516,7 +1099,7 @@ module.exports = {
           followSystemTheme: false,
         },
         describe:
-          "Custom CSS and theme configuration. Replaces the deprecated customCSSName, customCSSLocation and followSystemTheme options.",
+          "Custom CSS and theme configuration. Replaces the retired customCSSName, customCSSLocation and followSystemTheme options.",
         type: "object",
         fields: {
           "cssName": {
@@ -1546,7 +1129,7 @@ module.exports = {
           disableUrlPreviews: false,
         },
         describe:
-          "Platform emulation and OS integration configuration. Replaces the deprecated chromeUserAgent, emulateWinChromiumPlatform, spellCheckerLanguages and disableTimestampOnCopy options.",
+          "Platform emulation and OS integration configuration. Replaces the retired chromeUserAgent, emulateWinChromiumPlatform, spellCheckerLanguages and disableTimestampOnCopy options.",
         type: "object",
         fields: {
           "chromeUserAgent": {
@@ -1579,7 +1162,7 @@ module.exports = {
           partition: "persist:teams-4-linux",
         },
         describe:
-          "Core application identity and the Teams URL it loads. Replaces the deprecated appTitle, url and partition options.",
+          "Core application identity and the Teams URL it loads. Replaces the retired appTitle, url and partition options.",
         type: "object",
         fields: {
           "title": {
@@ -1609,7 +1192,7 @@ module.exports = {
           class: null,
         },
         describe:
-          "Main window geometry, decoration and close behaviour. Replaces the deprecated frame, menubar, minimized, closeAppOnCross, minimizeOnClose, alwaysOnTop and class options.",
+          "Main window geometry, decoration and close behaviour. Replaces the retired frame, menubar, minimized, closeAppOnCross, minimizeOnClose, alwaysOnTop and class options.",
         type: "object",
         fields: {
           "frame": {
@@ -1657,7 +1240,7 @@ module.exports = {
           useMutationTitleLogic: true,
         },
         describe:
-          "Tray icon configuration. Replaces the deprecated trayIconEnabled, appIcon, appIconType and useMutationTitleLogic options.",
+          "Tray icon configuration. Replaces the retired trayIconEnabled, appIcon, appIconType and useMutationTitleLogic options.",
         type: "object",
         fields: {
           "enabled": {
@@ -1686,7 +1269,7 @@ module.exports = {
           electronCLIFlags: [],
         },
         describe:
-          "GPU and Chromium startup flag configuration. Replaces the deprecated disableGpu and electronCLIFlags options.",
+          "GPU and Chromium startup flag configuration. Replaces the retired disableGpu and electronCLIFlags options.",
         type: "object",
         fields: {
           "disableGpu": {
@@ -1706,7 +1289,7 @@ module.exports = {
           watchConfigFile: false,
         },
         describe:
-          "Debugging and development aids. Replaces the deprecated webDebug and watchConfigFile options.",
+          "Debugging and development aids. Replaces the retired webDebug and watchConfigFile options.",
         type: "object",
         fields: {
           "webDebug": {

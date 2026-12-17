@@ -15,7 +15,7 @@ class ApplicationTray {
     this.config = config;
 
     this.tray = new Tray(this.getIconImage(this.iconPath));
-    this.tray.setToolTip(this.config.appTitle);
+    this.tray.setToolTip(this.config.app.title);
     this.tray.on("click", () => this.showAndFocusWindow());
     this.tray.setContextMenu(Menu.buildFromTemplate(this.appMenu));
   }
@@ -106,7 +106,7 @@ class ApplicationTray {
 
       this.tray.setImage(image);
 
-      const baseTitle = this.config.appTitle;
+      const baseTitle = this.config.app.title;
       const tooltip = count > 0 ? `${baseTitle} (${count})` : baseTitle;
       this.#requestAttention(flash, tooltip);
       this.tray.setToolTip(tooltip);

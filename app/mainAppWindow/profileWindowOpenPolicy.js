@@ -65,9 +65,9 @@ function createProfileWindowOpenHandler({
   // never throw inside the window-open handler (an uncaught main-process
   // exception is fatal, app/index.js).
   let deepLinkRe = null;
-  if (config.meetupJoinRegEx) {
+  if (config.urlHandling?.meetupJoinRegEx) {
     try {
-      deepLinkRe = new RegExp(config.meetupJoinRegEx);
+      deepLinkRe = new RegExp(config.urlHandling?.meetupJoinRegEx);
     } catch {
       console.warn(
         "[ProfileWindowOpenPolicy] Invalid meetupJoinRegEx; deep-link interception disabled for profile views"
@@ -80,7 +80,7 @@ function createProfileWindowOpenHandler({
     }
     const url = typeof details?.url === "string" ? details.url : "";
     if (deepLinkRe?.test(url)) {
-      if (config.onNewWindowOpenMeetupJoinUrlInApp) {
+      if (config.urlHandling.openMeetupJoinInApp) {
         loadInView(url);
       }
       return { action: "deny" };
@@ -196,7 +196,7 @@ function installProfileWindowOpenHandler(
         if (!allowsLoad(url)) return;
         // Deliberately not awaited: the window-open handler is synchronous,
         // and activation must not depend on the navigation resolving.
-        navigateDeepLink(loadTargetWebContents, url, config.chromeUserAgent);
+        navigateDeepLink(loadTargetWebContents, url, config.platform?.chromeUserAgent);
         activate?.();
       },
     })

@@ -191,22 +191,18 @@ describe("theme selection compatibility", () => {
       ["compactDark", "compactLight", "tweaks", "condensedDark", "condensedLight"]);
     for (const builtin of BUILTIN_THEMES) {
       assert.equal(resolveTheme({ appearance: { cssName: builtin.id } }), builtin.cssPath);
-      assert.equal(resolveTheme({ customCSSName: builtin.id }), builtin.cssPath);
       assert.ok(fs.statSync(builtin.cssPath).isFile());
     }
   });
 
-  test("nested and legacy direct CSS locations work without discovery", () => {
+  test("nested direct CSS locations work without discovery", () => {
     assert.equal(resolveTheme({ appearance: { cssLocation: "/custom/theme.css" } }), "/custom/theme.css");
-    assert.equal(resolveTheme({ customCSSLocation: "/legacy/theme.css" }), "/legacy/theme.css");
     assert.equal(resolveTheme({ appearance: { cssName: "", cssLocation: "" } }), null);
   });
 
-  test("projected legacy aliases win over defaulted nested appearance values", () => {
-    assert.equal(resolveTheme({ customCSSName: "compactDark", appearance: { cssName: "" } }),
-      BUILTIN_THEMES[0].cssPath);
-    assert.equal(resolveTheme({ customCSSLocation: "/legacy/theme.css", appearance: { cssLocation: "" } }),
-      "/legacy/theme.css");
+  test("retired flat customCSSName and customCSSLocation are ignored", () => {
+    assert.equal(resolveTheme({ customCSSName: "compactDark", appearance: { cssName: "" } }), null);
+    assert.equal(resolveTheme({ customCSSLocation: "/legacy/theme.css", appearance: { cssLocation: "" } }), null);
   });
 
   test("selected custom themes preserve cssName precedence over direct CSS", (t) => {
@@ -221,7 +217,7 @@ describe("theme selection compatibility", () => {
     const { configPath, themesPath, warnings } = fixture(t);
     writeTheme(themesPath, "sample");
     const themes = discoverThemes(configPath);
-    const config = { customCSSName: "custom:sample" };
+    const config = { appearance: { cssName: "custom:sample" } };
     assert.equal(resolveTheme(config, undefined, themes), themes[0].cssPath);
     assert.deepEqual(warnings, []);
   });
@@ -240,8 +236,8 @@ describe("theme selection compatibility", () => {
 
   test("invalid selected names cannot escape packaged assets and warnings do not expose values", (t) => {
     const { configPath, warnings } = fixture(t);
-    assert.equal(resolveTheme({ customCSSName: "../../private-user/theme" }, configPath), null);
-    assert.equal(resolveTheme({ customCSSName: "custom:private-user-missing" }, configPath), null);
+    assert.equal(resolveTheme({ appearance: { cssName: "../../private-user/theme" } }, configPath), null);
+    assert.equal(resolveTheme({ appearance: { cssName: "custom:private-user-missing" } }, configPath), null);
     assert.equal(warnings.length, 2);
     assert.ok(warnings.every((warning) => !warning.includes("private-user")));
   });
