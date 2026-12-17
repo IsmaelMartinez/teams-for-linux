@@ -37,7 +37,7 @@ Artifacts require GitHub login and are retained for 30 days.
 
 ### Prerequisites
 
-- **Node.js and npm** - [Installation guide](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm)
+- **Node.js 22.22.2+, 24.15+ or 26+ and npm** (`.nvmrc` pins 24) - [Installation guide](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm)
 - **Git** for version control
 
 ### Getting Started
