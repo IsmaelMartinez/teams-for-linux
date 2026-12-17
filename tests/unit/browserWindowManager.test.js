@@ -225,7 +225,41 @@ describe('BrowserWindowManager incoming call routing', () => {
 		]);
 	});
 
-	it('expires a missed dismissal two minutes after the latest ring and stops dispatching actions', async (t) => {
+	it('announces a new ring before timeout only when both call IDs are known and differ', async () => {
+		const manager = new BrowserWindowManager({ config: {} });
+		const sender = new EventEmitter();
+		const ring = manager.assignOnIncomingCallCreatedHandler();
+		await ring({ sender }, {});
+		const start = appEvents.length;
+		await ring({ sender }, { details: { callId: 'first' } });
+		await ring({ sender }, { details: { callId: 'first', name: 'Caller' } });
+		await ring({ sender }, { details: { callId: 'second' } });
+		assert.deepEqual(appEvents.slice(start), [
+			['teams-incoming-call-started', { callId: 'first' }],
+			['teams-incoming-call-started', { callId: 'first', name: 'Caller' }],
+			['teams-incoming-call-ended'],
+			['teams-incoming-call-started', { callId: 'second' }],
+		]);
+	});
+
+	it('still announces expiry and stops the command if the toast window has closed', async (t) => {
+		t.mock.timers.enable({ apis: ['setTimeout'] });
+		const manager = new BrowserWindowManager({ config: { incomingCalls: { toast: true } } });
+		manager.incomingCallToast = { show() {}, hide() { throw new Error('Object has been destroyed'); } };
+		await manager.assignOnIncomingCallCreatedHandler()({ sender: new EventEmitter() }, {});
+		const kill = t.mock.fn();
+		manager.incomingCallCommandProcess = { kill };
+		t.mock.timers.tick(200_000);
+		assert.deepEqual(kill.mock.calls.map((call) => call.arguments), [['SIGTERM']]);
+		assert.deepEqual(appEvents.at(-1), ['teams-incoming-call-ended']);
+
+		// The next ring still needs to reach automation clients.
+		manager.incomingCallToast.show = () => { throw new Error('Object has been destroyed'); };
+		await manager.assignOnIncomingCallCreatedHandler()({ sender: new EventEmitter() }, {});
+		assert.equal(appEvents.at(-1)[0], 'teams-incoming-call-started');
+	});
+
+	it('keeps a long queue call actionable until 200 seconds after the latest toast', async (t) => {
 		t.mock.timers.enable({ apis: ['setTimeout'] });
 		const manager = new BrowserWindowManager({ config: { incomingCalls: { toast: true } } });
 		manager.incomingCallToast = { show() {}, hide: t.mock.fn() };
@@ -235,7 +269,7 @@ describe('BrowserWindowManager incoming call routing', () => {
 		t.mock.timers.tick(60_000);
 		// A call queue can send a second toast with the caller's name.
 		await ring({ sender }, { details: { name: 'Caller' } });
-		t.mock.timers.tick(119_999);
+		t.mock.timers.tick(199_999);
 		assert.equal(manager.performIncomingCallAction('ACCEPT_AUDIO'), true);
 		t.mock.timers.tick(1);
 		assert.equal(manager.performIncomingCallAction('ACCEPT_AUDIO'), false);

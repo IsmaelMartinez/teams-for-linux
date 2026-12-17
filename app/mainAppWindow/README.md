@@ -31,9 +31,11 @@ Manages the primary BrowserWindow that hosts the Teams web interface.
 
 `BrowserWindowManager` tracks the latest ringing renderer. A dismissal, call
 connection, full navigation or destruction of that renderer ends the ring.
-If Teams misses the dismissal, the ring expires two minutes after the last
-incoming call notification. Each path hides the toast, stops the configured
-command and emits `teams-incoming-call-ended` for D-Bus and MQTT.
+A different call ID ends the previous ring before the next one starts.
+If either ID is missing, the new toast counts as an update, as it does when
+Teams supplies more caller details for the same call. The ring expires 200
+seconds after the last toast. Each end stops the configured command, hides
+the toast and emits `teams-incoming-call-ended` for D-Bus and MQTT.
 
 ## Deep Link Routing
 

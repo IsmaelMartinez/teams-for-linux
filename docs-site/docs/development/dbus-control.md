@@ -84,7 +84,7 @@ A headset, foot pedal or busy light can be wired to Teams through a small user s
 
 Teams for Linux owns the bus name only while it runs. Watch `NameOwnerChanged` for the service name and call `GetState` whenever it gains an owner, since signals sent before the bridge connected or while the app was restarting are not replayed. When it loses its owner, treat the cached state as gone and return the device to idle (not ringing, on-hook), since an app that quits or crashes mid-call sends no final state.
 
-If Teams misses the dismissal, `incomingCall` returns to false when the ringing window connects to a call, reloads or closes. As a fallback, it also clears two minutes after the last ringing notification. This clears `incomingCallCaller` and lets the next ring trigger `IncomingCallChanged` again.
+If Teams misses a dismissal, `incomingCall` returns to false and `incomingCallCaller` clears when the ringing window connects to a call, reloads or closes, or 200 seconds after the last ringing notification. If another call arrives before then and Teams supplies distinct IDs for both calls, `IncomingCallChanged` reports false followed by true. Without both IDs, a redial can look like a caller details update and leave the signal unchanged.
 
 When a call is answered, `incomingCall` can become false a moment before `inCall` becomes true, because the end of the ringing notification and the call connecting are reported separately. A bridge that keeps a line open while a call is active, such as a headset base that drops its off-hook state within about a second, should assert that state on the button press before calling `AcceptAudio`, keep it until `inCall` arrives, and clear it if the call returns false or `inCall` does not follow within a few seconds.
 

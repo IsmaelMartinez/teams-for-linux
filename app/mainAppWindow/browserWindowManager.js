@@ -25,7 +25,8 @@ const {
 
 const MIN_WINDOW_WIDTH = 400;
 const MIN_WINDOW_HEIGHT = 300;
-const INCOMING_CALL_TIMEOUT_MS = 120_000;
+// Leave a margin above the 180 seconds Teams allows for a queue's AgentAlertTime.
+const INCOMING_CALL_TIMEOUT_MS = 200_000;
 
 class BrowserWindowManager {
   // Last overlay report from each renderer, by webContents id. With several
@@ -300,9 +301,9 @@ class BrowserWindowManager {
 
   assignOnIncomingCallCreatedHandler() {
     return async (e, data) => {
-      this.#watchIncomingCall(e?.sender);
+      this.#watchIncomingCall(e?.sender, data?.details?.callId);
       if (this.config.incomingCalls?.command) {
-        this.handleOnIncomingCallEnded();
+        if (this.incomingCallCommandProcess) this.handleOnIncomingCallEnded();
         const commandArgs = [
           ...this.config.incomingCalls.commandArgs,
           this.sanitizeCommandArg(data.caller),
@@ -319,16 +320,26 @@ class BrowserWindowManager {
         });
       }
       if (this.config.incomingCalls?.toast) {
-        this.incomingCallToast.show(data);
+        try {
+          this.incomingCallToast.show(data);
+        } catch {
+          console.warn("[IncomingCall] Failed to show the incoming call notification");
+        }
       }
       app.emit('teams-incoming-call-started', data?.details);
     };
   }
 
-  // Teams can update a ringing toast with caller details. Replace the
-  // previous watch without announcing an end between updates.
-  #watchIncomingCall(sender) {
-    this.#incomingCall?.dispose();
+  #watchIncomingCall(sender, callId) {
+    // A queue can send another toast with more caller details. Only distinct
+    // IDs tell us a new call arrived before the old one was dismissed.
+    const previous = this.#incomingCall;
+    if (previous?.callId && callId && previous.callId !== callId) {
+      this.#endIncomingCall(previous.sender);
+    } else {
+      previous?.dispose();
+    }
+
     const end = () => this.#endIncomingCall(sender);
     sender?.once?.("did-navigate", end);
     sender?.once?.("destroyed", end);
@@ -337,6 +348,7 @@ class BrowserWindowManager {
     timer.unref();
     this.#incomingCall = {
       sender,
+      callId,
       dispose() {
         clearTimeout(timer);
         sender?.removeListener?.("did-navigate", end);
@@ -350,8 +362,17 @@ class BrowserWindowManager {
     if (!ring || (ring.sender && ring.sender !== sender)) return;
     ring.dispose();
     this.#incomingCall = null;
-    this.handleOnIncomingCallEnded();
-    app.emit('teams-incoming-call-ended');
+    // A closed toast must not prevent D-Bus and MQTT from seeing the end.
+    try {
+      this.handleOnIncomingCallEnded();
+    } catch {
+      console.warn("[IncomingCall] Failed to clean up the incoming call notification");
+    }
+    try {
+      app.emit('teams-incoming-call-ended');
+    } catch {
+      console.warn("[IncomingCall] Failed to notify listeners that ringing ended");
+    }
   }
 
   assignOnIncomingCallEndedHandler() {
