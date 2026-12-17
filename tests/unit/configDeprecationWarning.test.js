@@ -271,3 +271,38 @@ describe('migrationMenuLocation', () => {
 		);
 	});
 });
+
+// Show Updated Config… rewrites the user's own config.json only, so a removed
+// name set in /etc/teams-for-linux/config.json needs the administrator.
+describe('buildDeprecationWarning - system-wide config file', () => {
+	const deprecated = { clearStorageData: 'use storage.clearData' };
+
+	it('labels the system file and sends the user to their administrator', () => {
+		const warning = buildDeprecationWarning(deprecated, { system: { clearStorageData: true } }, 'in the tray icon menu');
+		assert.match(warning, /clearStorageData \(system-wide config file\)/);
+		assert.match(warning, /\/etc\/teams-for-linux\/config\.json/);
+		assert.match(warning, /administrator/);
+	});
+
+	it('does not offer the migration for names only in the system file', () => {
+		const warning = buildDeprecationWarning(deprecated, { system: { clearStorageData: true } }, 'in the tray icon menu');
+		assert.doesNotMatch(warning, /writes a copy of your config/);
+		assert.doesNotMatch(warning, /WINDOW__FRAME/);
+	});
+
+	it('gives both notes when the name is in both files', () => {
+		const warning = buildDeprecationWarning(
+			deprecated,
+			{ file: { clearStorageData: true }, system: { clearStorageData: true } },
+			'in the tray icon menu'
+		);
+		assert.match(warning, /clearStorageData \(config file, system-wide config file\)/);
+		assert.match(warning, /writes a copy of your config/);
+		assert.match(warning, /administrator/);
+	});
+
+	it('never includes the configured value', () => {
+		const warning = buildDeprecationWarning({ url: 'use app.url' }, { system: { url: 'https://secret.example' } });
+		assert.doesNotMatch(warning, /secret/);
+	});
+});

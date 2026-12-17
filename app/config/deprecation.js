@@ -5,6 +5,7 @@ const { isIntegratedTitleBar } = require("../mainAppWindow/titleBar");
 // loader uses, so the message reads file first.
 const SOURCE_LABELS = [
   ["file", "config file"],
+  ["system", "system-wide config file"],
   ["cli", "command line"],
   ["env", "environment variable"],
 ];
@@ -18,8 +19,10 @@ function suppliedIn(source, option) {
 /**
  * @param {Record<string, string|boolean>} deprecatedOptions mapping of removed option name to message, or `true` when the
  *   option declared `deprecated: true` with no text.
- * @param {{cli?: object, env?: object, file?: object}} sources what the user
- *   supplied, per source; see readUserSources in app/config/renames.js.
+ * @param {{cli?: object, env?: object, file?: object, system?: object}} sources
+ *   what was supplied, per source: `file` is the user's own config.json and
+ *   `system` is /etc/teams-for-linux/config.json, kept apart because the
+ *   migration only rewrites the user's file.
  * @param {string|null} [menuLocation] where the Settings entry that offers the
  *   migration can be reached, as a phrase; see migrationMenuLocation. Null or
  *   omitted leaves the pointer out: naming a menu the user does not have would
@@ -51,14 +54,20 @@ function buildDeprecationWarning(deprecatedOptions, sources, menuLocation) {
       : `${used.length} removed configuration options are ignored`;
 
   const inFile = used.some(({ from }) => from.some(([key]) => key === "file"));
+  const inSystem = used.some(({ from }) => from.some(([key]) => key === "system"));
   const outsideFile = used.some(({ from }) =>
-    from.some(([key]) => key !== "file")
+    from.some(([key]) => key === "cli" || key === "env")
   );
 
   const notes = [];
   if (inFile && menuLocation) {
     notes.push(
       `Show Updated Config… (${menuLocation}) writes a copy of your config using the new names. Your own config.json is left alone.`
+    );
+  }
+  if (inSystem) {
+    notes.push(
+      "Options marked system-wide config file are set in /etc/teams-for-linux/config.json, which Show Updated Config… does not migrate: ask your administrator to rename them there."
     );
   }
   if (outsideFile) {
