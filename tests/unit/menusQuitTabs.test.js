@@ -48,7 +48,7 @@ after(() => {
 function fakeMenus(confirmTabsClosed) {
   const menus = Object.create(Menus.prototype);
   menus.window = { closed: 0, close() { this.closed += 1; } };
-  menus.configGroup = { startupConfig: {} };
+  menus.configGroup = { startupConfig: { window: {} } };
   menus.profilesManager = null;
   menus.allowQuit = false;
   menus.confirmTabsClosed = confirmTabsClosed;

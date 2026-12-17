@@ -108,7 +108,7 @@ class AppTabsManager {
    * @param {(origin: string) => void} [options.onBlocked] - Told the origin of
    *   a blocked navigation, to show the user.
    * @param {() => boolean} [options.quitsOnClose] - Whether closing the window
-   *   now ends the app (a Quit, or closeAppOnCross) rather than hiding it.
+   *   now ends the app (a Quit, or window.closeOnCross) rather than hiding it.
    * @param {() => void} [options.onQuitCancelled] - Called when the user keeps
    *   a tab with unsaved work open, so the quit that was under way is undone.
    */
