@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { EventEmitter } = require('node:events');
+const vm = require('node:vm');
 
 const {
   OPENER_MATCHED_WEB_PREFERENCES,
@@ -132,7 +133,35 @@ describe('mainAppWindow wiring of in-app sign-in popups', () => {
     assert.match(source, /const action = getLinkAction\(details\.url\);/);
     assert.match(fn, /opens with your Microsoft sign-in/);
     assert.match(fn, /Only allow links you trust/);
-    assert.match(fn, /defaultId: 1,\s*cancelId: 1,/);
+    assert.match(fn, /buttons: \["Open in browser", "Allow", "Deny"\],/);
+    assert.match(fn, /defaultId: 0,\s*cancelId: 2,/);
+    assert.match(fn, /If you are " \+\s*"not sure, choose Open in browser\./);
+  });
+
+  it('maps the Ctrl+click dialog buttons to the browser, the app and nothing', () => {
+    const fn = source.match(/function getLinkAction\(url\) \{[\s\S]*?\n\}/)?.[0];
+    assert.ok(fn, 'getLinkAction(url) not found');
+    const cases = [
+      { control: true, button: 0, shown: 1, action: 0 },
+      { control: true, button: 1, shown: 1, action: 1 },
+      { control: true, button: 2, shown: 1, action: 2 },
+      { control: false, button: 1, shown: 0, action: 0 },
+    ];
+    for (const { control, button, shown, action } of cases) {
+      const context = {
+        window: {},
+        shown: 0,
+        dialog: { showMessageBoxSync: () => { context.shown++; return button; } },
+        linkOriginForDialog: () => 'https://example.com',
+      };
+      vm.runInNewContext(
+        `let isControlPressed = ${control};\n${fn}\nthis.action = getLinkAction('https://example.com/page');\nthis.stillPressed = isControlPressed;`,
+        context,
+      );
+      assert.equal(context.shown, shown);
+      assert.equal(context.action, action, `control ${control}, button ${button}`);
+      assert.equal(context.stillPressed, false);
+    }
   });
 
   it('locks sign-in popups from did-create-window', () => {
