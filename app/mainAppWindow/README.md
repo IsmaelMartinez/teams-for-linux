@@ -27,6 +27,14 @@ Manages the primary BrowserWindow that hosts the Teams web interface.
   Teams' launcher page picks between the two schemes server side, so the app registers both
   and `resolveLaunchUrl` (behind `processArgs`) drops the `web+` prefix before matching.
 
+## Incoming calls
+
+`BrowserWindowManager` tracks the latest ringing renderer. A dismissal, call
+connection, full navigation or destruction of that renderer ends the ring.
+If Teams misses the dismissal, the ring expires two minutes after the last
+incoming call notification. Each path hides the toast, stops the configured
+command and emits `teams-incoming-call-ended` for D-Bus and MQTT.
+
 ## Deep Link Routing
 
 `onAppSecondInstance` navigates the window to a resolved deep link, which

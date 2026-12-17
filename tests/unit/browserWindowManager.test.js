@@ -2,6 +2,7 @@
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
+const { EventEmitter } = require('node:events');
 
 const electronPath = require.resolve('electron');
 const managerPath = require.resolve('../../app/mainAppWindow/browserWindowManager');
@@ -135,10 +136,12 @@ describe('BrowserWindowManager incoming call routing', () => {
 		const manager = new BrowserWindowManager({ config: {} });
 		const sentA = [];
 		const sentB = [];
-		const senderA = { isDestroyed: () => false, send: (...args) => sentA.push(args) };
+		const senderA = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: (...args) => sentA.push(args) });
 		const senderB = { isDestroyed: () => false, send: (...args) => sentB.push(args) };
 		await manager.assignOnIncomingCallCreatedHandler()({ sender: senderA }, {});
 		await manager.assignOnIncomingCallCreatedHandler()({ sender: senderB }, {});
+		assert.equal(senderA.listenerCount('did-navigate'), 0);
+		assert.equal(senderA.listenerCount('destroyed'), 0);
 		assert.equal(manager.performIncomingCallAction('DECLINE'), true);
 		assert.deepEqual(sentA, []);
 		assert.deepEqual(sentB, [['incoming-call-action', 'DECLINE']]);
@@ -189,6 +192,58 @@ describe('BrowserWindowManager incoming call routing', () => {
 		assert.deepEqual(appEvents.at(-1), ['teams-incoming-call-ended']);
 	});
 
+	for (const event of ['did-navigate', 'destroyed']) {
+		it(`ends the ring once when the ringing renderer fires ${event}`, async () => {
+			const manager = new BrowserWindowManager({ config: {} });
+			const sender = new EventEmitter();
+			await manager.assignOnIncomingCallCreatedHandler()({ sender }, {});
+			const start = appEvents.length;
+			sender.emit(event);
+			assert.deepEqual(appEvents.slice(start), [['teams-incoming-call-ended']]);
+			assert.equal(sender.listenerCount('did-navigate'), 0);
+			assert.equal(sender.listenerCount('destroyed'), 0);
+
+			// Teams can still deliver a late dismissal.
+			await manager.assignOnIncomingCallEndedHandler()({ sender });
+			assert.equal(appEvents.length, start + 1);
+		});
+	}
+
+	it('clears the ring only when the ringing account connects', async () => {
+		const manager = new BrowserWindowManager({ config: {} });
+		const sender = new EventEmitter();
+		await manager.assignOnIncomingCallCreatedHandler()({ sender }, {});
+		const connect = manager.assignOnCallConnectedHandler();
+		const other = new EventEmitter();
+		const start = appEvents.length;
+		await connect({ sender: other });
+		await connect({ sender });
+		assert.deepEqual(appEvents.slice(start), [
+			['teams-call-connected', other],
+			['teams-incoming-call-ended'],
+			['teams-call-connected', sender],
+		]);
+	});
+
+	it('expires a missed dismissal two minutes after the latest ring and stops dispatching actions', async (t) => {
+		t.mock.timers.enable({ apis: ['setTimeout'] });
+		const manager = new BrowserWindowManager({ config: { incomingCalls: { toast: true } } });
+		manager.incomingCallToast = { show() {}, hide: t.mock.fn() };
+		const sender = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: t.mock.fn() });
+		const ring = manager.assignOnIncomingCallCreatedHandler();
+		await ring({ sender }, {});
+		t.mock.timers.tick(60_000);
+		// A call queue can send a second toast with the caller's name.
+		await ring({ sender }, { details: { name: 'Caller' } });
+		t.mock.timers.tick(119_999);
+		assert.equal(manager.performIncomingCallAction('ACCEPT_AUDIO'), true);
+		t.mock.timers.tick(1);
+		assert.equal(manager.performIncomingCallAction('ACCEPT_AUDIO'), false);
+		assert.equal(sender.send.mock.callCount(), 1);
+		assert.equal(manager.incomingCallToast.hide.mock.callCount(), 1);
+		assert.deepEqual(appEvents.at(-1), ['teams-incoming-call-ended']);
+	});
+
 	it('never redirects a destroyed ringing renderer to another account and catches dispatch errors', async () => {
 		const manager = new BrowserWindowManager({ config: {} });
 		const sent = [];
@@ -199,7 +254,7 @@ describe('BrowserWindowManager incoming call routing', () => {
 		assert.equal(manager.performIncomingCallAction('ACCEPT_VIDEO'), false);
 		assert.deepEqual(sent, []);
 		manager.window = { webContents: { isDestroyed: () => false, send() { throw Error('gone'); } } };
-		manager.incomingCallWebContents = null;
+		await manager.assignOnIncomingCallCreatedHandler()({}, {});
 		assert.equal(manager.performIncomingCallAction('DECLINE'), false);
 	});
 

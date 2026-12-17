@@ -25,12 +25,14 @@ const {
 
 const MIN_WINDOW_WIDTH = 400;
 const MIN_WINDOW_HEIGHT = 300;
+const INCOMING_CALL_TIMEOUT_MS = 120_000;
 
 class BrowserWindowManager {
   // Last overlay report from each renderer, by webContents id. With several
   // accounts open, every profile view reports, so only the visible account's
   // report is applied, and switching accounts applies the new one's.
   #overlayReports = new Map();
+  #incomingCall = null;
 
   constructor(properties) {
     this.config = properties.config;
@@ -42,8 +44,6 @@ class BrowserWindowManager {
     this.window = null;
     this.incomingCallCommandProcess = null;
     this.incomingCallToast = null;
-    this.hasIncomingCall = false;
-    this.incomingCallWebContents = null;
   }
 
   /**
@@ -300,8 +300,7 @@ class BrowserWindowManager {
 
   assignOnIncomingCallCreatedHandler() {
     return async (e, data) => {
-      this.hasIncomingCall = true;
-      this.incomingCallWebContents = e?.sender ?? null;
+      this.#watchIncomingCall(e?.sender);
       if (this.config.incomingCalls?.command) {
         this.handleOnIncomingCallEnded();
         const commandArgs = [
@@ -326,21 +325,43 @@ class BrowserWindowManager {
     };
   }
 
-  assignOnIncomingCallEndedHandler() {
-    return async (e) => {
-      if (this.incomingCallWebContents && e?.sender !== this.incomingCallWebContents) return;
-      this.hasIncomingCall = false;
-      this.incomingCallWebContents = null;
-      this.handleOnIncomingCallEnded();
-      app.emit('teams-incoming-call-ended');
+  // Teams can update a ringing toast with caller details. Replace the
+  // previous watch without announcing an end between updates.
+  #watchIncomingCall(sender) {
+    this.#incomingCall?.dispose();
+    const end = () => this.#endIncomingCall(sender);
+    sender?.once?.("did-navigate", end);
+    sender?.once?.("destroyed", end);
+    // A missed dismissal otherwise leaves D-Bus and MQTT ringing indefinitely.
+    const timer = setTimeout(end, INCOMING_CALL_TIMEOUT_MS);
+    timer.unref();
+    this.#incomingCall = {
+      sender,
+      dispose() {
+        clearTimeout(timer);
+        sender?.removeListener?.("did-navigate", end);
+        sender?.removeListener?.("destroyed", end);
+      },
     };
   }
 
+  #endIncomingCall(sender) {
+    const ring = this.#incomingCall;
+    if (!ring || (ring.sender && ring.sender !== sender)) return;
+    ring.dispose();
+    this.#incomingCall = null;
+    this.handleOnIncomingCallEnded();
+    app.emit('teams-incoming-call-ended');
+  }
+
+  assignOnIncomingCallEndedHandler() {
+    return async (e) => this.#endIncomingCall(e?.sender);
+  }
+
   performIncomingCallAction(action) {
-    if (!["ACCEPT_AUDIO", "ACCEPT_VIDEO", "DECLINE"].includes(action) || !this.hasIncomingCall) return false;
+    if (!["ACCEPT_AUDIO", "ACCEPT_VIDEO", "DECLINE"].includes(action) || !this.#incomingCall) return false;
     try {
-      let target = this.incomingCallWebContents;
-      if (!target) target = this.window?.webContents;
+      const target = this.#incomingCall.sender ?? this.window?.webContents;
       if (!target || target.isDestroyed()) return false;
       target.send("incoming-call-action", action);
       return true;
@@ -362,6 +383,7 @@ class BrowserWindowManager {
 
   assignOnCallConnectedHandler() {
     return async (event) => {
+      this.#endIncomingCall(event?.sender);
       this.isOnCall = true;
       const result = this.screenLockInhibitionMethod === "Electron"
         ? this.disableScreenLockElectron()
