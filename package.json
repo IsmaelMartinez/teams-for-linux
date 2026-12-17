@@ -2,6 +2,9 @@
   "name": "teams-for-linux",
   "version": "2.35.1",
   "main": "app/index.js",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "description": "Unofficial client for Microsoft Teams for Linux",
   "homepage": "https://github.com/IsmaelMartinez/teams-for-linux",
   "keywords": [
