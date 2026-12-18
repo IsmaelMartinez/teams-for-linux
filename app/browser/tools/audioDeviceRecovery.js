@@ -24,6 +24,12 @@
  *   - `setSinkId` for the vanished speaker rejects with NotFoundError and
  *     ringtones and call audio go nowhere.
  *
+ * Wired headsets hit the same gap: udev reports a plug-in about 150 ms
+ * before PipeWire publishes the device, so Chromium's immediate re-read
+ * finds no change. This is crbug.com/364179206. Once Chromium takes device
+ * changes from the sound server (PulseAudio/PipeWire) instead, the polling
+ * below should no longer be needed; the retry may still help mid switch.
+ *
  * This tool closes those gaps from the renderer:
  *
  *   1. It polls `enumerateDevices()` and dispatches a synthetic
