@@ -29,10 +29,18 @@ const { resolveLaunchUrl } = require("./protocolLink");
 const { isHttpsUrl } = require("../profilesManager");
 const os = require("node:os");
 const path = require("node:path");
-const { installProfileWindowOpenHandler } = require("./profileWindowOpenPolicy");
+const { installProfileWindowOpenHandler, lockProfileLinkPopup } = require("./profileWindowOpenPolicy");
+const {
+  buildInAppHosts,
+  isAboutBlank,
+  isInAppPopup,
+  isInAppHostUrl,
+  classifyInAppPopup,
+} = require("./inAppWindowPolicy");
 const { reloadIfSignedOut } = require("./signOutReload");
 const { createAuthRecovery } = require("./authRecovery");
 const { isSafeExternalUrl, schemeOf } = require("../helpers/externalUrl");
+const { promptBeforeUnload } = require("../helpers/leavePrompt");
 // Host lists and matchers (including the Microsoft Cloud App Security proxy
 // handling) live in helpers/teamsHosts.js.
 const {
@@ -43,6 +51,8 @@ const {
 const { keepMsalEncryptionCookiePersistent } = require("./msalCookiePersistence");
 const { isUrlPreviewRequest } = require("./urlPreviewBlock");
 const { openHiddenAuthWindow } = require("./hiddenAuthWindow");
+const { AppTabsManager } = require("../appTabs");
+const { setAppTabHosts } = require("../appTabs/registry");
 const { createNavigationGuard } = require("../security/navigationGuard");
 const {
   inAppLinkWindowOptions,
@@ -61,6 +71,7 @@ const DEFAULT_SCREEN_SHARING_THUMBNAIL_CONFIG = {
 };
 
 let iconChooser;
+let appTabs = null;
 let intune;
 let isControlPressed = false;
 // ProfilesManager handle threaded through onAppReady so the Menus
@@ -70,6 +81,9 @@ let profilesManagerRef = null;
 // Teams sometimes navigates to about:blank during SSO/auth redirects, and we need to
 // intercept these and handle them in a hidden window to complete the auth process.
 let aboutBlankRequestCount = 0;
+// Hosts whose popups open as in-app windows (urlHandling.inAppHosts), built
+// once at startup. Empty by default, so Teams popups keep their handling.
+let inAppHosts = new Set();
 let config;
 let window = null;
 let appConfig = null;
@@ -491,6 +505,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
     isTrustedPage,
     onBlocked: showBlockedNavigationDialog,
   });
+  inAppHosts = buildInAppHosts(config.urlHandling?.inAppHosts);
   customBackgroundService = customBackground;
   screenSharingService = sharingService;
   profilesManagerRef = profilesManager;
@@ -730,6 +745,8 @@ exports.takeColdStartLink = launchLinkHold.take;
 exports.releaseStartupHold = function releaseStartupHold() {
   const url = launchLinkHold.release();
   if (url && window && !window.isDestroyed()) {
+    // The link targets Teams; an app tab on top would hide it.
+    appTabs?.showTeams();
     openDeepLink(url, window.webContents).catch(() => {
       console.debug('[DEEPLINK] navigation failed');
     });
@@ -832,7 +849,16 @@ exports.getWindow = function () {
 };
 
 exports.performIncomingCallAction = function (action) {
-  return browserWindowManager?.performIncomingCallAction(action) === true;
+  const handled = browserWindowManager?.performIncomingCallAction(action) === true;
+  // An accepted call opens in Teams; an app tab on top would hide it.
+  if (handled && action !== "DECLINE") appTabs?.showTeams();
+  return handled;
+};
+
+// Bring Teams in front of any open app tab, for Teams-targeted actions such
+// as a notification click.
+exports.showTeamsTab = function () {
+  appTabs?.showTeams();
 };
 
 exports.bindDisplayMediaHandler = bindDisplayMediaHandler;
@@ -868,6 +894,8 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
       // held for its first load instead of landing on the root window.
       if (!launchLinkHold.offer(url)) {
         target = resolveDeepLinkTarget();
+        // The link targets Teams; an app tab on top would hide it.
+        appTabs?.showTeams();
         openDeepLink(url, target).catch(() => {
           console.debug("[DEEPLINK] navigation failed");
         });
@@ -1179,6 +1207,25 @@ function onBeforeSendHeadersHandler(detail, callback) {
   }
 }
 
+// Breadcrumb for diagnosing which shape of popup the "sign in again" banner
+// opens (about:blank-then-navigate vs a direct login URL) — the two take
+// different paths in onNewWindow and only the direct form can be intercepted
+// for recovery. Auth-related popups only, origin only: no path, query, or
+// user-specific data is logged.
+function logAuthPopupBreadcrumb(url) {
+  const isBlank = url.startsWith("about:blank");
+  if (!isBlank && !isAuthLoginUrl(url)) return;
+  let origin = "about:blank";
+  if (!isBlank) {
+    try {
+      origin = new URL(url).origin;
+    } catch {
+      origin = "unparseable";
+    }
+  }
+  console.info('[WINDOW_OPEN] Auth-related popup', { origin });
+}
+
 function onNewWindow(details) {
   // Must precede the about:blank handling below (auth breadcrumb and deny):
   // the Document PiP replacement opens an about:blank popup that Teams renders
@@ -1187,22 +1234,33 @@ function onNewWindow(details) {
     return documentPictureInPictureWindows.windowOpenResponse(details);
   }
 
-  // Breadcrumb for diagnosing which shape of popup the "sign in again"
-  // banner opens (about:blank-then-navigate vs a direct login URL) — the two
-  // take different paths below and only the direct form can be intercepted
-  // for recovery. Auth-related popups only, origin only: no path, query, or
-  // user-specific data is logged.
-  if (details.url.startsWith("about:blank") || isAuthLoginUrl(details.url)) {
-    let origin = "about:blank";
-    if (!details.url.startsWith("about:blank")) {
-      try {
-        origin = new URL(details.url).origin;
-      } catch {
-        origin = "unparseable";
-      }
-    }
-    console.info('[WINDOW_OPEN] Auth-related popup', { origin });
+  // Must also precede the about:blank deny below: an Outlook "pop out"
+  // compose opens about:blank and renders into it through window.opener.
+  // Returning here also keeps listed pop-outs from bumping
+  // aboutBlankRequestCount, which drives the silent sign-in recovery in
+  // onBeforeRequestHandler: a counted pop-out would divert the next request.
+  // With appTabs.enabled, a listed page opens as a tab instead of a window.
+  const inApp = classifyInAppPopup(inAppHosts, details.url, window.webContents.mainFrame.origin, {
+    tabs: Boolean(appTabs),
+  });
+  if (inApp === "tab") {
+    appTabs.open(details.url);
+    return { action: "deny" };
   }
+  if (inApp === "child-window") {
+    // The root window is unsandboxed and in-app popups are sandboxed, and on
+    // Electron 45 that mismatch drops window.opener (openerWebPreferences.js).
+    // An about:blank pop-out, such as Outlook's compose window when Outlook is
+    // app.url, would open blank, so it is denied rather than unsandboxed.
+    // Pop-outs from a listed window or a tab are sandboxed like their opener.
+    if (isAboutBlank(details.url)) {
+      console.info("[IN_APP_WINDOWS] Denied an about:blank pop-out from the main window");
+      return { action: "deny" };
+    }
+    return inAppPopupResponse();
+  }
+
+  logAuthPopupBreadcrumb(details.url);
 
   if (new RegExp(config.urlHandling.meetupJoinRegEx).test(details.url)) {
     if (config.urlHandling.openMeetupJoinInApp && navigationGuard.allowsLoad(details.url)) {
@@ -1296,6 +1354,38 @@ function onWindowClosed() {
   app.quit();
 }
 
+// In-app tabs (appTabs.enabled, ADR-038) for the hosts in urlHandling.inAppHosts,
+// or null when they are off and listed hosts open as child windows instead.
+function createAppTabs() {
+  if (!config.appTabs?.enabled) return null;
+  // Tabs use the root window's (Profile 0's) session, and profile views fill
+  // the content area over the bar (ADR-038), so they wait for a follow-up.
+  if (config.multiAccount?.enabled) {
+    console.warn("[APP_TABS] appTabs is not supported with multiAccount yet, so listed hosts open as windows");
+    return null;
+  }
+  if (inAppHosts.size === 0) {
+    console.warn("[APP_TABS] appTabs.enabled is set but urlHandling.inAppHosts is empty, so no link opens as a tab");
+    return null;
+  }
+  setAppTabHosts(inAppHosts);
+  const tabs = new AppTabsManager(window, {
+    hosts: inAppHosts,
+    userAgent: config.platform?.chromeUserAgent,
+    // Links leaving an app tab honour urlHandling.defaultHandler, as Teams' do.
+    openExternal: (url) => openInBrowser({ url }),
+    // Quitting asks tabs with unsaved work first; Stay undoes the quit.
+    // Tabs and their popups stay on the listed hosts and the sign-in sites.
+    isTrustedLink: isInAppTrustedUrl,
+    onBlocked: showBlockedNavigationDialog,
+    quitsOnClose: () => Boolean(menus?.quitsOnClose()),
+    onQuitCancelled: () => menus?.cancelQuit(),
+  });
+  // Quit (Clear Storage) asks the app tabs before deleting anything.
+  if (menus) menus.confirmTabsClosed = () => tabs.closeAllForQuit();
+  return tabs;
+}
+
 function addEventHandlers() {
   customBackgroundService.initializeCustomBGServiceURL();
 
@@ -1311,15 +1401,19 @@ function addEventHandlers() {
   });
 
   window.on("page-title-updated", onPageTitleUpdated);
+  appTabs = createAppTabs();
   window.webContents.setWindowOpenHandler(onNewWindow);
   bindNavigationGuard(window.webContents);
   // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)
   // and in-app sign-in popups on their sign-in hosts (openerWebPreferences.js).
+  // Popups from urlHandling.inAppHosts are checked in onDidCreateWindow.
   window.webContents.on("did-create-window", (child, details) => {
     if (isDocumentPictureInPictureRequest(details, config)) {
       lockDocumentPictureInPictureWindow(child.webContents);
     } else if (isInAppSignInUrl(details.url)) {
       lockInAppSignInWindow(child.webContents);
+    } else {
+      onDidCreateWindow(child, details);
     }
   });
   documentPictureInPictureWindows.watchOpener(window.webContents, config);
@@ -1398,6 +1492,70 @@ function onBeforeInput(event, input) {
   }
 }
 
+// In-app popups (urlHandling.inAppHosts, see inAppWindowPolicy.js) start
+// hidden. At open time Electron does not say which frame called window.open,
+// and the referrer is empty for an about:blank popup from an https page, so
+// the window's own page vouches for it provisionally; the calling frame is
+// confirmed in adoptInAppChildWindow before the window is shown.
+function inAppPopupResponse() {
+  return { action: "allow", overrideBrowserWindowOptions: { show: false } };
+}
+
+// Root-window popups the in-app policy allowed. Other allowed popups
+// (Ctrl+click SSO, Picture-in-Picture) keep their own handling.
+function onDidCreateWindow(child, details) {
+  if (!isInAppPopup(inAppHosts, details.url, window.webContents.mainFrame.origin)) return;
+  adoptInAppChildWindow(child, details);
+}
+
+// `webContents.opener` names the frame that called window.open. An
+// about:blank popup from a frame outside the in-app hosts, such as an iframe
+// embedded in the page, is closed before it is ever shown. Accepted children
+// share the opener's session but get no window-open handler of their own
+// (handlers are per-webContents), so each gets the same policy: a link
+// inside a pop-out opens in-app for an in-app host and in the browser
+// otherwise, never in a stray Electron window.
+function adoptInAppChildWindow(child, details) {
+  const openerOrigin = child.webContents.opener?.origin ?? "";
+  if (!isInAppPopup(inAppHosts, details.url, openerOrigin)) {
+    console.warn("[IN_APP_WINDOWS] Closed a popup opened by a frame outside urlHandling.inAppHosts");
+    child.destroy();
+    return;
+  }
+
+  child.removeMenu();
+  // Electron runs a redirect without asking the window-open handler, so a
+  // listed window could otherwise leave for any site with the Teams sign-in.
+  // An about:blank pop-out stays free to be written into by its opener.
+  lockProfileLinkPopup(child.webContents, {
+    isTrustedLink: isInAppTrustedUrl,
+    onBlocked: showBlockedNavigationDialog,
+  });
+  child.webContents.setWindowOpenHandler((childDetails) => {
+    // An about:blank pop-out keeps its opener's origin, so this is the
+    // in-app host for Outlook's compose window too.
+    const inApp = classifyInAppPopup(inAppHosts, childDetails.url, child.webContents.mainFrame.origin, {
+      tabs: Boolean(appTabs),
+    });
+    if (inApp === "tab") {
+      appTabs.open(childDetails.url);
+      return { action: "deny" };
+    }
+    if (inApp === "child-window") {
+      return inAppPopupResponse();
+    }
+    if (/^https?:\/\//i.test(childDetails.url)) {
+      openInBrowser(childDetails);
+    }
+    return { action: "deny" };
+  });
+  child.webContents.on("did-create-window", adoptInAppChildWindow);
+  // An unsent draft in a pop-out (Outlook's compose) would otherwise make its
+  // close do nothing: Electron cancels it silently without this prompt.
+  promptBeforeUnload(child);
+  child.show();
+}
+
 function secureOpenLink(details) {
   console.debug('[LINK] Requesting to open external link');
   const action = getLinkAction(details.url);
@@ -1426,6 +1584,12 @@ function secureOpenLink(details) {
 // which is where a federated identity provider outside Microsoft belongs.
 function sharesTeamsSession(url) {
   return isInAppSignInUrl(url) || navigationGuard.isTrustedDestination(url);
+}
+
+// Where a listed window, an app tab or one of their popups may navigate: the
+// listed hosts (urlHandling.inAppHosts) and the sites Teams itself may.
+function isInAppTrustedUrl(url) {
+  return isInAppHostUrl(inAppHosts, url) || sharesTeamsSession(url);
 }
 
 function openInBrowser(details) {

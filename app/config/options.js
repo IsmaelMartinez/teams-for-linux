@@ -1037,9 +1037,10 @@ module.exports = {
             enabled: false,
             extraOrigins: [],
           },
+          inAppHosts: [],
         },
         describe:
-          "How the app decides which URLs it opens itself and which it hands to the desktop. Replaces the retired defaultURLHandler, meetupJoinRegEx and onNewWindowOpenMeetupJoinUrlInApp options. urlHandling.navigationLock keeps the Teams window on the sites you trust: with enabled set to true, a navigation or redirect to any other site is blocked and a dialog names it; while it is off, such a navigation is only noted once in the log.",
+          "How the app decides which URLs it opens itself and which it hands to the desktop. urlHandling.inAppHosts keeps popups from other web apps loaded through app.url (e.g. Outlook pop-outs) in the app. Replaces the retired defaultURLHandler, meetupJoinRegEx and onNewWindowOpenMeetupJoinUrlInApp options. urlHandling.navigationLock keeps the Teams window on the sites you trust: with enabled set to true, a navigation or redirect to any other site is blocked and a dialog names it; while it is off, such a navigation is only noted once in the log.",
         type: "object",
         fields: {
           "defaultHandler": {
@@ -1063,6 +1064,27 @@ module.exports = {
             type: "array",
             describe:
               "Extra sign-in origins the navigation lock lets the Teams window reach, for example your federated identity provider. Exact https origins only: scheme, host and, where the site is not on 443, its port (e.g. 'https://sso.example.com'). Wildcards, paths and http entries are ignored. Only used when navigationLock.enabled is true.",
+          },
+          "inAppHosts": {
+            type: "array",
+            describe:
+              "Hostnames whose popups open as in-app windows sharing the session, instead of in the default browser: popups to these hosts and about:blank popups opened by their pages (e.g. Outlook's pop-out compose). For loading another web app through app.url, e.g. ['outlook.office.com', 'outlook.cloud.microsoft']. Exact bare hostnames only; empty by default.",
+          },
+        },
+        applyMode: "restart",
+      },
+      appTabs: {
+        default: {
+          enabled: false,
+        },
+        describe:
+          "In-app tabs (see ADR-038). With enabled set to true, a link to a host listed in urlHandling.inAppHosts opens as a tab in a tab bar at the top of the main window, sharing the Teams sign-in, instead of as a separate window. Does nothing while urlHandling.inAppHosts is empty, or while multiAccount.enabled is set (per-account tabs are planned).",
+        type: "object",
+        fields: {
+          "enabled": {
+            type: "boolean",
+            describe:
+              "Open links to urlHandling.inAppHosts as tabs in the main window instead of separate windows. Off by default.",
           },
         },
         applyMode: "restart",
