@@ -19,6 +19,10 @@
 
 * **deps:** bump semver from 6.3.1 to 6.3.2 in /docs-site ([#3376](https://github.com/IsmaelMartinez/teams-for-linux/issues/3376)) ([3256bdb](https://github.com/IsmaelMartinez/teams-for-linux/commit/3256bdb63747cea3a19e1821d01d9ba54c2c047a))
 
+### Thanks
+
+Big thanks to @app/dependabot, @mPyKen for contributing to this release.
+
 ## [2.35.1](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.35.0...v2.35.1) (2026-12-15)
 
 
