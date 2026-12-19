@@ -115,12 +115,19 @@ function init(config, ipcRenderer) {
     }
   };
 
+  // The spec's way to tell a page that conditional (autofill-style) passkey UI is
+  // not available, so it does not start a conditional request on page load.
+  if (globalThis.PublicKeyCredential?.isConditionalMediationAvailable) {
+    PublicKeyCredential.isConditionalMediationAvailable = async () => false;
+  }
+
   navigator.credentials.get = async (options) => {
     if (!options?.publicKey) {
       return originalGet(options);
     }
 
-    // Refuse conditional mediation instead of passing it to Chromium. Microsoft's
+    // Backstop for pages that probe conditional mediation without checking
+    // isConditionalMediationAvailable first. Refuse it instead of passing it to Chromium. Microsoft's
     // login page calls credentials.get({ mediation: "conditional" }) on page load.
     // Chromium answers that with its own passkey dialog and QR code (the system
     // cable-uhid-bridge window) before the user has typed a name. Failing it here
