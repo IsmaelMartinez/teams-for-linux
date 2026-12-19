@@ -1462,21 +1462,15 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 	});
 });
 
-// ─── The combined origin gate on a relayed ceremony (issue #2931) ─────────────
-
-// handleWebauthnRequest() checks BOTH the IPC sender's origin and the inner
-// frame's origin. Nothing asserted on that pairing, so the AND could quietly
-// become an OR. These tests drive the real IPC handler registered by
-// initialize() and pin the three topologies a federated tenant can hit.
-describe('WebAuthn IPC gate - relayed ceremony origins', () => {
-	const CORPORATE_ORIGIN = 'https://sso.example.com';
-	const MICROSOFT_LOGIN_ORIGIN = 'https://login.microsoftonline.com';
-	const TEAMS_ORIGIN = 'https://teams.microsoft.com';
-
-	const handlers = new Map();
-	const backendCalls = [];
-
-	const webauthnMain = loadWebauthnWith({
+/**
+ * Load the real IPC handlers over a backend that records the options it is
+ * called with. A key is always present and the touch prompt and PIN dialog are
+ * stubbed, so a request that passes the gate always reaches the backend.
+ * @param {Map} handlers - receives the registered IPC handlers by channel
+ * @param {object[]} backendCalls - receives the options of each backend call
+ */
+function loadWebauthnWithRecordingBackend(handlers, backendCalls) {
+	return loadWebauthnWith({
 		[require.resolve('electron')]: {
 			BrowserWindow: { fromWebContents: () => null },
 			ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
@@ -1497,6 +1491,23 @@ describe('WebAuthn IPC gate - relayed ceremony origins', () => {
 			requestPinModal: async () => '1234',
 		},
 	});
+}
+
+// ─── The combined origin gate on a relayed ceremony (issue #2931) ─────────────
+
+// handleWebauthnRequest() checks BOTH the IPC sender's origin and the inner
+// frame's origin. Nothing asserted on that pairing, so the AND could quietly
+// become an OR. These tests drive the real IPC handler registered by
+// initialize() and pin the three topologies a federated tenant can hit.
+describe('WebAuthn IPC gate - relayed ceremony origins', () => {
+	const CORPORATE_ORIGIN = 'https://sso.example.com';
+	const MICROSOFT_LOGIN_ORIGIN = 'https://login.microsoftonline.com';
+	const TEAMS_ORIGIN = 'https://teams.microsoft.com';
+
+	const handlers = new Map();
+	const backendCalls = [];
+
+	const webauthnMain = loadWebauthnWithRecordingBackend(handlers, backendCalls);
 
 	// A get with a non-empty allowCredentials and no required user verification
 	// skips PIN collection, so the request reaches the gate and then the backend.
@@ -1596,27 +1607,7 @@ describe('WebAuthn IPC handler - rpId omitted by the relying party', () => {
 	const handlers = new Map();
 	const backendCalls = [];
 
-	const webauthnMain = loadWebauthnWith({
-		[require.resolve('electron')]: {
-			BrowserWindow: { fromWebContents: () => null },
-			ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
-			webFrameMain: { fromId: () => null },
-		},
-		[require.resolve('../../app/webauthn/fido2Backend')]: {
-			CANCELLED_MESSAGE: 'Operation cancelled by user',
-			isAvailable: async () => true,
-			discoverDevices: async () => ['/dev/hidraw0'],
-			createCredential: async (options) => { backendCalls.push(options); return credentialResponse; },
-			getAssertion: async (options) => { backendCalls.push(options); return credentialResponse; },
-		},
-		[require.resolve('../../app/webauthn/touchPrompt')]: {
-			showTouchPrompt: () => ({ dismiss: () => {} }),
-		},
-		[require.resolve('../../app/webauthn/pinDialog')]: {
-			requestPinPreCollect: async () => '1234',
-			requestPinModal: async () => '1234',
-		},
-	});
+	const webauthnMain = loadWebauthnWithRecordingBackend(handlers, backendCalls);
 
 	/**
 	 * Invoke a real webauthn IPC handler from a main-frame ceremony on IDP_ORIGIN.
