@@ -596,7 +596,7 @@ If you had `wayland.xwaylandOptimizations` enabled on an earlier release, it onl
     cp /usr/share/applications/teams-for-linux.desktop ~/.local/share/applications/ && sed -i 's|^Exec=teams-for-linux|Exec=teams-for-linux --ozone-platform=x11|' ~/.local/share/applications/teams-for-linux.desktop
     ```
     For a directly run AppImage, pass `--ozone-platform=x11` on the command line instead.
-2. Only the real process command line or the `Exec=` line works. `electronCLIFlags` in `config.json`, `ELECTRON_OZONE_PLATFORM_HINT=x11` and `GDK_BACKEND=x11` are all read too late or not at all, and `--disable-gpu` does not help.
+2. Only the real process command line or the `Exec=` line works. `performance.electronCLIFlags` in `config.json`, `ELECTRON_OZONE_PLATFORM_HINT=x11` and `GDK_BACKEND=x11` are all read too late or not at all, and `--disable-gpu` does not help.
 
 **Related GitHub Issues:** [#3129](https://github.com/IsmaelMartinez/teams-for-linux/pull/3129)
 

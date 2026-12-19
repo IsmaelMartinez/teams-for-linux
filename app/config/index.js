@@ -79,6 +79,10 @@ function populateConfigObjectFromFile(configObject, configPath) {
   // namespace.
   if (hasUserConfig || hasSystemConfig) {
     configObject.configFile = mergeConfigFiles(systemConfig, userConfig);
+    // Kept apart for the removed-options warning: the migration menu entry
+    // rewrites the user's file only, so names set in /etc need different advice.
+    configObject.userConfigFile = userConfig;
+    configObject.systemConfigFile = systemConfig;
     configObject.isConfigFile = true;
 
     if (hasUserConfig && hasSystemConfig) {
@@ -167,7 +171,14 @@ function argv(configPath, appVersion) {
   );
 
   logger.init(config.logConfig);
-  checkRemovedOptions(inputs.removed, config);
+  checkRemovedOptions(
+    {
+      ...inputs.removed,
+      file: configObject.userConfigFile,
+      system: configObject.systemConfigFile,
+    },
+    config
+  );
 
   // Warn-only schema validation of the merged (system + user) config file
   // contents (issue #2597). Runs after logger.init so warnings reach the log.
