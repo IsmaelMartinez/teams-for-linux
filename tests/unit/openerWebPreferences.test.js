@@ -129,7 +129,7 @@ describe('mainAppWindow wiring of in-app sign-in popups', () => {
   it('warns that an allowed link opens with the Microsoft sign-in', () => {
     const fn = source.match(/function getLinkAction\(url\) \{[\s\S]*?\n\}/)?.[0];
     assert.ok(fn, 'getLinkAction(url) not found');
-    assert.match(fn, /message: `Open \$\{linkOriginForDialog\(url\)\} inside Teams for Linux\?`/);
+    assert.match(fn, /message: `Open \$\{linkOriginForDialog\(url\)\} in your browser or inside Teams for Linux\?`/);
     assert.match(source, /const action = getLinkAction\(details\.url\);/);
     assert.match(fn, /opens with your Microsoft sign-in/);
     assert.match(fn, /Only allow links you trust/);

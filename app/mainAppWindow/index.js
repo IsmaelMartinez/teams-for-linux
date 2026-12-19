@@ -1484,7 +1484,7 @@ function getLinkAction(url) {
         // runs with the Microsoft sign-in. Opening it in a separate session
         // broke single sign-on to third-party sites (GHSA-6qcf-jcxp-6pcq,
         // #3364), so the user decides, with that spelled out.
-        message: `Open ${linkOriginForDialog(url)} inside Teams for Linux?`,
+        message: `Open ${linkOriginForDialog(url)} in your browser or inside Teams for Linux?`,
         detail:
           "The page opens with your Microsoft sign-in, the same one Teams uses, so it can act as " +
           "you. Only allow links you trust, such as your organisation's sign-in page. If you are " +
