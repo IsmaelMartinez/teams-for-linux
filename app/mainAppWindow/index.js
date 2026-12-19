@@ -1475,21 +1475,21 @@ function getLinkAction(url) {
   const action = isControlPressed
     ? dialog.showMessageBoxSync(window, {
         type: "warning",
-        buttons: ["Allow", "Deny"],
+        buttons: ["Open in browser", "Allow", "Deny"],
         title: "Open URL",
         normalizeAccessKeys: true,
-        defaultId: 1,
-        cancelId: 1,
+        defaultId: 0,
+        cancelId: 2,
         // A window.open child always shares the Teams session, so the page
         // runs with the Microsoft sign-in. Opening it in a separate session
         // broke single sign-on to third-party sites (GHSA-6qcf-jcxp-6pcq,
         // #3364), so the user decides, with that spelled out.
-        message: `Open ${linkOriginForDialog(url)} inside Teams for Linux?`,
+        message: `Open ${linkOriginForDialog(url)} in your browser or inside Teams for Linux?`,
         detail:
           "The page opens with your Microsoft sign-in, the same one Teams uses, so it can act as " +
           "you. Only allow links you trust, such as your organisation's sign-in page. If you are " +
-          "not sure, choose Deny and click the link without Ctrl to open it in your browser.",
-      }) + 1
+          "not sure, choose Open in browser.",
+      })
     : 0;
 
   isControlPressed = false;
