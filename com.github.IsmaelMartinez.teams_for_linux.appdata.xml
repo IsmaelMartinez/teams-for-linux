@@ -14,6 +14,17 @@
   <url type="bugtracker">https://github.com/IsmaelMartinez/teams-for-linux/issues</url>
   <launchable type="desktop-id">com.github.IsmaelMartinez.teams_for_linux.desktop</launchable>
   <releases>
+    <release version="2.36.0" date="2026-12-19">
+      <description>
+        <ul>
+          <li>config: remove legacy flat configuration names (#3353)</li>
+          <li>config: system-wide config guidance and leftover flat names in docs (#3375)</li>
+          <li>idle: restore Away-on-idle by resolving Teams coreServices on React 18 roots (#3360)</li>
+          <li>snap: pass ibus the Wayland session's address so typing works (#3348)</li>
+          <li>deps: bump semver from 6.3.1 to 6.3.2 in /docs-site (#3376)</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.35.1" date="2026-12-15">
       <description>
         <ul>
