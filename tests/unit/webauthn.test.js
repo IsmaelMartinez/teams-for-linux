@@ -1585,6 +1585,81 @@ describe('WebAuthn IPC gate - relayed ceremony origins', () => {
 	});
 });
 
+// ─── rpId omitted by the relying party (issue #3379) ─────────────────────────
+
+// WebAuthn makes rpId (rp.id on create) optional and defaults it to the
+// caller's effective domain. Okta omits it, the override serializes the gap as
+// an empty string, and an empty relying party line makes fido2-assert fail with
+// FIDO_ERR_INVALID_LENGTH. The handler fills in the default before the backend.
+describe('WebAuthn IPC handler - rpId omitted by the relying party', () => {
+	const IDP_ORIGIN = 'https://sso.example.com';
+	const handlers = new Map();
+	const backendCalls = [];
+
+	const webauthnMain = loadWebauthnWith({
+		[require.resolve('electron')]: {
+			BrowserWindow: { fromWebContents: () => null },
+			ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+			webFrameMain: { fromId: () => null },
+		},
+		[require.resolve('../../app/webauthn/fido2Backend')]: {
+			CANCELLED_MESSAGE: 'Operation cancelled by user',
+			isAvailable: async () => true,
+			discoverDevices: async () => ['/dev/hidraw0'],
+			createCredential: async (options) => { backendCalls.push(options); return credentialResponse; },
+			getAssertion: async (options) => { backendCalls.push(options); return credentialResponse; },
+		},
+		[require.resolve('../../app/webauthn/touchPrompt')]: {
+			showTouchPrompt: () => ({ dismiss: () => {} }),
+		},
+		[require.resolve('../../app/webauthn/pinDialog')]: {
+			requestPinPreCollect: async () => '1234',
+			requestPinModal: async () => '1234',
+		},
+	});
+
+	/**
+	 * Invoke a real webauthn IPC handler from a main-frame ceremony on IDP_ORIGIN.
+	 * @param {'get'|'create'} operation
+	 * @param {string} rpId - what the override serialized ('' when omitted)
+	 */
+	async function invoke(operation, rpId) {
+		backendCalls.length = 0;
+		const event = { senderFrame: { origin: IDP_ORIGIN }, sender: { getURL: () => IDP_ORIGIN } };
+		const options = operation === 'get'
+			? { challenge: 'Y2hhbGxlbmdl', rpId, userVerification: 'preferred', allowCredentials: [{ id: 'Y3JlZA', type: 'public-key' }] }
+			: { challenge: 'Y2hhbGxlbmdl', rpId, rpName: 'Example', userId: 'dXNlcg', userName: 'user', pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: {}, excludeCredentials: [] };
+		return handlers.get(`webauthn:${operation}`)(event, options);
+	}
+
+	before(async () => {
+		await webauthnMain.initialize(null, {
+			auth: { webauthn: { enabled: true, extraOrigins: [IDP_ORIGIN] } },
+		});
+	});
+
+	it('uses the origin host as rpId when a get omits it', async () => {
+		const result = await invoke('get', '');
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(backendCalls[0].rpId, 'sso.example.com');
+	});
+
+	it('uses the origin host as rpId when a create omits rp.id', async () => {
+		const result = await invoke('create', '');
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(backendCalls[0].rpId, 'sso.example.com');
+	});
+
+	it('keeps an rpId the relying party set', async () => {
+		const result = await invoke('get', 'example.com');
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(backendCalls[0].rpId, 'example.com');
+	});
+});
+
 // ─── Browser backend: the page's abort reaches the browser (PR #3260 review) ──
 
 // Without an abort signal, a page that reloaded or navigated mid-ceremony left

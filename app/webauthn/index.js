@@ -294,6 +294,10 @@ async function handleWebauthnRequest(operation, event, options) {
     const prompt = showTouchPrompt(() => abortController.abort());
     const backendOptions = {
       ...options,
+      // rpId (rp.id on create) is optional and defaults to the caller's
+      // effective domain. Okta omits it, and an empty relying party line makes
+      // fido2-assert fail with FIDO_ERR_INVALID_LENGTH (#3379).
+      rpId: options.rpId || new URL(origin).hostname,
       origin,
       topOrigin: senderOrigin,
       preCollectedPin,
