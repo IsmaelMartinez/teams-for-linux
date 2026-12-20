@@ -1,6 +1,6 @@
 'use strict';
 
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before, beforeEach, after } = require('node:test');
 const assert = require('node:assert');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -28,6 +28,8 @@ function parseDevicePaths(stdout) {
 const {
 	_parseAssertionOutput: parseAssertionOutput,
 	_buildAssertArgs: buildAssertArgs,
+	_deviceInfoHasClientPin: deviceInfoHasClientPin,
+	_cableBridgeListed: cableBridgeListed,
 } = require('../../app/webauthn/fido2Backend');
 
 /** Replicates the createCredential() stdout parsing logic. */
@@ -415,6 +417,11 @@ describe('WebAuthn fido2Backend - getAssertion argument construction', () => {
 		assert.deepStrictEqual(args, ['-G', '-v']);
 	});
 
+	it('uses uv without ClientPin when required and the token has no PIN', () => {
+		const args = buildAssertArgs('required', false);
+		assert.deepStrictEqual(args, ['-G', '-t', 'uv=true', '-t', 'pin=false']);
+	});
+
 	it('omits -v for preferred userVerification', () => {
 		const args = buildAssertArgs('preferred');
 		assert.deepStrictEqual(args, ['-G']);
@@ -423,6 +430,38 @@ describe('WebAuthn fido2Backend - getAssertion argument construction', () => {
 	it('omits -v for discouraged userVerification', () => {
 		const args = buildAssertArgs('discouraged');
 		assert.deepStrictEqual(args, ['-G']);
+	});
+});
+
+describe('WebAuthn fido2Backend - deviceInfoHasClientPin', () => {
+	const CABLE_SAMPLE = readFileSync(
+		path.join(__dirname, 'fixtures/webauthn-cable-token-info.txt'),
+		'utf8',
+	);
+
+	it('detects cable-uhid-bridge style tokens without ClientPin', () => {
+		assert.strictEqual(deviceInfoHasClientPin(CABLE_SAMPLE), false);
+	});
+
+	it('detects a key that reports pin retries', () => {
+		assert.strictEqual(deviceInfoHasClientPin('options: rk, up, uv, clientPin\npin retries: 8\n'), true);
+	});
+
+	it('assumes ClientPin when info is missing', () => {
+		assert.strictEqual(deviceInfoHasClientPin(''), true);
+	});
+
+	it('recognises the cable-uhid-bridge token by its listed product name', () => {
+		const list = '/dev/hidraw3: vendor=0x1209, product=0x0001 ( caBLE Virtual Passkey Token)\n'
+			+ '/dev/hidraw5: vendor=0x1050, product=0x0407 (YubiKey OTP+FIDO+CCID)\n';
+		assert.strictEqual(cableBridgeListed(list, '/dev/hidraw3'), true);
+		assert.strictEqual(cableBridgeListed(list, '/dev/hidraw5'), false);
+	});
+
+	it('does not match the bridge name on a different device or with no list', () => {
+		const list = '/dev/hidraw3: vendor=0x1209, product=0x0001 ( caBLE Virtual Passkey Token)\n';
+		assert.strictEqual(cableBridgeListed(list, '/dev/hidraw30'), false);
+		assert.strictEqual(cableBridgeListed('', '/dev/hidraw3'), false);
 	});
 });
 
@@ -1344,6 +1383,7 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 			CANCELLED_MESSAGE: CANCELLED,
 			NO_DEVICE_MESSAGE: NO_DEVICE,
 			isAvailable: async () => true,
+			deviceHasClientPin: async () => true,
 			discoverDevices: async () => {
 				// A Cancel clicked while the discovery call itself is in flight,
 				// and the key turning up in that same call.
@@ -1462,6 +1502,161 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 	});
 });
 
+// ─── PIN-less UV tokens skip the PIN dialog (issue #3352) ─────────────────────
+
+// A token such as cable-uhid-bridge advertises uv without CTAP ClientPin. The
+// handler must not collect a PIN for it, and must tell the backend so that
+// fido2-assert runs without -v. Driving the real IPC handler pins both halves,
+// which the argument-building and parser tests cannot.
+describe('WebAuthn IPC handler - UV-only token (no ClientPin)', () => {
+	const ORIGIN = 'https://login.microsoftonline.com';
+	const handlers = new Map();
+	const backendCalls = [];
+	const pinChecks = [];
+	const bridgeChecks = [];
+	const touchPromptViews = [];
+	let hasClientPin = false;
+	let isBridge = false;
+	let pinCalls = 0;
+
+	const webauthnMain = loadWebauthnWith({
+		[require.resolve('electron')]: {
+			BrowserWindow: { fromWebContents: () => null },
+			ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+			webFrameMain: { fromId: () => null },
+		},
+		[require.resolve('../../app/webauthn/fido2Backend')]: {
+			CANCELLED_MESSAGE: 'Operation cancelled by user',
+			NO_DEVICE_MESSAGE: 'No FIDO2 hardware device found',
+			isAvailable: async () => true,
+			discoverDevices: async () => ['/dev/hidraw7'],
+			deviceHasClientPin: async (device) => { pinChecks.push(device); return hasClientPin; },
+			isCableBridgeDevice: async (device) => { bridgeChecks.push(device); return isBridge; },
+			getAssertion: async (options) => { backendCalls.push(options); return {}; },
+		},
+		[require.resolve('../../app/webauthn/touchPrompt')]: {
+			showTouchPrompt: (onCancel, view = 'touch') => {
+				touchPromptViews.push(view);
+				return { dismiss: () => {} };
+			},
+		},
+		[require.resolve('../../app/webauthn/pinDialog')]: {
+			requestPinPreCollect: async () => { pinCalls++; return '1234'; },
+			requestPinModal: async () => '1234',
+		},
+	});
+
+	const invokeGet = (overrides = {}) => handlers.get('webauthn:get')(
+		{ senderFrame: { origin: ORIGIN }, sender: { getURL: () => ORIGIN } },
+		{
+			challenge: 'Y2hhbGxlbmdl',
+			rpId: 'example.com',
+			userVerification: 'required',
+			allowCredentials: [{ id: 'Y3JlZA', type: 'public-key' }],
+			...overrides,
+		},
+	);
+
+	beforeEach(() => {
+		backendCalls.length = 0;
+		pinChecks.length = 0;
+		bridgeChecks.length = 0;
+		touchPromptViews.length = 0;
+		pinCalls = 0;
+		isBridge = false;
+	});
+
+	before(async () => {
+		await webauthnMain.initialize(null, { auth: { webauthn: { enabled: true } } });
+	});
+
+	it('asks no PIN and tells the backend to skip ClientPin for required UV', async () => {
+		hasClientPin = false;
+
+		const result = await invokeGet();
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(pinCalls, 0, 'a PIN-less token must not trigger the PIN dialog');
+		assert.deepStrictEqual(pinChecks, ['/dev/hidraw7'], 'the capability is read from the device that will be used');
+		assert.strictEqual(backendCalls.length, 1);
+		assert.strictEqual(backendCalls[0].useClientPin, false);
+		assert.strictEqual(backendCalls[0].preCollectedPin, null);
+	});
+
+	it('hands the backend the same device whose ClientPin setting was checked', async () => {
+		hasClientPin = false;
+
+		const result = await invokeGet();
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(backendCalls[0].device, '/dev/hidraw7', 'the backend must not pick a different key');
+	});
+
+	it('shows no Teams touch prompt for the cable-uhid-bridge token; the phone and bridge window answer instead', async () => {
+		hasClientPin = false;
+		isBridge = true;
+
+		const result = await invokeGet();
+
+		assert.strictEqual(result.success, true);
+		assert.deepStrictEqual(bridgeChecks, ['/dev/hidraw7'], 'the bridge is recognised by the device it will use');
+		assert.deepStrictEqual(touchPromptViews, [], 'the bridge QR window is the only prompt for a caBLE token');
+	});
+
+	it('still shows the Teams touch prompt for a UV-only key that is not the bridge', async () => {
+		hasClientPin = false;
+		isBridge = false;
+
+		const result = await invokeGet();
+
+		assert.strictEqual(result.success, true);
+		assert.deepStrictEqual(touchPromptViews, ['touch'], 'a physical key without a window of its own needs this Cancel');
+	});
+
+	it('still shows the Teams touch prompt for a token with ClientPin', async () => {
+		hasClientPin = true;
+
+		const result = await invokeGet();
+
+		assert.strictEqual(result.success, true);
+		assert.deepStrictEqual(touchPromptViews, ['touch']);
+	});
+
+	it('still collects the PIN and keeps ClientPin for a token that has one', async () => {
+		hasClientPin = true;
+
+		const result = await invokeGet();
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(pinCalls, 1);
+		assert.strictEqual(backendCalls.length, 1);
+		assert.strictEqual(backendCalls[0].useClientPin, true);
+		assert.strictEqual(backendCalls[0].preCollectedPin, '1234');
+	});
+
+	it('asks no PIN when the page does not require user verification', async () => {
+		hasClientPin = true;
+
+		const result = await invokeGet({ userVerification: 'preferred' });
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(pinCalls, 0);
+		assert.strictEqual(backendCalls[0].preCollectedPin, null);
+	});
+
+	// Listing resident credentials goes through credential management, which
+	// needs ClientPin whatever the token says about UV, so this path keeps its PIN.
+	it('still collects the PIN for a discoverable get without allowCredentials', async () => {
+		hasClientPin = false;
+
+		const result = await invokeGet({ allowCredentials: [] });
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(pinCalls, 1);
+		assert.strictEqual(backendCalls[0].preCollectedPin, '1234');
+	});
+});
+
 /**
  * Load the real IPC handlers over a backend that records the options it is
  * called with. A key is always present and the touch prompt and PIN dialog are
@@ -1480,6 +1675,7 @@ function loadWebauthnWithRecordingBackend(handlers, backendCalls) {
 			CANCELLED_MESSAGE: 'Operation cancelled by user',
 			isAvailable: async () => true,
 			discoverDevices: async () => ['/dev/hidraw0'],
+			deviceHasClientPin: async () => true,
 			createCredential: async (options) => { backendCalls.push(options); return credentialResponse; },
 			getAssertion: async (options) => { backendCalls.push(options); return credentialResponse; },
 		},

@@ -213,16 +213,118 @@ async function discoverDevices() {
 }
 
 /**
- * Resolve the first connected FIDO2 device, or throw.
+ * Resolve the FIDO2 device for a request, or throw.
+ * With `preferred` (the device whose ClientPin setting the caller checked),
+ * that device is used, and the request fails if it is no longer connected.
+ * Without it, the first connected device is used.
  * v1 limitation: only the first device is used. Multi-device selection is a future enhancement.
+ * @param {string} [preferred] - Device path to use
  * @returns {Promise<string>} Device path
  */
-async function resolveDevice() {
+async function resolveDevice(preferred) {
   const devices = await discoverDevices();
   if (devices.length === 0) {
     throw new Error(NO_DEVICE_MESSAGE);
   }
+  if (preferred) {
+    // Another key must not stand in: its PIN setting was not the one checked.
+    if (!devices.includes(preferred)) throw new Error(NO_DEVICE_MESSAGE);
+    return preferred;
+  }
   return devices[0];
+}
+
+/**
+ * Whether fido2-token -I reports a CTAP ClientPin (PIN retries or clientPin
+ * option). UV-only authenticators such as cable-uhid-bridge advertise uv
+ * without ClientPin; fido2-assert -v then fails before GetAssertion (#3352).
+ *
+ * @param {string} stdout - fido2-token -I output
+ * @returns {boolean}
+ */
+function deviceInfoHasClientPin(stdout) {
+  if (typeof stdout !== "string" || !stdout) {
+    return true;
+  }
+  if (/options:.*\bclientPin\b/.test(stdout)) {
+    return true;
+  }
+  const pinRetries = /pin retries:\s*(\S+)/.exec(stdout);
+  if (pinRetries) {
+    if (pinRetries[1] === "undefined") {
+      return false;
+    }
+    if (/^\d+$/.test(pinRetries[1])) {
+      return true;
+    }
+  }
+  if (/options:.*\buv\b/.test(stdout) && !/\bclientPin\b/.test(stdout)) {
+    return false;
+  }
+  return true;
+}
+
+/** Product name cable-uhid-bridge gives its virtual token (src/vhid.rs). */
+const CABLE_BRIDGE_PRODUCT = "caBLE Virtual Passkey Token";
+
+/**
+ * Whether the `fido2-token -L` output lists `device` under the cable-uhid-bridge
+ * product name. Such a token answers on the phone and shows its own window.
+ *
+ * @param {string} stdout - fido2-token -L output
+ * @param {string} device - /dev/hidrawN
+ * @returns {boolean}
+ */
+function cableBridgeListed(stdout, device) {
+  if (typeof stdout !== "string" || !device) return false;
+  return stdout
+    .split("\n")
+    .some((line) => line.startsWith(`${device}:`) && line.includes(CABLE_BRIDGE_PRODUCT));
+}
+
+/**
+ * Whether `device` is the cable-uhid-bridge virtual token. On failure to list
+ * devices, false: the caller then shows the Teams touch prompt.
+ *
+ * @param {string} device - /dev/hidrawN
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<boolean>}
+ */
+async function isCableBridgeDevice(device, signal) {
+  throwIfCancelled(signal);
+  try {
+    const { stdout } = await execFileAsync("fido2-token", ["-L"], {
+      timeout: PROBE_TIMEOUT_MS,
+    });
+    return cableBridgeListed(stdout, device);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Query whether the device at `device` uses CTAP ClientPin for assertions.
+ * On failure to read info, assume PIN (safe default for typical USB keys).
+ *
+ * @param {string} device - /dev/hidrawN
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<boolean>}
+ */
+async function deviceHasClientPin(device, signal) {
+  throwIfCancelled(signal);
+  try {
+    const { stdout } = await execFileAsync("fido2-token", ["-I", device], {
+      timeout: PROBE_TIMEOUT_MS,
+    });
+    const hasClientPin = deviceInfoHasClientPin(stdout);
+    log.debug("[WEBAUTHN] device ClientPin capability", { hasClientPin });
+    return hasClientPin;
+  } catch (err) {
+    log.warn("[WEBAUTHN] fido2-token -I failed, assuming ClientPin", {
+      errClass: log.classifyError(err),
+    });
+    return true;
+  }
 }
 
 /**
@@ -311,7 +413,7 @@ async function createCredential(options) {
   // the previous step is still settling, and enumerating USB hardware for a
   // request the user already gave up on is pure latency.
   throwIfCancelled(options.abortSignal);
-  const device = await resolveDevice();
+  const device = await resolveDevice(options.device);
   log.info("[WEBAUTHN] createCredential", {
     devicePresent: true,
     uv: options.authenticatorSelection?.userVerification || "preferred",
@@ -551,12 +653,17 @@ async function listResidentCredentials(options, device, timeoutMs) {
  * Only "required" adds -v per the WebAuthn spec; "preferred" must not force UV.
  *
  * @param {string} [userVerification] - The request's userVerification value
+ * @param {boolean} [useClientPin] - When false, request UV without CTAP ClientPin
  * @returns {string[]} fido2-assert arguments
  */
-function buildAssertArgs(userVerification) {
+function buildAssertArgs(userVerification, useClientPin = true) {
   const args = ["-G"];
   if (userVerification === "required") {
-    args.push("-v");
+    if (useClientPin) {
+      args.push("-v");
+    } else {
+      args.push("-t", "uv=true", "-t", "pin=false");
+    }
   }
   return args;
 }
@@ -579,7 +686,7 @@ async function getAssertion(options) {
   // the previous step is still settling, and enumerating USB hardware for a
   // request the user already gave up on is pure latency.
   throwIfCancelled(options.abortSignal);
-  const device = await resolveDevice();
+  const device = await resolveDevice(options.device);
   log.info("[WEBAUTHN] getAssertion", {
     devicePresent: true,
     uv: options.userVerification || "preferred",
@@ -593,7 +700,8 @@ async function getAssertion(options) {
 
   const hasAllowCredentials = options.allowCredentials && options.allowCredentials.length > 0;
 
-  const args = buildAssertArgs(options.userVerification);
+  const useClientPin = options.useClientPin !== false;
+  const args = buildAssertArgs(options.userVerification, useClientPin);
   args.push(device);
 
   const timeoutMs = (options.timeout || 60) * 1000;
@@ -691,7 +799,16 @@ function parseAssertionOutput(stdout, options, clientDataJSON, credentialId) {
   };
 }
 
-module.exports = { isAvailable, discoverDevices, createCredential, getAssertion, CANCELLED_MESSAGE, NO_DEVICE_MESSAGE };
+module.exports = {
+  isAvailable,
+  discoverDevices,
+  deviceHasClientPin,
+  isCableBridgeDevice,
+  createCredential,
+  getAssertion,
+  CANCELLED_MESSAGE,
+  NO_DEVICE_MESSAGE,
+};
 
 // Exposed so the cancellation path can be unit-tested against a real detached
 // child process. Not part of the module's contract — do not use from app code.
@@ -704,3 +821,5 @@ module.exports._narrowCandidates = narrowCandidates;
 module.exports._parseResidentCredentialList = parseResidentCredentialList;
 module.exports._parseAssertionOutput = parseAssertionOutput;
 module.exports._buildAssertArgs = buildAssertArgs;
+module.exports._deviceInfoHasClientPin = deviceInfoHasClientPin;
+module.exports._cableBridgeListed = cableBridgeListed;
