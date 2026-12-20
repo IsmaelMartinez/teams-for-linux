@@ -7,6 +7,7 @@ const {
 	formatDiagnostics,
 	detectPackage,
 	readDistro,
+	sanitizeSwitchValue,
 	summarizeArgs,
 	summarizeConfigFile,
 	summarizeMemory,
@@ -24,6 +25,8 @@ const SECRETS = [
 	'/home/jane/bin/ring.sh',
 	'proxy.example.test:3128',
 	'jane@example.test',
+	'/home/jane/private/v8.log',
+	'--private-token',
 ];
 
 function fakeApp(overrides = {}) {
@@ -31,6 +34,7 @@ function fakeApp(overrides = {}) {
 		['ozone-platform', 'x11'],
 		['disable-features', 'HardwareMediaKeyHandling,UsePortalAccentColor'],
 		['disable-gpu', ''],
+		['js-flags', '--max-old-space-size=4096 --logfile=/home/jane/private/v8.log'],
 		['proxy-server', 'proxy.example.test:3128'],
 	]);
 	return {
@@ -68,7 +72,7 @@ async function buildReport(overrides = {}) {
 		configOptions: realOptions,
 		profileCount: 2,
 		env: { XDG_SESSION_TYPE: 'wayland', XDG_CURRENT_DESKTOP: 'ubuntu:GNOME', SNAP: '/snap/teams-for-linux/1' },
-		argv: ['--minimized', `--app.url=${SECRETS[3]}`, SECRETS[3], '--mqtt.password', SECRETS[2]],
+		argv: ['--minimized', `--app.url=${SECRETS[3]}`, SECRETS[3], '--mqtt.password', SECRETS[2], '--', '--private-token'],
 		readFile: () => 'NAME="Ubuntu"\nPRETTY_NAME="Ubuntu 26.04 LTS"\n',
 		...overrides,
 	});
@@ -87,6 +91,8 @@ describe('diagnostics report', () => {
 			'GPU device: 0x8086:0x9a49, driver Mesa 25.1.0',
 			'--ozone-platform=x11',
 			'--disable-gpu',
+			'--js-flags=--max-old-space-size=4096 [1 hidden]',
+			'--disable-features=HardwareMediaKeyHandling,UsePortalAccentColor',
 			'Launch options (names only): --minimized --app.url --mqtt.password',
 			'Multi-account: on, 2 profiles',
 			'Memory: 800 MB working set in 3 processes (Browser x1 100 MB, Tab x2 700 MB)',
@@ -170,9 +176,20 @@ describe('readDistro', () => {
 describe('summarizeArgs', () => {
 	it('keeps option names once and drops values and positional arguments', () => {
 		assert.deepEqual(
-			summarizeArgs(['--a=1', '--a=2', 'msteams://x', '--b', '--', '--bad name=1', 7]),
+			summarizeArgs(['--a=1', '--a=2', 'msteams://x', '--b', '--bad name=1', 7, '--', '--after']),
 			['--a', '--b'],
 		);
+	});
+});
+
+describe('sanitizeSwitchValue', () => {
+	it('keeps names and numeric flags and counts everything else as hidden', () => {
+		assert.equal(sanitizeSwitchValue('x11'), 'x11');
+		assert.equal(sanitizeSwitchValue('WebRTCPipeWireCapturer,UseOzonePlatform'), 'WebRTCPipeWireCapturer,UseOzonePlatform');
+		assert.equal(sanitizeSwitchValue('--expose-gc --max-semi-space-size=16'), '--expose-gc --max-semi-space-size=16');
+		assert.equal(sanitizeSwitchValue('--logfile=/home/jane/v8.log'), '[1 hidden]');
+		assert.equal(sanitizeSwitchValue('Foo,Bar:param/x'), 'Foo [1 hidden]');
+		assert.equal(sanitizeSwitchValue(''), '');
 	});
 });
 

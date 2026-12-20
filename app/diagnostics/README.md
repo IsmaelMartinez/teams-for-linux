@@ -18,8 +18,8 @@ Builds the report behind **Debug → Copy Diagnostics**: the facts a bug report 
 The report is pasted into public issues, so it is built from an allowlist. Nothing is copied from the environment, the command line or the config file unless `index.js` names it.
 
 - Config values appear only when they are booleans, `null`, or one of the option's declared `choices` in `app/config/options.js`. Every other value is a type placeholder, and key names the option definitions do not declare are counted, not shown. This reuses `summarizeConfigForLog` from `app/config/configLogSummary.js`.
-- Launch options are listed by name. Their values, and arguments that are not options (deep links, meeting URLs), are dropped.
-- Chromium switches are read by name from two fixed lists. `proxy-server` is reported as present, without its address.
+- Launch options are listed by name. Their values, arguments that are not options (deep links, meeting URLs) and everything after `--` are dropped.
+- Chromium switches are read by name from two fixed lists. Their values are split into parts and a part is kept only when it is a bare name or a flag with a number, so a path in `js-flags` is counted as hidden. `proxy-server` is reported as present, without its address.
 - Session variables are repeated only when they look like a plain session or desktop name.
 
 When adding a line, keep to that rule: a new fact needs a reason it cannot be personal data. `tests/unit/diagnostics.test.js` feeds the collector addresses, user names and commands and fails if any of them reach the report.

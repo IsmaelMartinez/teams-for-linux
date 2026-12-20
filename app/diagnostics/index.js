@@ -89,18 +89,35 @@ function readDistro(readFile = (file) => fs.readFileSync(file, "utf8")) {
 function summarizeArgs(argv) {
   const names = [];
   for (const arg of argv) {
-    if (typeof arg !== "string" || !arg.startsWith("--") || arg === "--") continue;
+    // Everything after "--" is positional, however it is spelled.
+    if (arg === "--") break;
+    if (typeof arg !== "string" || !arg.startsWith("--")) continue;
     const name = arg.split("=")[0];
     if (/^--[\w.-]+$/.test(name) && !names.includes(name)) names.push(name);
   }
   return names;
 }
 
+// A switch name being safe does not make its value safe: `js-flags` can carry
+// `--logfile=/home/<user>/v8.log`. Values are split into their comma or space
+// separated parts and a part is kept only when it is a bare name (a feature,
+// a platform) or a flag with a number; anything else, paths included, is
+// counted as hidden.
+const SAFE_SWITCH_PART = /^(?:[A-Za-z0-9_]+|--?[a-z0-9-]+(?:=\d+)?)$/;
+
+function sanitizeSwitchValue(value) {
+  const parts = value.split(/[,\s]+/).filter(Boolean);
+  const kept = parts.filter((part) => SAFE_SWITCH_PART.test(part));
+  const hidden = parts.length - kept.length;
+  const separator = value.includes(",") ? "," : " ";
+  return [kept.join(separator), hidden > 0 ? `[${hidden} hidden]` : ""].filter(Boolean).join(" ");
+}
+
 function collectSwitches(commandLine) {
   const switches = [];
   for (const name of SWITCHES_WITH_VALUE) {
     if (!commandLine.hasSwitch(name)) continue;
-    const value = commandLine.getSwitchValue(name);
+    const value = sanitizeSwitchValue(commandLine.getSwitchValue(name));
     switches.push(value ? `--${name}=${value}` : `--${name}`);
   }
   for (const name of SWITCHES_ON_OFF) {
@@ -321,6 +338,7 @@ module.exports = {
   formatDiagnostics,
   detectPackage,
   readDistro,
+  sanitizeSwitchValue,
   summarizeArgs,
   summarizeConfigFile,
   summarizeMemory,
