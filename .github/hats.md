@@ -98,7 +98,7 @@ Retrieval filter. labels: authentication. keywords: sso, fido2, certificate, ker
 
 Reasoning posture. ambiguous-workaround-menu.
 
-Phase 1 asks. Identity provider and federation chain, ssoInTuneEnabled value, libfido2 version when FIDO2 is in play, browser-repro answer with the specific browser and version tested.
+Phase 1 asks. Identity provider and federation chain, `auth.intune.enabled` value, libfido2 version when FIDO2 is in play, browser-repro answer with the specific browser and version tested.
 
 Anchors. #2326, #2364.
 
