@@ -189,6 +189,8 @@ describe('sanitizeSwitchValue', () => {
 		assert.equal(sanitizeSwitchValue('js-flags', '--expose-gc --max-semi-space-size=16'), '--expose-gc --max-semi-space-size=16');
 		assert.equal(sanitizeSwitchValue('enable-features', 'Foo,Bar:param/x'), '[value hidden]');
 		assert.equal(sanitizeSwitchValue('ozone-platform', ''), '');
+		assert.equal(sanitizeSwitchValue('password-store', 'gnome-libsecret'), 'gnome-libsecret');
+		assert.equal(sanitizeSwitchValue('use-angle', 'gl-egl'), 'gl-egl');
 	});
 
 	it('hides the whole value when a path would split into harmless-looking fragments', () => {

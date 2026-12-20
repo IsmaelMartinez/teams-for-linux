@@ -832,6 +832,7 @@ class Menus {
       dialog.showErrorBox("Diagnostics", "Could not build the diagnostics report.");
       return;
     }
+    // The report is already on the clipboard; a failed notice is not worth surfacing.
     await dialog.showMessageBox(this.window, {
       type: "info",
       buttons: ["OK"],
@@ -839,7 +840,7 @@ class Menus {
       message: "Diagnostics copied to the clipboard.",
       detail:
         "Paste them into your bug report. They list versions, your desktop session, GPU and memory use, and the names of the options you set. Text values from your config file are left out, but please read the report before you post it.",
-    });
+    }).catch(() => {});
   }
 
   setQuickChatManager(quickChatManager) {

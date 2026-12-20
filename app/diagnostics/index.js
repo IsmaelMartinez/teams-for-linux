@@ -103,9 +103,10 @@ function summarizeArgs(argv) {
 // is safe, otherwise it is hidden whole: a path with spaces or commas splits
 // into fragments that each look like a harmless name, so filtering part by
 // part would still leak them. `js-flags` parts must be V8 flags, optionally
-// with a number; other switches take bare names (features, platforms).
+// with a number; other switches take bare names (features, platforms, and
+// hyphenated values such as gnome-libsecret or gl-egl).
 const SAFE_FLAG_PART = /^--?[a-z0-9-]+(?:=\d+)?$/;
-const SAFE_NAME_PART = /^[A-Za-z0-9_]+$/;
+const SAFE_NAME_PART = /^[A-Za-z0-9_-]+$/;
 const HIDDEN_VALUE = "[value hidden]";
 
 function sanitizeSwitchValue(name, value) {
