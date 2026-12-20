@@ -14,6 +14,28 @@
   <url type="bugtracker">https://github.com/IsmaelMartinez/teams-for-linux/issues</url>
   <launchable type="desktop-id">com.github.IsmaelMartinez.teams_for_linux.desktop</launchable>
   <releases>
+    <release version="2.36.0" date="2026-12-20">
+      <description>
+        <ul>
+          <li>config: remove legacy flat configuration names (#3353)</li>
+          <li>debug: add Debug &amp;gt; Copy Diagnostics for bug reports (#3382)</li>
+          <li>diagnostics: log GPU and utility process crashes (#3383)</li>
+          <li>links: add a default Open in browser button to the Ctrl+click dialog (#3372)</li>
+          <li>app: keep running when a side window's renderer dies (#3384)</li>
+          <li>calls: clear stale incoming calls after a missed dismissal (#3378)</li>
+          <li>config: system-wide config guidance and leftover flat names in docs (#3375)</li>
+          <li>idle: restore Away-on-idle by resolving Teams coreServices on React 18 roots (#3360)</li>
+          <li>snap: pass ibus the Wayland session's address so typing works (#3348)</li>
+          <li>webauthn: default an omitted rpId to the caller's host (#3380)</li>
+          <li>webauthn: skip ClientPin for UV-only fido2 tokens (#3368)</li>
+          <li>webauthn: stop Microsoft's login page starting a conditional passkey request (#3386)</li>
+          <li>window: build the incoming call toast window only when it is enabled (#3381)</li>
+          <li>issues: lead bug reports and triage asks with Copy Diagnostics (#3385)</li>
+          <li>roadmap: record the toast, diagnostics and crash handling work (#3387)</li>
+          <li>deps: bump semver from 6.3.1 to 6.3.2 in /docs-site (#3376)</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.35.1" date="2026-12-15">
       <description>
         <ul>
