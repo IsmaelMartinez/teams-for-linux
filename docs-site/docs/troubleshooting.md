@@ -333,7 +333,7 @@ Both locations sit ahead of `/usr/share/applications` in `XDG_DATA_DIRS`, so the
 
 **Solutions/Workarounds:**
 
-1.  **Use Ctrl+Click:** If you need to open a link within an Electron window, use the `Ctrl+Click` combination and choose **Allow**. The page opens with your Microsoft sign-in, the same one Teams uses, so it can act as you: only allow links you trust.
+1.  **Use Ctrl+Click:** If you need to open a link within an Electron window, use the `Ctrl+Click` combination and choose **Open in Teams**. The page opens with your Microsoft sign-in, the same one Teams uses, so it can act as you: only open links you trust this way. **Open in browser**, the default, opens the link in your browser instead, which also follows links in the compose box, where a plain click only moves the caret.
 
 #### Issue: Blank Page at Login
 
