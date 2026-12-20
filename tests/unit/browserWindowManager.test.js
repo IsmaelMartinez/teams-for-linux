@@ -12,6 +12,7 @@ let createdOptions;
 let BrowserWindowManager;
 let appEvents;
 const blockerCalls = [];
+const toastCalls = [];
 const powerSaveBlockerMock = {
 	start: (type) => { blockerCalls.push(['start', type]); return 7; },
 	isStarted: () => true,
@@ -21,8 +22,9 @@ const powerSaveBlockerMock = {
 before(() => {
 	appEvents = [];
 	require.cache[toastPath] = { id: toastPath, filename: toastPath, loaded: true, exports: class {
-		show() {}
-		hide() {}
+		constructor(actionListener) { this.actionListener = actionListener; }
+		show(data) { toastCalls.push(['show', data]); }
+		hide() { toastCalls.push(['hide']); }
 	} };
 	class MockBrowserWindow {
 		constructor(options) {
@@ -292,6 +294,36 @@ describe('BrowserWindowManager incoming call routing', () => {
 		assert.equal(manager.performIncomingCallAction('DECLINE'), false);
 	});
 
+});
+
+describe('BrowserWindowManager incoming call toast window', () => {
+	it('builds no toast window while incomingCalls.toast is off', async () => {
+		for (const config of [{}, { incomingCalls: {} }, { incomingCalls: { toast: false } }]) {
+			const manager = new BrowserWindowManager({ config });
+			manager.incomingCallToast = manager.createIncomingCallToast();
+			assert.equal(manager.incomingCallToast, null);
+			// A ring and its end must still go through without a toast to drive.
+			await manager.assignOnIncomingCallCreatedHandler()({ sender: {} }, {});
+			manager.handleOnIncomingCallEnded();
+		}
+	});
+
+	it('builds the toast, shows it on a ring and hides it when the ring ends', async () => {
+		toastCalls.length = 0;
+		const sent = [];
+		const manager = new BrowserWindowManager({ config: { incomingCalls: { toast: true } } });
+		manager.window = { webContents: { send: (...args) => sent.push(args) } };
+		manager.incomingCallToast = manager.createIncomingCallToast();
+		assert.ok(manager.incomingCallToast);
+
+		const data = { caller: 'someone' };
+		await manager.assignOnIncomingCallCreatedHandler()({ sender: {} }, data);
+		manager.handleOnIncomingCallEnded();
+		assert.deepEqual(toastCalls, [['show', data], ['hide']]);
+
+		manager.incomingCallToast.actionListener('DECLINE');
+		assert.deepEqual(sent, [['incoming-call-action', 'DECLINE']]);
+	});
 });
 
 describe('BrowserWindowManager integrated title bar overlay', () => {

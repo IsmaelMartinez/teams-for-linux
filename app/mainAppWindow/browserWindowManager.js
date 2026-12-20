@@ -82,11 +82,23 @@ class BrowserWindowManager {
       };
     }
 
-    this.incomingCallToast = new IncomingCallToast((action) => {
-      this.window.webContents.send("incoming-call-action", action);
-    });
+    this.incomingCallToast = this.createIncomingCallToast();
 
     return this.window;
+  }
+
+  /**
+   * The toast is a hidden window that stays loaded for the whole session, and
+   * a window costs a renderer process. `incomingCalls.toast` is off by default
+   * and read once at startup, so the window is only built for users who turned
+   * it on.
+   * @returns {IncomingCallToast|null}
+   */
+  createIncomingCallToast() {
+    if (!this.config.incomingCalls?.toast) return null;
+    return new IncomingCallToast((action) => {
+      this.window.webContents.send("incoming-call-action", action);
+    });
   }
 
   /**
@@ -319,12 +331,10 @@ class BrowserWindowManager {
           this.incomingCallCommandProcess = null;
         });
       }
-      if (this.config.incomingCalls?.toast) {
-        try {
-          this.incomingCallToast.show(data);
-        } catch {
-          console.warn("[IncomingCall] Failed to show the incoming call notification");
-        }
+      try {
+        this.incomingCallToast?.show(data);
+      } catch {
+        console.warn("[IncomingCall] Failed to show the incoming call notification");
       }
       app.emit('teams-incoming-call-started', data?.details);
     };
@@ -397,9 +407,7 @@ class BrowserWindowManager {
       this.incomingCallCommandProcess.kill("SIGTERM");
       this.incomingCallCommandProcess = null;
     }
-    if (this.config.incomingCalls?.toast) {
-      this.incomingCallToast.hide();
-    }
+    this.incomingCallToast?.hide();
   }
 
   assignOnCallConnectedHandler() {
