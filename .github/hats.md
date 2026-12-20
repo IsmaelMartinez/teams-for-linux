@@ -4,7 +4,7 @@ This file is the per-repo classification taxonomy used by the maintainer's `team
 
 Eight hats below, plus `other` as a fallback. Keep the file under a few thousand tokens so the whole taxonomy fits comfortably in a prompt.
 
-From 2.36.0 the app has **Debug → Copy Diagnostics**, and the bug template asks for its output. It covers the app, Electron and Chromium versions, the package kind (Flatpak, snap, AppImage or native), distro, `XDG_SESSION_TYPE`, `XDG_CURRENT_DESKTOP`, GPU status and device, the Chromium switches in use (`--ozone-platform` among them), launch option names, multi-account state, memory per process type, child process crashes this run, and which config options are set, with values only for on/off and fixed-choice options. When the issue has no diagnostics block, the first ask is that paste, in place of the items it covers; the asks below list what it does not cover.
+From 2.36.0 the app has **Debug → Copy Diagnostics**, and the bug template asks for its output. It covers the app, Electron and Chromium versions, the package kind (Flatpak, snap, AppImage or native), distro, `XDG_SESSION_TYPE`, `XDG_CURRENT_DESKTOP`, GPU status and device, the Chromium switches in use (`--ozone-platform` among them), launch option names, multi-account state, memory per process type, child process crashes this run, and which config options are set, with values only for on/off and fixed-choice options. When the issue has no diagnostics block and the reporter runs 2.36.0 or later with an app that starts, the first ask is that paste, in place of the items it covers; the asks below list what it does not cover. On an older version, or when the app does not start, ask for the covered items directly (version, package, distro, session type, desktop, GPU).
 
 ## display-session-media
 
@@ -38,7 +38,7 @@ Retrieval filter. labels: tray, notifications, mqtt. keywords: notification, tra
 
 Reasoning posture. single-hypothesis.
 
-Phase 1 asks. Copy Diagnostics output (it shows `notificationMethod` when set), OS notification daemon, libnotify version on Linux, whether MQTT broker is reachable when relevant.
+Phase 1 asks. Copy Diagnostics output (it shows `notifications.method` when config.json sets it; ask for the method in use when it is absent there or passed on the command line), OS notification daemon, libnotify version on Linux, whether MQTT broker is reachable when relevant.
 
 Anchors. #2239, #2248, #2095.
 
