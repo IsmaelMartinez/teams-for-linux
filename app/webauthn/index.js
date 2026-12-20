@@ -481,9 +481,16 @@ function injectIntoFrame(wf) {
             response: { attestationObject: r.attestationObject, clientDataJSON: r.clientDataJson } }) });
       };
 
+      // Same as the top-level override: tell the page conditional UI is unavailable.
+      if (globalThis.PublicKeyCredential?.isConditionalMediationAvailable) {
+        PublicKeyCredential.isConditionalMediationAvailable = async () => false;
+      }
+
       navigator.credentials.get = async function(opts) {
         if (!opts?.publicKey) return origGet(opts);
-        if (opts.mediation === "conditional") return origGet(opts);
+        // Backstop, same as the top-level override: a conditional probe on page load must
+        // not reach Chromium, whose passkey dialog shows the QR before a name is typed.
+        if (opts.mediation === "conditional") throw new DOMException("Conditional passkey sign-in is disabled", "NotAllowedError");
         console.info("[WEBAUTHN:frame] Intercepting credentials.get()");
         const r = await ipcInvoke("webauthn:get", serGet(opts.publicKey));
         const raw = b64urlToBuf(r.rawId);

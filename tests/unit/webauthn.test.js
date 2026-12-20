@@ -614,20 +614,52 @@ const credentialResponse = {
 const TOOLS_DIR = path.join(__dirname, '..', '..', 'app', 'browser', 'tools');
 const requireFromTools = (id) => require(id.startsWith('.') ? path.resolve(TOOLS_DIR, id) : id);
 
+// Both overrides must hand back real PublicKeyCredential instances: the
+// bridge/fido login page instanceof-checks the credential and its response,
+// and silently discards it otherwise (#2719).
+async function assertCreateAndGetInstances(credentials, classes) {
+	const created = await credentials.create({
+		publicKey: { challenge: new Uint8Array(), user: { id: new Uint8Array() }, pubKeyCredParams: [] },
+	});
+	const asserted = await credentials.get({ publicKey: { challenge: new Uint8Array() } });
+
+	assert.ok(created instanceof classes.PublicKeyCredential);
+	assert.ok(asserted instanceof classes.PublicKeyCredential);
+	assert.ok(created.response instanceof classes.AuthenticatorAttestationResponse);
+	assert.ok(asserted.response instanceof classes.AuthenticatorAssertionResponse);
+}
+
+// WebAuthn classes whose PublicKeyCredential claims conditional UI support,
+// as Chromium's does, so a test can check the override turns that off.
+function conditionalCapableClasses() {
+	return {
+		PublicKeyCredential: class {
+			static async isConditionalMediationAvailable() { return true; }
+		},
+		AuthenticatorAttestationResponse: class {},
+		AuthenticatorAssertionResponse: class {},
+	};
+}
+
+async function assertConditionalRefused(classes, credentials) {
+	assert.strictEqual(await classes.PublicKeyCredential.isConditionalMediationAvailable(), false);
+	await assert.rejects(
+		credentials.get({ publicKey: { challenge: new Uint8Array() }, mediation: 'conditional' }),
+		(err) => err.name === 'NotAllowedError',
+	);
+}
+
 describe('WebAuthn main-frame override', () => {
 	const override = readFileSync(path.join(TOOLS_DIR, 'webauthnOverride.js'), 'utf8');
 
-	it('returns PublicKeyCredential instances for create and get', async () => {
-		class PublicKeyCredential {}
-		class AuthenticatorAttestationResponse {}
-		class AuthenticatorAssertionResponse {}
+	// Runs the override in a fresh VM context with the given WebAuthn classes and
+	// returns the navigator.credentials object it patched.
+	function loadOverride(globals) {
 		const credentials = { create: () => {}, get: () => {} };
 		const module = { exports: {} };
 
 		new vm.Script(override, { filename: 'webauthnOverride.js' }).runInNewContext({
-			PublicKeyCredential,
-			AuthenticatorAttestationResponse,
-			AuthenticatorAssertionResponse,
+			...globals,
 			DOMException,
 			atob: () => '',
 			btoa: () => '',
@@ -642,18 +674,21 @@ describe('WebAuthn main-frame override', () => {
 			{ auth: { webauthn: { enabled: true } } },
 			{ invoke: async () => ({ success: true, data: credentialResponse }) },
 		);
+		return credentials;
+	}
 
-		const created = await credentials.create({
-			publicKey: { challenge: new Uint8Array(), user: { id: new Uint8Array() }, pubKeyCredParams: [] },
-		});
-		const asserted = await credentials.get({ publicKey: { challenge: new Uint8Array() } });
+	it('returns PublicKeyCredential instances for create and get', async () => {
+		const classes = {
+			PublicKeyCredential: class {},
+			AuthenticatorAttestationResponse: class {},
+			AuthenticatorAssertionResponse: class {},
+		};
+		await assertCreateAndGetInstances(loadOverride(classes), classes);
+	});
 
-		assert.ok(created instanceof PublicKeyCredential);
-		assert.ok(asserted instanceof PublicKeyCredential);
-		// The bridge/fido login page instanceof-checks the response object as
-		// well and silently discards the credential otherwise (#2719).
-		assert.ok(created.response instanceof AuthenticatorAttestationResponse);
-		assert.ok(asserted.response instanceof AuthenticatorAssertionResponse);
+	it('tells the page conditional passkey UI is unavailable, and refuses a conditional probe', async () => {
+		const classes = conditionalCapableClasses();
+		await assertConditionalRefused(classes, loadOverride(classes));
 	});
 });
 
@@ -682,26 +717,24 @@ describe('WebAuthn subframe injection - injected script', () => {
 		assert.ok(injected.includes('getAuthenticatorData'));
 	});
 
-	it('returns PublicKeyCredential instances for create and get', async () => {
-		class PublicKeyCredential {}
-		class AuthenticatorAttestationResponse {}
-		class AuthenticatorAssertionResponse {}
+	// Runs the injected script in a fresh VM context. The fake parent answers
+	// every relayed request with a canned credential and counts how many it got.
+	function loadInjected(globals, credentials) {
 		let messageListener;
-		const credentials = { create: () => {}, get: () => {} };
+		const relayed = [];
 		const window = {
 			addEventListener: (_type, listener) => { messageListener = listener; },
 			removeEventListener: () => {},
 			parent: {
-				postMessage: ({ id }) => messageListener({
-					data: { type: 'webauthn-response', id, result: credentialResponse },
-				}),
+				postMessage: ({ id }) => {
+					relayed.push(id);
+					messageListener({ data: { type: 'webauthn-response', id, result: credentialResponse } });
+				},
 			},
 		};
 
 		new vm.Script(injected, { filename: 'injected-subframe.js' }).runInNewContext({
-			PublicKeyCredential,
-			AuthenticatorAttestationResponse,
-			AuthenticatorAssertionResponse,
+			...globals,
 			DOMException,
 			atob: () => '',
 			btoa: () => '',
@@ -711,17 +744,31 @@ describe('WebAuthn subframe injection - injected script', () => {
 			setTimeout: () => 0,
 			window,
 		});
+		return relayed;
+	}
 
-		const created = await credentials.create({
-			publicKey: { challenge: new Uint8Array(), user: { id: new Uint8Array() }, pubKeyCredParams: [] },
-		});
-		const asserted = await credentials.get({ publicKey: { challenge: new Uint8Array() } });
+	it('returns PublicKeyCredential instances for create and get', async () => {
+		const classes = {
+			PublicKeyCredential: class {},
+			AuthenticatorAttestationResponse: class {},
+			AuthenticatorAssertionResponse: class {},
+		};
+		const credentials = { create: () => {}, get: () => {} };
+		loadInjected(classes, credentials);
+		await assertCreateAndGetInstances(credentials, classes);
+	});
 
-		assert.ok(created instanceof PublicKeyCredential);
-		assert.ok(asserted instanceof PublicKeyCredential);
-		// Same instanceof requirement as the main-frame override (#2719).
-		assert.ok(created.response instanceof AuthenticatorAttestationResponse);
-		assert.ok(asserted.response instanceof AuthenticatorAssertionResponse);
+	// Same guard as the main-frame override: the login frame must not start
+	// Chromium's passkey dialog on page load either.
+	it('tells the page conditional passkey UI is unavailable, and refuses a conditional probe', async () => {
+		const classes = conditionalCapableClasses();
+		let nativeCalls = 0;
+		const credentials = { create: () => {}, get: () => { nativeCalls++; } };
+		const relayed = loadInjected(classes, credentials);
+
+		await assertConditionalRefused(classes, credentials);
+		assert.strictEqual(nativeCalls, 0, 'the native get() must not be called');
+		assert.strictEqual(relayed.length, 0, 'nothing may be relayed to the parent');
 	});
 });
 
