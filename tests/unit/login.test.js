@@ -55,6 +55,31 @@ describe('loginService', () => {
 		assert.deepStrictEqual(answers, [[]]);
 		assert.strictEqual(windows[0].closed, 1);
 	});
+
+	it('opens a new dialog for the next challenge after a crash, instead of relaunching', () => {
+		const windows = [];
+		require.cache[electronPath].exports.BrowserWindow = class extends EventEmitter {
+			constructor() {
+				super();
+				this.webContents = new EventEmitter();
+				windows.push(this);
+			}
+			loadURL() {}
+			isDestroyed() { return false; }
+			close() {}
+		};
+		delete require.cache[loginPath];
+		login = require(loginPath);
+		const main = { webContents: new EventEmitter() };
+		login.handleLoginDialogTry(main, undefined, undefined, undefined);
+		const challenge = () => main.webContents.emit('login', { preventDefault() {} }, { url: 'https://adfs.corp.example/' }, { isProxy: false, host: 'adfs.corp.example' }, () => {});
+		challenge();
+		assert.strictEqual(windows.length, 1);
+		windows[0].webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+		challenge();
+		assert.strictEqual(windows.length, 2);
+		assert.strictEqual(relaunches, 0);
+	});
 });
 
 describe('isExpectedChallenge', () => {

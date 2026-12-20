@@ -60,6 +60,8 @@ exports.loginService = function loginService(parentWindow, callback) {
   // the request that asked for it does not hang, then close the dialog.
   win.webContents.once("render-process-gone", () => {
     activeLoginHandler = null;
+    // The next challenge should open a new dialog, not count as a failed try.
+    if (parentWindow?.webContents) firstLoginTryByWebContents.delete(parentWindow.webContents);
     callback();
     if (win && !win.isDestroyed()) win.close();
   });

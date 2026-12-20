@@ -24,14 +24,14 @@ class IncomingCallToast {
                 preload: path.join(__dirname, 'incomingCallToastPreload.js')
             }
         });
-        this.toast.loadFile(TOAST_PAGE);
+        this.#load();
         // The window is built once and reused, so a dead renderer would stop
         // every later toast. Hide it and load the page again in a new renderer.
         this.toast.webContents.on('render-process-gone', () => {
             if (this.toast.isDestroyed()) return;
             console.warn('[IncomingCall] Toast renderer gone; reloading it');
             this.toast.hide();
-            this.toast.loadFile(TOAST_PAGE);
+            this.#load();
         });
         // Handle incoming call actions (accept/decline)
         ipcMain.on('incoming-call-action', (event, action) => {
@@ -39,6 +39,14 @@ class IncomingCallToast {
             if (actionListener && typeof actionListener === 'function') {
                 actionListener(action);
             }
+        });
+    }
+
+    // A failed load must not reach the global unhandledRejection handler,
+    // which exits the app.
+    #load() {
+        this.toast.loadFile(TOAST_PAGE).catch((error) => {
+            console.warn('[IncomingCall] Could not load the toast page', { message: error?.message });
         });
     }
 
