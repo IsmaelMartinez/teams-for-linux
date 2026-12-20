@@ -13,7 +13,8 @@ const quitGuard = require("../utils/quitGuard");
 
 const SAFE_NAME = /^[\w .-]{1,60}$/;
 
-// A process that exits normally (an idle utility service, for one) is not a crash.
+// Electron does not normally forward a clean exit; this guards against one
+// being counted as a crash if it ever does.
 const IGNORED_REASONS = new Set(["clean-exit"]);
 
 function safeName(value) {
