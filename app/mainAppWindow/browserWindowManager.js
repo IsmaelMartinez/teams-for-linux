@@ -25,12 +25,15 @@ const {
 
 const MIN_WINDOW_WIDTH = 400;
 const MIN_WINDOW_HEIGHT = 300;
+// Leave a margin above the 180 seconds Teams allows for a queue's AgentAlertTime.
+const INCOMING_CALL_TIMEOUT_MS = 200_000;
 
 class BrowserWindowManager {
   // Last overlay report from each renderer, by webContents id. With several
   // accounts open, every profile view reports, so only the visible account's
   // report is applied, and switching accounts applies the new one's.
   #overlayReports = new Map();
+  #incomingCall = null;
 
   constructor(properties) {
     this.config = properties.config;
@@ -42,8 +45,6 @@ class BrowserWindowManager {
     this.window = null;
     this.incomingCallCommandProcess = null;
     this.incomingCallToast = null;
-    this.hasIncomingCall = false;
-    this.incomingCallWebContents = null;
   }
 
   /**
@@ -300,10 +301,9 @@ class BrowserWindowManager {
 
   assignOnIncomingCallCreatedHandler() {
     return async (e, data) => {
-      this.hasIncomingCall = true;
-      this.incomingCallWebContents = e?.sender ?? null;
+      this.#watchIncomingCall(e?.sender, data?.details?.callId);
       if (this.config.incomingCalls?.command) {
-        this.handleOnIncomingCallEnded();
+        if (this.incomingCallCommandProcess) this.handleOnIncomingCallEnded();
         const commandArgs = [
           ...this.config.incomingCalls.commandArgs,
           this.sanitizeCommandArg(data.caller),
@@ -320,27 +320,69 @@ class BrowserWindowManager {
         });
       }
       if (this.config.incomingCalls?.toast) {
-        this.incomingCallToast.show(data);
+        try {
+          this.incomingCallToast.show(data);
+        } catch {
+          console.warn("[IncomingCall] Failed to show the incoming call notification");
+        }
       }
       app.emit('teams-incoming-call-started', data?.details);
     };
   }
 
-  assignOnIncomingCallEndedHandler() {
-    return async (e) => {
-      if (this.incomingCallWebContents && e?.sender !== this.incomingCallWebContents) return;
-      this.hasIncomingCall = false;
-      this.incomingCallWebContents = null;
-      this.handleOnIncomingCallEnded();
-      app.emit('teams-incoming-call-ended');
+  #watchIncomingCall(sender, callId) {
+    // A queue can send another toast with more caller details. Only distinct
+    // IDs tell us a new call arrived before the old one was dismissed.
+    const previous = this.#incomingCall;
+    if (previous?.callId && callId && previous.callId !== callId) {
+      this.#endIncomingCall(previous.sender);
+    } else {
+      previous?.dispose();
+    }
+
+    const end = () => this.#endIncomingCall(sender);
+    sender?.once?.("did-navigate", end);
+    sender?.once?.("destroyed", end);
+    // A missed dismissal otherwise leaves D-Bus and MQTT ringing indefinitely.
+    const timer = setTimeout(end, INCOMING_CALL_TIMEOUT_MS);
+    timer.unref();
+    this.#incomingCall = {
+      sender,
+      callId,
+      dispose() {
+        clearTimeout(timer);
+        sender?.removeListener?.("did-navigate", end);
+        sender?.removeListener?.("destroyed", end);
+      },
     };
   }
 
-  performIncomingCallAction(action) {
-    if (!["ACCEPT_AUDIO", "ACCEPT_VIDEO", "DECLINE"].includes(action) || !this.hasIncomingCall) return false;
+  #endIncomingCall(sender) {
+    const ring = this.#incomingCall;
+    if (!ring || (ring.sender && ring.sender !== sender)) return;
+    ring.dispose();
+    this.#incomingCall = null;
+    // A closed toast must not prevent D-Bus and MQTT from seeing the end.
     try {
-      let target = this.incomingCallWebContents;
-      if (!target) target = this.window?.webContents;
+      this.handleOnIncomingCallEnded();
+    } catch {
+      console.warn("[IncomingCall] Failed to clean up the incoming call notification");
+    }
+    try {
+      app.emit('teams-incoming-call-ended');
+    } catch {
+      console.warn("[IncomingCall] Failed to notify listeners that ringing ended");
+    }
+  }
+
+  assignOnIncomingCallEndedHandler() {
+    return async (e) => this.#endIncomingCall(e?.sender);
+  }
+
+  performIncomingCallAction(action) {
+    if (!["ACCEPT_AUDIO", "ACCEPT_VIDEO", "DECLINE"].includes(action) || !this.#incomingCall) return false;
+    try {
+      const target = this.#incomingCall.sender ?? this.window?.webContents;
       if (!target || target.isDestroyed()) return false;
       target.send("incoming-call-action", action);
       return true;
@@ -362,6 +404,7 @@ class BrowserWindowManager {
 
   assignOnCallConnectedHandler() {
     return async (event) => {
+      this.#endIncomingCall(event?.sender);
       this.isOnCall = true;
       const result = this.screenLockInhibitionMethod === "Electron"
         ? this.disableScreenLockElectron()
