@@ -1462,21 +1462,15 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 	});
 });
 
-// ─── The combined origin gate on a relayed ceremony (issue #2931) ─────────────
-
-// handleWebauthnRequest() checks BOTH the IPC sender's origin and the inner
-// frame's origin. Nothing asserted on that pairing, so the AND could quietly
-// become an OR. These tests drive the real IPC handler registered by
-// initialize() and pin the three topologies a federated tenant can hit.
-describe('WebAuthn IPC gate - relayed ceremony origins', () => {
-	const CORPORATE_ORIGIN = 'https://sso.example.com';
-	const MICROSOFT_LOGIN_ORIGIN = 'https://login.microsoftonline.com';
-	const TEAMS_ORIGIN = 'https://teams.microsoft.com';
-
-	const handlers = new Map();
-	const backendCalls = [];
-
-	const webauthnMain = loadWebauthnWith({
+/**
+ * Load the real IPC handlers over a backend that records the options it is
+ * called with. A key is always present and the touch prompt and PIN dialog are
+ * stubbed, so a request that passes the gate always reaches the backend.
+ * @param {Map} handlers - receives the registered IPC handlers by channel
+ * @param {object[]} backendCalls - receives the options of each backend call
+ */
+function loadWebauthnWithRecordingBackend(handlers, backendCalls) {
+	return loadWebauthnWith({
 		[require.resolve('electron')]: {
 			BrowserWindow: { fromWebContents: () => null },
 			ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
@@ -1497,6 +1491,23 @@ describe('WebAuthn IPC gate - relayed ceremony origins', () => {
 			requestPinModal: async () => '1234',
 		},
 	});
+}
+
+// ─── The combined origin gate on a relayed ceremony (issue #2931) ─────────────
+
+// handleWebauthnRequest() checks BOTH the IPC sender's origin and the inner
+// frame's origin. Nothing asserted on that pairing, so the AND could quietly
+// become an OR. These tests drive the real IPC handler registered by
+// initialize() and pin the three topologies a federated tenant can hit.
+describe('WebAuthn IPC gate - relayed ceremony origins', () => {
+	const CORPORATE_ORIGIN = 'https://sso.example.com';
+	const MICROSOFT_LOGIN_ORIGIN = 'https://login.microsoftonline.com';
+	const TEAMS_ORIGIN = 'https://teams.microsoft.com';
+
+	const handlers = new Map();
+	const backendCalls = [];
+
+	const webauthnMain = loadWebauthnWithRecordingBackend(handlers, backendCalls);
 
 	// A get with a non-empty allowCredentials and no required user verification
 	// skips PIN collection, so the request reaches the gate and then the backend.
@@ -1582,6 +1593,61 @@ describe('WebAuthn IPC gate - relayed ceremony origins', () => {
 		assert.strictEqual(result.success, false);
 		assert.match(result.error, /SecurityError/);
 		assert.strictEqual(backendCalls.length, 0);
+	});
+});
+
+// ─── rpId omitted by the relying party (issue #3379) ─────────────────────────
+
+// WebAuthn makes rpId (rp.id on create) optional and defaults it to the
+// caller's effective domain. Okta omits it, the override serializes the gap as
+// an empty string, and an empty relying party line makes fido2-assert fail with
+// FIDO_ERR_INVALID_LENGTH. The handler fills in the default before the backend.
+describe('WebAuthn IPC handler - rpId omitted by the relying party', () => {
+	const IDP_ORIGIN = 'https://sso.example.com';
+	const handlers = new Map();
+	const backendCalls = [];
+
+	const webauthnMain = loadWebauthnWithRecordingBackend(handlers, backendCalls);
+
+	/**
+	 * Invoke a real webauthn IPC handler from a main-frame ceremony on IDP_ORIGIN.
+	 * @param {'get'|'create'} operation
+	 * @param {string} rpId - what the override serialized ('' when omitted)
+	 */
+	async function invoke(operation, rpId) {
+		backendCalls.length = 0;
+		const event = { senderFrame: { origin: IDP_ORIGIN }, sender: { getURL: () => IDP_ORIGIN } };
+		const options = operation === 'get'
+			? { challenge: 'Y2hhbGxlbmdl', rpId, userVerification: 'preferred', allowCredentials: [{ id: 'Y3JlZA', type: 'public-key' }] }
+			: { challenge: 'Y2hhbGxlbmdl', rpId, rpName: 'Example', userId: 'dXNlcg', userName: 'user', pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: {}, excludeCredentials: [] };
+		return handlers.get(`webauthn:${operation}`)(event, options);
+	}
+
+	before(async () => {
+		await webauthnMain.initialize(null, {
+			auth: { webauthn: { enabled: true, extraOrigins: [IDP_ORIGIN] } },
+		});
+	});
+
+	it('uses the origin host as rpId when a get omits it', async () => {
+		const result = await invoke('get', '');
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(backendCalls[0].rpId, 'sso.example.com');
+	});
+
+	it('uses the origin host as rpId when a create omits rp.id', async () => {
+		const result = await invoke('create', '');
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(backendCalls[0].rpId, 'sso.example.com');
+	});
+
+	it('keeps an rpId the relying party set', async () => {
+		const result = await invoke('get', 'example.com');
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(backendCalls[0].rpId, 'example.com');
 	});
 });
 
