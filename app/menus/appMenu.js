@@ -59,6 +59,10 @@ exports = module.exports = (Menus) => ({
           label: "Open GPU Info",
           click: () => Menus.showGpuInfo(),
         },
+        {
+          label: "Copy Diagnostics",
+          click: () => Menus.copyDiagnostics(),
+        },
       ],
     },
     {

@@ -33,6 +33,8 @@ const {
   writeMigratedConfig,
   MIGRATED_FILE,
 } = require("../config/migrateFile");
+const { collectDiagnostics, formatDiagnostics } = require("../diagnostics");
+const configOptions = require("../config/options");
 
 let _Menus_onSpellCheckerLanguageChanged = new WeakMap();
 class Menus {
@@ -798,6 +800,47 @@ class Menus {
 
   showGpuInfo() {
     this.gpuInfoWindow.show();
+  }
+
+  // The user's own config.json, for the diagnostics report. A missing or
+  // unreadable file is a fact worth reporting, not an error to surface here.
+  #readConfigFileForDiagnostics() {
+    try {
+      return JSON.parse(fs.readFileSync(this.configGroup.configFilePath, "utf8"));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Debug > Copy Diagnostics: puts a report for bug reports on the clipboard.
+   * The report holds versions, session and GPU facts, memory use and the
+   * names of the options set, never their free-text values (app/diagnostics).
+   */
+  async copyDiagnostics() {
+    try {
+      const facts = await collectDiagnostics({
+        app,
+        config: this.configGroup.startupConfig,
+        configFile: this.#readConfigFileForDiagnostics(),
+        configOptions,
+        profileCount: this.#multiAccountOn() ? this.profilesManager.list().length : null,
+      });
+      clipboard.writeText(formatDiagnostics(facts));
+    } catch (err) {
+      console.error("[Diagnostics] Could not build the report", { message: err.message });
+      dialog.showErrorBox("Diagnostics", "Could not build the diagnostics report.");
+      return;
+    }
+    // The report is already on the clipboard; a failed notice is not worth surfacing.
+    await dialog.showMessageBox(this.window, {
+      type: "info",
+      buttons: ["OK"],
+      title: "Diagnostics",
+      message: "Diagnostics copied to the clipboard.",
+      detail:
+        "Paste them into your bug report. They list versions, your desktop session, GPU and memory use, and the names of the options you set. Text values from your config file are left out, but please read the report before you post it.",
+    }).catch(() => {});
   }
 
   setQuickChatManager(quickChatManager) {

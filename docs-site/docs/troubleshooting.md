@@ -14,6 +14,14 @@ For configuration options, see [Configuration](configuration.md). For developmen
 - **Audio/Video**: Verify device selection in Teams settings
 - **Installation**: Use clean install and clear previous data
 
+## Reporting a Problem
+
+Choose **Debug → Copy Diagnostics** from the application menu and paste the result into your [bug report](https://github.com/IsmaelMartinez/teams-for-linux/issues/new/choose). The report answers the questions a bug report is usually asked first: the app, Electron and Chromium versions, the package you installed (snap, Flatpak, AppImage or a native package), your distribution and desktop session, the GPU state, the Chromium switches in use, how much memory each kind of process holds, and which options your `config.json` sets.
+
+It is built to be posted in public. Option names are listed, but a value appears only when it is on/off or one of an option's fixed choices, such as `notifications.method`. Addresses, user names, commands and any other text from your config file or command line are replaced by a placeholder or left out. Read it before you post all the same.
+
+The memory line is also the quickest way to report high memory use: copy the diagnostics once Teams has been running for a while and include the line as it is.
+
 ## Performance Tuning
 
 When the app feels slow or heavy, seven configuration options are the first-line knobs to check. `performance.disableGpu` turns off GPU compositing and hardware acceleration, which helps on broken graphics drivers and hurts otherwise. `cacheManagement.maxCacheSizeMB` (default 600) and `cacheManagement.cacheCheckIntervalMs` (default one hour) govern automatic cache cleanup, while `performance.electronCLIFlags` passes arbitrary Chromium flags for tuning memory, GPU, or rendering behaviour. `idleDetection.timeout` and `idleDetection.checkInterval.detectIdle` control how often idle state is polled, and `wayland.xwaylandOptimizations` affects GPU behaviour under XWayland. See [Configuration](configuration.md) for details on each option.
