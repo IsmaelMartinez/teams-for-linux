@@ -99,25 +99,28 @@ function summarizeArgs(argv) {
 }
 
 // A switch name being safe does not make its value safe: `js-flags` can carry
-// `--logfile=/home/<user>/v8.log`. Values are split into their comma or space
-// separated parts and a part is kept only when it is a bare name (a feature,
-// a platform) or a flag with a number; anything else, paths included, is
-// counted as hidden.
-const SAFE_SWITCH_PART = /^(?:[A-Za-z0-9_]+|--?[a-z0-9-]+(?:=\d+)?)$/;
+// `--logfile=/home/<user>/v8.log`. A value is shown only when every part of it
+// is safe, otherwise it is hidden whole: a path with spaces or commas splits
+// into fragments that each look like a harmless name, so filtering part by
+// part would still leak them. `js-flags` parts must be V8 flags, optionally
+// with a number; other switches take bare names (features, platforms).
+const SAFE_FLAG_PART = /^--?[a-z0-9-]+(?:=\d+)?$/;
+const SAFE_NAME_PART = /^[A-Za-z0-9_]+$/;
+const HIDDEN_VALUE = "[value hidden]";
 
-function sanitizeSwitchValue(value) {
-  const parts = value.split(/[,\s]+/).filter(Boolean);
-  const kept = parts.filter((part) => SAFE_SWITCH_PART.test(part));
-  const hidden = parts.length - kept.length;
-  const separator = value.includes(",") ? "," : " ";
-  return [kept.join(separator), hidden > 0 ? `[${hidden} hidden]` : ""].filter(Boolean).join(" ");
+function sanitizeSwitchValue(name, value) {
+  if (!value) return "";
+  const flags = name === "js-flags";
+  const parts = value.split(flags ? /\s+/ : ",").filter(Boolean);
+  const safe = flags ? SAFE_FLAG_PART : SAFE_NAME_PART;
+  return parts.length > 0 && parts.every((part) => safe.test(part)) ? parts.join(flags ? " " : ",") : HIDDEN_VALUE;
 }
 
 function collectSwitches(commandLine) {
   const switches = [];
   for (const name of SWITCHES_WITH_VALUE) {
     if (!commandLine.hasSwitch(name)) continue;
-    const value = sanitizeSwitchValue(commandLine.getSwitchValue(name));
+    const value = sanitizeSwitchValue(name, commandLine.getSwitchValue(name));
     switches.push(value ? `--${name}=${value}` : `--${name}`);
   }
   for (const name of SWITCHES_ON_OFF) {

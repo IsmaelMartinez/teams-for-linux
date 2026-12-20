@@ -91,7 +91,7 @@ describe('diagnostics report', () => {
 			'GPU device: 0x8086:0x9a49, driver Mesa 25.1.0',
 			'--ozone-platform=x11',
 			'--disable-gpu',
-			'--js-flags=--max-old-space-size=4096 [1 hidden]',
+			'--js-flags=[value hidden]',
 			'--disable-features=HardwareMediaKeyHandling,UsePortalAccentColor',
 			'Launch options (names only): --minimized --app.url --mqtt.password',
 			'Multi-account: on, 2 profiles',
@@ -183,13 +183,26 @@ describe('summarizeArgs', () => {
 });
 
 describe('sanitizeSwitchValue', () => {
-	it('keeps names and numeric flags and counts everything else as hidden', () => {
-		assert.equal(sanitizeSwitchValue('x11'), 'x11');
-		assert.equal(sanitizeSwitchValue('WebRTCPipeWireCapturer,UseOzonePlatform'), 'WebRTCPipeWireCapturer,UseOzonePlatform');
-		assert.equal(sanitizeSwitchValue('--expose-gc --max-semi-space-size=16'), '--expose-gc --max-semi-space-size=16');
-		assert.equal(sanitizeSwitchValue('--logfile=/home/jane/v8.log'), '[1 hidden]');
-		assert.equal(sanitizeSwitchValue('Foo,Bar:param/x'), 'Foo [1 hidden]');
-		assert.equal(sanitizeSwitchValue(''), '');
+	it('shows a value only when every part of it is safe', () => {
+		assert.equal(sanitizeSwitchValue('ozone-platform', 'x11'), 'x11');
+		assert.equal(sanitizeSwitchValue('enable-features', 'WebRTCPipeWireCapturer,UseOzonePlatform'), 'WebRTCPipeWireCapturer,UseOzonePlatform');
+		assert.equal(sanitizeSwitchValue('js-flags', '--expose-gc --max-semi-space-size=16'), '--expose-gc --max-semi-space-size=16');
+		assert.equal(sanitizeSwitchValue('enable-features', 'Foo,Bar:param/x'), '[value hidden]');
+		assert.equal(sanitizeSwitchValue('ozone-platform', ''), '');
+	});
+
+	it('hides the whole value when a path would split into harmless-looking fragments', () => {
+		for (const value of [
+			'--logfile=/home/jane/v8.log',
+			'--max-old-space-size=4096 --logfile=/home/user/private jane notes/v8.log',
+			'--logfile=/home/user/Clients,jane,Invoices/v8.log',
+			'--expose-gc jane',
+		]) {
+			const shown = sanitizeSwitchValue('js-flags', value);
+			assert.equal(shown, '[value hidden]', value);
+			assert.ok(!shown.includes('jane'));
+		}
+		assert.equal(sanitizeSwitchValue('enable-features', 'Foo,/home/jane,Bar'), '[value hidden]');
 	});
 });
 
