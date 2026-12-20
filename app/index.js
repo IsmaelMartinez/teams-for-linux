@@ -22,6 +22,7 @@ const { allowedChannels } = require("./security/ipcValidator");
 const { installIpcSecurity } = require("./security/ipcSecurity");
 const { installWebviewGuard } = require("./security/webviewGuard");
 const quitGuard = require("./utils/quitGuard");
+const { processCrashes } = require("./diagnostics/processCrashes");
 const { installPermissionHandlers } = require("./security/permissions");
 const { createTrustedPageCheck } = require("./security/trustedPages");
 const { sanitize: sanitizePii } = require("./utils/logSanitizer");
@@ -268,6 +269,7 @@ if (gotTheLock) {
   app.on("ready", handleAppReady);
   app.on("quit", () => console.debug("quit"));
   app.on("render-process-gone", onRenderProcessGone);
+  processCrashes.watch(app);
   app.on("will-quit", async () => {
     console.debug("will-quit");
     teamsStateService?.dispose();
