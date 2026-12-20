@@ -55,6 +55,12 @@ exports.loginService = function loginService(parentWindow, callback) {
     win = null;
   });
 
+  // The dialog is modal and has no frame, so a dead one could not be closed
+  // and would keep blocking the main window.
+  win.webContents.once("render-process-gone", () => {
+    if (win && !win.isDestroyed()) win.close();
+  });
+
   win.loadURL(`file://${__dirname}/login.html`);
 };
 
