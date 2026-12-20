@@ -132,10 +132,10 @@ describe('mainAppWindow wiring of in-app sign-in popups', () => {
     assert.match(fn, /message: `Open \$\{linkOriginForDialog\(url\)\} in your browser or inside Teams for Linux\?`/);
     assert.match(source, /const action = getLinkAction\(details\.url\);/);
     assert.match(fn, /opens with your Microsoft sign-in/);
-    assert.match(fn, /Only allow links you trust/);
-    assert.match(fn, /buttons: \["Open in browser", "Allow", "Deny"\],/);
+    assert.match(fn, /Only open links you trust there/);
+    assert.match(fn, /buttons: \["Open in browser", "Open in Teams", "Deny"\],/);
     assert.match(fn, /defaultId: 0,\s*cancelId: 2,/);
-    assert.match(fn, /If you are " \+\s*"not sure, choose Open in browser\./);
+    assert.match(fn, /If you are not sure, choose Open in browser\./);
   });
 
   it('maps the Ctrl+click dialog buttons to the browser, the app and nothing', () => {

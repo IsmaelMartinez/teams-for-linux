@@ -1475,7 +1475,7 @@ function getLinkAction(url) {
   const action = isControlPressed
     ? dialog.showMessageBoxSync(window, {
         type: "warning",
-        buttons: ["Open in browser", "Allow", "Deny"],
+        buttons: ["Open in browser", "Open in Teams", "Deny"],
         title: "Open URL",
         normalizeAccessKeys: true,
         defaultId: 0,
@@ -1486,9 +1486,9 @@ function getLinkAction(url) {
         // #3364), so the user decides, with that spelled out.
         message: `Open ${linkOriginForDialog(url)} in your browser or inside Teams for Linux?`,
         detail:
-          "The page opens with your Microsoft sign-in, the same one Teams uses, so it can act as " +
-          "you. Only allow links you trust, such as your organisation's sign-in page. If you are " +
-          "not sure, choose Open in browser.",
+          "Inside Teams for Linux, the page opens with your Microsoft sign-in, the same one " +
+          "Teams uses, so it can act as you. Only open links you trust there, such as your " +
+          "organisation's sign-in page. If you are not sure, choose Open in browser.",
       })
     : 0;
 
