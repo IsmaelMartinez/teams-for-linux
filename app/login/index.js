@@ -55,6 +55,17 @@ exports.loginService = function loginService(parentWindow, callback) {
     win = null;
   });
 
+  // The dialog is modal and has no frame, so a dead one could not be closed
+  // and would keep blocking the main window. Cancel the pending challenge so
+  // the request that asked for it does not hang, then close the dialog.
+  win.webContents.once("render-process-gone", () => {
+    activeLoginHandler = null;
+    // The next challenge should open a new dialog, not count as a failed try.
+    if (parentWindow?.webContents) firstLoginTryByWebContents.delete(parentWindow.webContents);
+    callback();
+    if (win && !win.isDestroyed()) win.close();
+  });
+
   win.loadURL(`file://${__dirname}/login.html`);
 };
 

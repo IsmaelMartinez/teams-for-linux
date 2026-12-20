@@ -13,7 +13,7 @@ let ipcOnce;
 
 class FakeView {
 	constructor() {
-		this.webContents = {
+		this.webContents = Object.assign(fakeEmitter(), {
 			destroyed: false,
 			loadFile() {},
 			isDestroyed() {
@@ -22,7 +22,7 @@ class FakeView {
 			destroy() {
 				this.destroyed = true;
 			},
-		};
+		});
 		views.push(this);
 	}
 	setBounds(bounds) {
@@ -138,6 +138,13 @@ describe('StreamSelector bounds and teardown (#2947)', () => {
 		assert.deepStrictEqual(parent.contentView.removed, []);
 		assert.strictEqual((parent.listeners.resize || []).length, 0);
 		assert.strictEqual((parent.contentView.listeners['bounds-changed'] || []).length, 0);
+	});
+
+	it('cancels and removes the picker when its renderer dies', async () => {
+		const { parent, result } = await shown();
+		views[0].webContents.emit('render-process-gone');
+		assert.strictEqual(result(), null);
+		assert.deepStrictEqual(parent.contentView.removed, [views[0]]);
 	});
 
 	it('destroys the picker webContents when the parent closes', async () => {

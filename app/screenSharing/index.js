@@ -43,6 +43,9 @@ class StreamSelector {
       },
     });
 
+    // The picker covers the whole window and only closes through its own page,
+    // so a dead picker would leave Teams hidden behind a blank view: cancel.
+    this.#view.webContents.once("render-process-gone", () => this.#close());
     this.#view.webContents.loadFile(path.join(__dirname, "index.html"));
     this.#parent.contentView.addChildView(this.#view);
 

@@ -23,6 +23,7 @@ const { installIpcSecurity } = require("./security/ipcSecurity");
 const { installWebviewGuard } = require("./security/webviewGuard");
 const quitGuard = require("./utils/quitGuard");
 const { processCrashes } = require("./diagnostics/processCrashes");
+const { createRenderProcessGoneHandler } = require("./utils/renderProcessGone");
 const { installPermissionHandlers } = require("./security/permissions");
 const { createTrustedPageCheck } = require("./security/trustedPages");
 const { sanitize: sanitizePii } = require("./utils/logSanitizer");
@@ -485,12 +486,18 @@ function toFiniteNumber(value, fallback = 0) {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
-// A gone renderer (the Teams PWA) is usually unrecoverable — continuing
-// leaves a blank or unresponsive window, so quit for a clean restart.
+// A gone Teams renderer is usually unrecoverable, so the app quits for a clean
+// restart; a side window's renderer (toast, call monitor, picker) is only
+// logged. See utils/renderProcessGone.js.
 function onRenderProcessGone(event, webContents, details) {
-  quitGuard.markQuitting();
-  console.error(`render-process-gone ${JSON.stringify(details)}`);
-  app.quit();
+  createRenderProcessGoneHandler({ app, quitGuard, isTeamsPage })(event, webContents, details);
+}
+
+// The main window, or a profile view in multi-account mode.
+function isTeamsPage(webContents) {
+  if (profileViewManager?.isPrimaryProfileSurface({ sender: webContents })) return true;
+  const window = mainAppWindow.getWindow();
+  return Boolean(window && !window.isDestroyed() && window.webContents === webContents);
 }
 
 function onAppTerminated() {
