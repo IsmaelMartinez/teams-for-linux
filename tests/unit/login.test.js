@@ -33,6 +33,30 @@ afterEach(() => {
 
 const server = (url, host) => [{ url }, { isProxy: false, host }];
 
+describe('loginService', () => {
+	it('cancels the challenge and closes the dialog when its renderer dies', () => {
+		const windows = [];
+		require.cache[electronPath].exports.BrowserWindow = class extends EventEmitter {
+			constructor() {
+				super();
+				this.webContents = new EventEmitter();
+				this.closed = 0;
+				windows.push(this);
+			}
+			loadURL() {}
+			isDestroyed() { return false; }
+			close() { this.closed += 1; }
+		};
+		delete require.cache[loginPath];
+		login = require(loginPath);
+		const answers = [];
+		login.loginService({}, (...args) => answers.push(args));
+		windows[0].webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+		assert.deepStrictEqual(answers, [[]]);
+		assert.strictEqual(windows[0].closed, 1);
+	});
+});
+
 describe('isExpectedChallenge', () => {
 	it('always answers a proxy', () => {
 		assert.strictEqual(login.isExpectedChallenge({ url: 'http://example.com/' }, { isProxy: true, host: 'proxy.corp.example' }, ['adfs.corp.example']), true);
