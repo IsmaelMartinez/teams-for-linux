@@ -12,6 +12,7 @@
 const os = require("node:os");
 const fs = require("node:fs");
 const { summarizeConfigForLog } = require("../config/configLogSummary");
+const { processCrashes } = require("./processCrashes");
 
 const GPU_INFO_TIMEOUT_MS = 2000;
 
@@ -249,6 +250,7 @@ function readGpuFeatures(app) {
  * @param {NodeJS.ProcessEnv} [deps.env]
  * @param {string[]} [deps.argv]
  * @param {(file: string) => string} [deps.readFile]
+ * @param {{summary: () => object[]}} [deps.crashLog] - child process crashes this run
  */
 async function collectDiagnostics({
   app,
@@ -259,6 +261,7 @@ async function collectDiagnostics({
   env = process.env,
   argv = process.argv.slice(1),
   readFile,
+  crashLog = processCrashes,
 }) {
   return {
     version: app.getVersion(),
@@ -279,6 +282,7 @@ async function collectDiagnostics({
     profileCount,
     uptimeMinutes: Math.round(process.uptime() / 60),
     memory: summarizeMemory(app.getAppMetrics()),
+    processCrashes: crashLog.summary(),
     configFile: configFile === null || configFile === undefined
       ? null
       : summarizeConfigFile(configFile, configOptions),
@@ -308,6 +312,13 @@ function formatMemory(memory) {
   return `${memory.totalMb} MB working set in ${memory.processes} processes (${parts})`;
 }
 
+function formatProcessCrashes(crashes) {
+  if (crashes.length === 0) return "none";
+  return crashes
+    .map(({ type, name, reason, count }) => `${type}${name ? ` (${name})` : ""} ${reason} x${count}`)
+    .join(", ");
+}
+
 function formatMultiAccount(facts) {
   if (!facts.multiAccount) return "off";
   return facts.profileCount === null ? "on" : `on, ${facts.profileCount} profiles`;
@@ -331,6 +342,7 @@ function formatDiagnostics(facts) {
     `Multi-account: ${formatMultiAccount(facts)}`,
     `Running for: ${facts.uptimeMinutes} min`,
     `Memory: ${formatMemory(facts.memory)}`,
+    `Child process crashes this run: ${formatProcessCrashes(facts.processCrashes)}`,
     "Config file (option names; values only where they are on/off or a fixed choice):",
     facts.configFile === null ? "no config.json" : JSON.stringify(facts.configFile, null, 2),
   ];

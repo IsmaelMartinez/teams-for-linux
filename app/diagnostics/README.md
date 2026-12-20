@@ -11,6 +11,7 @@ Builds the report behind **Debug → Copy Diagnostics**: the facts a bug report 
 - A fixed list of Chromium switches, and the names of the launch options
 - Multi-account state and profile count
 - Uptime and the working set per process type from `app.getAppMetrics()`
+- Child processes (GPU, utility services) that crashed during this run, by type, service name and exit reason
 - The options `config.json` sets
 
 ## What it must never hold
@@ -23,6 +24,10 @@ The report is pasted into public issues, so it is built from an allowlist. Nothi
 - Session variables are repeated only when they look like a plain session or desktop name.
 
 When adding a line, keep to that rule: a new fact needs a reason it cannot be personal data. `tests/unit/diagnostics.test.js` feeds the collector addresses, user names and commands and fails if any of them reach the report.
+
+## Child process crashes
+
+`processCrashes.js` listens to Electron's `child-process-gone` event, which nothing else handled, so a GPU process that crashed and restarted left no trace. Each crash is logged as a warning with the process type, exit reason, exit code and Chromium service name, and counted for the report. Normal exits (`clean-exit`) and helpers torn down once the app is quitting are ignored. The page renderers are not covered here: `render-process-gone` in `app/index.js` handles them.
 
 ## Structure
 

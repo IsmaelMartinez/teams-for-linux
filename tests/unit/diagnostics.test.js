@@ -115,6 +115,23 @@ describe('diagnostics report', () => {
 		assert.ok(!report.includes('made-up'));
 	});
 
+	it('lists the child process crashes of this run', async () => {
+		const none = await buildReport({ crashLog: { summary: () => [] } });
+		assert.ok(none.includes('Child process crashes this run: none'));
+		const some = await buildReport({
+			crashLog: {
+				summary: () => [
+					{ type: 'GPU', name: null, reason: 'crashed', count: 2 },
+					{ type: 'Utility', name: 'Audio Service', reason: 'oom', count: 1 },
+				],
+			},
+		});
+		assert.ok(
+			some.includes('Child process crashes this run: GPU crashed x2, Utility (Audio Service) oom x1'),
+			some,
+		);
+	});
+
 	it('is a fenced block so it survives a paste into an issue', async () => {
 		const report = await buildReport();
 		assert.ok(report.startsWith('### Teams for Linux diagnostics\n\n```text\n'));
