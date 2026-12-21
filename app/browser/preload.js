@@ -505,7 +505,10 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "customStickers", path: "./tools/customStickers", ipc: true },
       { name: "dockIconRenderer", path: "./tools/dockIconRenderer", ipc: true },
       { name: "preventDeviceSwitching", path: "./tools/preventDeviceSwitching", ipc: false },
-      { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", ipc: false }
+      { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", ipc: false },
+      // Must stay last: it wraps getUserMedia around the other media tools so
+      // its retry re-enters their constraint patches.
+      { name: "audioDeviceRecovery", path: "./tools/audioDeviceRecovery", ipc: false }
     ];
 
     // An indexed loop over own properties, not for...of or Set.has: page script

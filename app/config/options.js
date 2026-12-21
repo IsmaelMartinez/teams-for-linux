@@ -514,6 +514,7 @@ module.exports = {
           macPerformanceMode: true,
           preventDeviceSwitching: false,
           documentPictureInPicture: true,
+          audioDeviceRecovery: { enabled: false },
         },
         describe:
           "Media settings for microphone, camera, and video. showStatusOnDockIcon: overlay the user presence status on the app icon (the Dock on macOS, the tray icon elsewhere). macPerformanceMode: on macOS, force-enable native hardware/rendering optimizations (Metal ANGLE, GPU rasterization, hardware WebRTC codecs) at startup; defaults to true, set false to opt out without disabling the GPU entirely. preventDeviceSwitching: prevent automatic audio/video device switching by blocking device change notifications. documentPictureInPicture: replace Electron's non-functional Document Picture-in-Picture API so Teams can show its floating call controls (Call Monitor) in a small always-on-top window; defaults to true, set false to fall back to Electron's native (broken) API.",
@@ -601,6 +602,11 @@ module.exports = {
             type: "boolean",
             describe:
               "On macOS, force-enable native hardware/rendering optimizations (Metal ANGLE, GPU rasterization, hardware WebRTC codecs) at startup; set false to opt out without disabling the GPU entirely.",
+          },
+          "audioDeviceRecovery.enabled": {
+            type: "boolean",
+            describe:
+              "On Linux, keep audio working when devices appear or disappear while Teams is running, which Bluetooth headsets do every time PipeWire/PulseAudio switches them between the music (A2DP) and call (HFP) profiles. Checks the device list during calls and while the window has focus, and notifies Teams of changes (Chromium never does this on Linux for Bluetooth devices), waits a moment for a selected microphone or speaker that is missing mid-switch, and uses the system default if it does not come back. Off by default.",
           },
           // preventDeviceSwitching and documentPictureInPicture are documented
           // in the option's `describe` above; see the note in the
