@@ -301,7 +301,7 @@ Both locations sit ahead of `/usr/share/applications` in `XDG_DATA_DIRS`, so the
     *   `pactl list cards` should list a `headset-head-unit` profile for the headset. If only `a2dp-sink` profiles exist, the headset was connected without HFP. On PipeWire check `bluez5.roles` / `bluez5.auto-connect` in your WirePlumber configuration; on PulseAudio check that `module-bluetooth-policy` is loaded.
 
 4.  **Reconnect the headset:**
-    *   Turn the headset off and on again (or `bluetoothctl disconnect` / `connect`). Teams picks the device up within a few seconds without a restart.
+    *   Turn the headset off and on again (or `bluetoothctl disconnect` / `connect`). With `media.audioDeviceRecovery.enabled` on, Teams picks it up within a few seconds during a call or while its window has focus; otherwise as soon as you click back into Teams. No restart needed.
 
 ---
 
