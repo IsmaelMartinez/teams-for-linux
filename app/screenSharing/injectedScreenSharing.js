@@ -190,8 +190,8 @@
       // Delegate picking to the platform's native flow:
       //   X11 / Win / macOS: Chromium calls our setDisplayMediaRequestHandler,
       //     which opens the in-app StreamSelector.
-      //   Wayland with WebRTCPipeWireCapturer: Chromium calls xdg-desktop-portal
-      //     directly (setDisplayMediaRequestHandler is bypassed).
+      //   On Wayland, Chromium opens the xdg-desktop-portal picker for PipeWire
+      //     capture and bypasses setDisplayMediaRequestHandler.
       // Either way we end up here with a single captured MediaStream and avoid
       // the double-picker we used to see on Wayland (#2534).
       return originalGetDisplayMedia(constraints)
