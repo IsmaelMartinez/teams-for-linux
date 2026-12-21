@@ -29,4 +29,11 @@ contextBridge.exposeInMainWorld("profileSwitcherApi", {
     ipcRenderer.on("profile-switcher-unread", (_event, payload) =>
       callback(payload)
     ),
+  // Main pushes { authStateByProfileId } whenever a profile's auth state
+  // changes; entries are only the profiles that need attention ('ok' is
+  // never pushed).
+  onAuthState: (callback) =>
+    ipcRenderer.on("profile-switcher-auth-state", (_event, payload) =>
+      callback(payload)
+    ),
 });

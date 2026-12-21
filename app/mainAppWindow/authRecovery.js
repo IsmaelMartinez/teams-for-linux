@@ -18,7 +18,21 @@
  * under `node --test`.
  */
 
-const { isTrustedAuthSource } = require('../helpers/teamsHosts');
+const {
+  isTrustedAuthSource,
+  isAuthLoginUrl,
+  isTeamsHost,
+} = require('../helpers/teamsHosts');
+
+// Local, because teamsHosts keeps hostnameOf private: only the matchers above
+// are part of its contract.
+function hostnameOfUrl(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
 
 // Always-on auth-failure signatures. MSAL reports an interaction-required error
 // only when a silent token refresh genuinely fails, so it is a reliable signal to
@@ -99,8 +113,21 @@ const RECOVERY_ORIGIN = Object.freeze({
 /** The root window's surface key; every other surface is a profile id. */
 const ROOT_SURFACE = Symbol('root');
 
+// Per-surface auth state exposed to the switcher pill (ADR-020): what a
+// profile needs from the user, so a hidden one that landed on the sign-in
+// page is visible instead of silently broken (#3263 follow-up). Tracked only
+// while auth.reauthRecovery is enabled, and only ever observed through the
+// listener ProfileViewManager installs (multi-account), so every other
+// configuration behaves exactly as before.
+const AUTH_STATE = Object.freeze({
+  OK: 'ok',
+  RECOVERING: 'recovering',
+  NEEDS_SIGN_IN: 'needs-sign-in',
+});
+
 function newSurfaceState() {
   return {
+    authState: AUTH_STATE.OK,
     lastRecoveryAt: 0,
     lastFailureSignalAt: 0,
     lastSignalPersistAt: 0,
@@ -149,6 +176,9 @@ function createAuthRecovery({
   // Multi-account hooks, null while multi-account is off: then every signal
   // belongs to the root window, as it did before profiles existed.
   let profiles = null;
+  // Set by ProfileViewManager through setAuthStateListener (multi-account);
+  // null everywhere else, where there is no switcher to tell.
+  let authStateListener = null;
 
   function stateOf(surface) {
     let state = states.get(surface);
@@ -157,6 +187,60 @@ function createAuthRecovery({
       states.set(surface, state);
     }
     return state;
+  }
+
+  // ── Auth-state exposure (switcher pill, ADR-020) ────────────────────────
+  // Transitions are driven by recover() (recovering) and by navigations
+  // (needs-sign-in on a sign-in page, cleared on the next Teams page). Gated
+  // on the feature flag, so with reauthRecovery off nothing is tracked and
+  // the listener never fires — the flag-off response is byte-identical.
+
+  function setAuthState(surface, authState) {
+    if (!getConfig()?.auth?.reauthRecovery?.enabled) return;
+    const state = stateOf(surface);
+    if (state.authState === authState) return;
+    state.authState = authState;
+    notifyAuthState(surface);
+  }
+
+  // The profile id the pill knows the surface as. The root window maps to
+  // whatever Profile 0 currently is; a profile view is its own id. Null when
+  // Profile 0 does not exist (pre-bootstrap), where the pill has no row yet.
+  function authProfileIdOf(surface) {
+    if (surface === ROOT_SURFACE) {
+      const root = getRootWebContents();
+      return root ? profiles.resolveProfileId(root) : null;
+    }
+    return surface;
+  }
+
+  function notifyAuthState(surface) {
+    if (!authStateListener || !profiles) return;
+    const profileId = authProfileIdOf(surface);
+    if (!profileId) return;
+    try {
+      authStateListener(profileId, stateOf(surface).authState);
+    } catch (error) {
+      console.warn('[AUTH_RECOVERY] Auth state listener failed', {
+        message: error.message,
+      });
+    }
+  }
+
+  // Classifies a committed navigation for the state machine, or null when
+  // the page is neither Teams nor a sign-in page (a federated IdP step):
+  // those leave the state alone, since the journey is not over yet. A
+  // profile's own start URL counts as Teams even when it is a custom tenant
+  // host outside TEAMS_HOSTS.
+  function authStateForNavigation(surface, url) {
+    if (isAuthLoginUrl(url)) return AUTH_STATE.NEEDS_SIGN_IN;
+    const hostname = hostnameOfUrl(url);
+    if (isTeamsHost(hostname)) return AUTH_STATE.OK;
+    const startUrl = startUrlOf(surface);
+    if (startUrl && hostname && hostname === hostnameOfUrl(startUrl)) {
+      return AUTH_STATE.OK;
+    }
+    return null;
   }
 
   // Multi-account only, and never a name or an id: the reader can tell the
@@ -440,6 +524,9 @@ function createAuthRecovery({
     if (deferToCall(surface, origin)) return;
 
     console.info('[AUTH_RECOVERY] Reloading for fresh auth...');
+    // Only now is a reload actually in flight: a defer above or a destroyed
+    // target left the surface alone, and its state must not say recovering.
+    setAuthState(surface, AUTH_STATE.RECOVERING);
     // Fire-and-forget, as main's loadInWindow: the load rejects when the page
     // redirects it (ERR_ABORTED) or the navigation guard cancels a redirect
     // (ERR_FAILED), and the process-wide unhandledRejection handler exits on
@@ -451,16 +538,20 @@ function createAuthRecovery({
   }
 
   /** Clears the surface's mid-call state after it navigated (see below). */
-  function onNavigated(surface) {
+  function onNavigated(surface, url) {
     const state = states.get(surface);
-    if (!state) return;
-    // Page reload (including renderer crash recovery) resets renderer-side call
-    // state (callRegistry.js drops the call itself), so a missed
-    // 'teams-call-disconnected' cannot leave it stuck. A reload also moots any
-    // queued recovery: if the session is still broken, fresh signals will
-    // re-trigger detection.
-    resetMidCallState(state);
-    state.recoveryQueuedForCallEnd = false;
+    if (state) {
+      // Page reload (including renderer crash recovery) resets renderer-side call
+      // state (callRegistry.js drops the call itself), so a missed
+      // 'teams-call-disconnected' cannot leave it stuck. A reload also moots any
+      // queued recovery: if the session is still broken, fresh signals will
+      // re-trigger detection.
+      resetMidCallState(state);
+      state.recoveryQueuedForCallEnd = false;
+    }
+    // Auth-state exposure: only while the feature is on (see setAuthState).
+    const next = authStateForNavigation(surface, url);
+    if (next) setAuthState(surface, next);
   }
 
   return {
@@ -476,6 +567,17 @@ function createAuthRecovery({
      */
     setProfiles(hooks) {
       profiles = hooks ?? null;
+    },
+
+    /**
+     * Registers the observer ProfileViewManager installs (multi-account):
+     * called with (profileId, authState) whenever a surface's auth state
+     * changes, so the switcher pill can flag a hidden profile that landed
+     * on the sign-in page. The callback never fires without multi-account
+     * or while auth.reauthRecovery is off.
+     */
+    setAuthStateListener(listener) {
+      authStateListener = listener ?? null;
     },
 
     /**
@@ -496,7 +598,7 @@ function createAuthRecovery({
         const signal = classify(event.message, event.sourceId);
         if (signal) handleSignal(profileId, signal);
       };
-      const onDidNavigate = () => onNavigated(profileId);
+      const onDidNavigate = (_event, url) => onNavigated(profileId, url);
       webContents.on('console-message', onConsoleMessage);
       webContents.on('did-navigate', onDidNavigate);
       webContents.once('destroyed', () => {

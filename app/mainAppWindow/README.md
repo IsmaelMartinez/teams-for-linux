@@ -159,6 +159,16 @@ surface's webContents and session.
   Profile views keep theirs in memory, since a popup they do not intercept
   still signs in inside the app. A removed profile, or a view that destroyed
   its own webContents, takes its state with it.
+- **Auth state for the switcher (ADR-020).** Each surface's auth state
+  (`ok` / `recovering` / `needs-sign-in`) is tracked while the feature is on:
+  a recovery sets `recovering`, a committed navigation to a Microsoft
+  sign-in page sets `needs-sign-in`, and the next Teams navigation (or the
+  profile's own start URL) clears it back to `ok`. `index.js` exposes it via
+  `setAuthRecoveryAuthStateListener`; with multi-account on,
+  `ProfileViewManager.updateSwitcherAuthState` forwards it to the switcher
+  pill, which marks the row and lights the pill dot for a hidden profile on
+  the sign-in page. With either flag off, no listener is installed and no
+  state is tracked.
 - **Mid-call prompt.** Parented to the root window; with multi-account it
   names the profile ("Teams needs you to sign in again to Work."). Profile
   names and ids are never logged; logs only carry `{ isRoot }` with

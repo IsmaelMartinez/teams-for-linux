@@ -153,14 +153,15 @@ function build({ reauth = true } = {}) {
 
 // Multi-account: the root window is Profile 0 ('p0'); `addView` creates a
 // profile view registered with the same owner map ProfileViewManager keeps.
-function withProfiles(h, { rootProfileId = 'p0' } = {}) {
+// `startUrl` overrides every surface's start URL (a custom tenant host).
+function withProfiles(h, { rootProfileId = 'p0', startUrl } = {}) {
   const owner = new Map();
   if (rootProfileId) owner.set(h.root.id, rootProfileId);
   const names = { p0: 'Work', pa: 'Client A', pb: 'Client B' };
   h.multiAccount = true;
   h.recovery.setProfiles({
     resolveProfileId: (wc) => owner.get(wc?.id) ?? null,
-    getStartUrl: (wc) => `${TEAMS_URL}/?start=${owner.get(wc?.id)}`,
+    getStartUrl: (wc) => startUrl ?? `${TEAMS_URL}/?start=${owner.get(wc?.id)}`,
     getProfileName: (id) => names[id] ?? null,
   });
   h.owner = owner;
@@ -823,5 +824,148 @@ describe('auth recovery reload failures', () => {
     for (const line of lines) {
       assert.ok(!line.includes('start=pb') && !line.includes("loading '"), line);
     }
+  });
+});
+
+// The switcher pill (ADR-020) shows when a hidden profile needs the user to
+// sign in again: authRecovery exposes its per-surface state to
+// ProfileViewManager, which pushes it to the pill. Transitions: recovering
+// while a clear-and-reload runs, needs-sign-in once the surface lands on a
+// sign-in page, ok (cleared) on the next Teams navigation. Only tracked when
+// auth.reauthRecovery is on; a listener-less run (no multi-account) stays silent.
+describe('auth state exposure for the switcher (ADR-020)', () => {
+  const LOGIN_URL = 'https://login.microsoftonline.com/common/oauth2/authorize';
+
+  function withAuthStates(h) {
+    h.authStates = [];
+    h.recovery.setAuthStateListener((profileId, authState) =>
+      h.authStates.push({ profileId, authState })
+    );
+    return h;
+  }
+
+  it('reports recovering while the reload runs, then needs-sign-in on the sign-in page', async () => {
+    const h = withAuthStates(withProfiles(build()));
+    const b = h.addView('pb');
+    h.recovery.onRendererError(RELIABLE, undefined, b);
+    await h.runPending();
+
+    assert.deepStrictEqual(h.authStates, [
+      { profileId: 'pb', authState: 'recovering' },
+    ]);
+    b.emit('did-navigate', {}, LOGIN_URL);
+    assert.deepStrictEqual(h.authStates.at(-1), {
+      profileId: 'pb',
+      authState: 'needs-sign-in',
+    });
+  });
+
+  it('clears recovering when the reload lands on Teams (the session recovered)', async () => {
+    const h = withAuthStates(withProfiles(build()));
+    const b = h.addView('pb');
+    h.recovery.onRendererError(RELIABLE, undefined, b);
+    await h.runPending();
+    assert.deepStrictEqual(h.authStates, [
+      { profileId: 'pb', authState: 'recovering' },
+    ]);
+    b.emit('did-navigate', {}, TEAMS_URL);
+    assert.deepStrictEqual(h.authStates.at(-1), {
+      profileId: 'pb',
+      authState: 'ok',
+    });
+  });
+
+  it('a recovery deferred by a call sets no recovering state', async () => {
+    const h = withAuthStates(withProfiles(build()));
+    const b = h.addView('pb');
+    // A call starts between the signal and the scheduled recovery: the user
+    // is asked instead of a reload, so no recovering is ever reported.
+    h.recovery.onRendererError(RELIABLE, undefined, b);
+    h.callStart(b);
+    await h.runPending();
+    assert.deepStrictEqual(h.authStates, []);
+
+    // Same when the call starts during the cookie clean: the reload is
+    // skipped, so the state must not say recovering either.
+    h.callEnd(b);
+    h.onForceClean = () => h.callStart(b);
+    h.recovery.onRendererError(RELIABLE, undefined, b);
+    await h.runPending();
+    assert.deepStrictEqual(h.authStates, []);
+  });
+
+  it('clears the flag on the next Teams navigation', () => {
+    const h = withAuthStates(withProfiles(build()));
+    const b = h.addView('pb');
+    b.emit('did-navigate', {}, LOGIN_URL);
+    assert.deepStrictEqual(h.authStates, [
+      { profileId: 'pb', authState: 'needs-sign-in' },
+    ]);
+    b.emit('did-navigate', {}, TEAMS_URL);
+    assert.deepStrictEqual(h.authStates.at(-1), {
+      profileId: 'pb',
+      authState: 'ok',
+    });
+  });
+
+  it('flags a profile that lands on the sign-in page with no recovery involved', () => {
+    const h = withAuthStates(withProfiles(build()));
+    const b = h.addView('pb');
+    b.emit('did-navigate', {}, LOGIN_URL);
+    assert.deepStrictEqual(h.authStates, [
+      { profileId: 'pb', authState: 'needs-sign-in' },
+    ]);
+  });
+
+  it("clears on the profile's own start URL, even when it is not a Teams host", () => {
+    const h = withAuthStates(
+      withProfiles(build(), { startUrl: 'https://tenant.example.com/app' })
+    );
+    const b = h.addView('pb');
+    b.emit('did-navigate', {}, LOGIN_URL);
+    assert.deepStrictEqual(h.authStates.at(-1), {
+      profileId: 'pb',
+      authState: 'needs-sign-in',
+    });
+    b.emit('did-navigate', {}, 'https://tenant.example.com/app/home');
+    assert.deepStrictEqual(h.authStates.at(-1), {
+      profileId: 'pb',
+      authState: 'ok',
+    });
+  });
+
+  it('maps the root window to Profile 0', () => {
+    const h = withAuthStates(withProfiles(build()));
+    h.addView('pb');
+    h.recovery.onNavigated(h.recovery.ROOT_SURFACE, LOGIN_URL);
+    assert.deepStrictEqual(h.authStates, [
+      { profileId: 'p0', authState: 'needs-sign-in' },
+    ]);
+  });
+
+  it('a navigation to an unrelated page (a federated IdP) leaves the state alone', () => {
+    const h = withAuthStates(withProfiles(build()));
+    const b = h.addView('pb');
+    b.emit('did-navigate', {}, LOGIN_URL);
+    b.emit('did-navigate', {}, 'https://adfs.corp.example/adfs/ls/');
+    assert.deepStrictEqual(h.authStates, [
+      { profileId: 'pb', authState: 'needs-sign-in' },
+    ]);
+  });
+
+  it('notifies only on a change: a Teams landing while ok stays silent', () => {
+    const h = withAuthStates(withProfiles(build()));
+    const b = h.addView('pb');
+    b.emit('did-navigate', {}, TEAMS_URL);
+    assert.deepStrictEqual(h.authStates, []);
+  });
+
+  it('tracks nothing with auth.reauthRecovery off', async () => {
+    const h = withAuthStates(withProfiles(build({ reauth: false })));
+    const b = h.addView('pb');
+    b.emit('did-navigate', {}, LOGIN_URL);
+    h.recovery.onNavigated(h.recovery.ROOT_SURFACE, LOGIN_URL);
+    await h.runPending();
+    assert.deepStrictEqual(h.authStates, []);
   });
 });

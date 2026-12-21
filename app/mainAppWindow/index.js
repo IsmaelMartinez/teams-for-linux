@@ -671,8 +671,8 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   // authRecovery.onNavigated drops the root's mid-call state and any queued
   // recovery. Each profile view does the same for itself
   // (authRecovery.addProfileView).
-  window.webContents.on('did-navigate', () => {
-    authRecovery.onNavigated(authRecovery.ROOT_SURFACE);
+  window.webContents.on('did-navigate', (_event, url) => {
+    authRecovery.onNavigated(authRecovery.ROOT_SURFACE, url);
     // The root window moved on: a link still waiting, or released and not yet
     // opened, for the root would land on top of wherever this navigation went.
     // One held for a profile's view is unaffected (and that profile's call
@@ -807,6 +807,10 @@ exports.notifyRendererError = function (message, filename, sender) {
  * @param {{resolveProfileId: Function, getStartUrl: Function, getProfileName: Function}} hooks
  */
 exports.setAuthRecoveryProfiles = authRecovery.setProfiles;
+
+// Auth-state exposure for the switcher pill (multi-account only): the listener
+// receives (profileId, authState) whenever a surface's auth state changes.
+exports.setAuthRecoveryAuthStateListener = authRecovery.setAuthStateListener;
 
 /**
  * Multi-account: ProfileViewManager calls this for every profile view it
