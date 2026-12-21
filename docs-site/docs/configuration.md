@@ -326,15 +326,10 @@ rm /tmp/teams-for-linux-idle-state-$USER
 
 The state file is automatically cleaned up when the app exits.
 
-:::note Requires `idleDetection.setAwayOnIdle`
-The state file only controls what the app *believes* the system idle state is. Presence is
-still only changed when `idleDetection.setAwayOnIdle` is `true`, so set both:
-
-```json
-{
-  "idleDetection": { "setAwayOnIdle": true, "forceState": true }
-}
-```
+:::note `idleDetection.setAwayOnIdle` is not needed
+`active` and `inactive` in the state file are passed on to Teams whether or not
+`idleDetection.setAwayOnIdle` is on. That option matters when the file is absent and the app
+detects a locked screen: Teams is told you are idle when it is `true`, and active when it is `false`.
 :::
 
 #### Driving the state file automatically (Wayland)
