@@ -112,11 +112,14 @@ body {
 }
 
 /* --- Dropdown (opens upward from the pill) --- */
+/* 320px: roomy enough that a pinned row with unread, a sign-in badge and a
+   shortcut hint still leaves the profile name visible (not just an ellipsis). */
 .dropdown {
   position: fixed;
   left: 8px;
   bottom: 56px;
-  width: 260px;
+  width: 320px;
+  max-width: calc(100vw - 16px);
   max-height: calc(100vh - 72px);
   overflow-y: auto;
   background: #fff;

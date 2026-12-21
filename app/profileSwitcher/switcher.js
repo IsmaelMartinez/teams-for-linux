@@ -50,6 +50,27 @@ function needsSignIn(profileId) {
   return authStateByProfileId[profileId] === "needs-sign-in";
 }
 
+// Sign-in and unread status badges, appended after the name. Kept out of
+// renderList to hold its cognitive complexity under SonarCloud's threshold.
+function appendStatusBadges(row, profile) {
+  // Marked even when active: the sign-in page is on screen, and the badge
+  // explains why that profile looks broken.
+  if (needsSignIn(profile.id)) {
+    const badge = document.createElement("span");
+    badge.className = "signin-badge";
+    badge.textContent = "Sign-in needed";
+    row.append(badge);
+  }
+  const unread = unreadFor(profile.id);
+  if (unread > 0) {
+    const badge = document.createElement("span");
+    badge.className = "unread-badge";
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.setAttribute("aria-label", `${unread} unread`);
+    row.append(badge);
+  }
+}
+
 function renderPill() {
   const active = activeProfile();
   paintAvatar(pillAvatar, active);
@@ -95,22 +116,7 @@ function renderList() {
     name.textContent = profile.name;
 
     row.append(avatar, name);
-    // Marked even when active: the sign-in page is on screen, and the badge
-    // explains why that profile looks broken.
-    if (needsSignIn(profile.id)) {
-      const badge = document.createElement("span");
-      badge.className = "signin-badge";
-      badge.textContent = "Sign-in needed";
-      row.append(badge);
-    }
-    const unread = unreadFor(profile.id);
-    if (unread > 0) {
-      const badge = document.createElement("span");
-      badge.className = "unread-badge";
-      badge.textContent = unread > 99 ? "99+" : String(unread);
-      badge.setAttribute("aria-label", `${unread} unread`);
-      row.append(badge);
-    }
+    appendStatusBadges(row, profile);
     // Matches the accelerator scheme in app/menus/profilesMenu.js: pinned
     // profiles get Ctrl+Alt+<slot>, slotted by list order. Only advertised
     // when the chord can actually fire (per-window menus don't exist on
