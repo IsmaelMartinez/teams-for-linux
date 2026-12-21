@@ -14,7 +14,6 @@ const login = require("../login");
 const customCSS = require("../customCSS");
 const Menus = require("../menus");
 const { SpellCheckProvider } = require("../spellCheckProvider");
-const { writeStoredOption } = require("../config/renames");
 const { execFile } = require("node:child_process");
 const TrayIconChooser = require("../browser/tools/trayIconChooser");
 require("../appConfiguration");
@@ -97,7 +96,8 @@ function setupScreenSharing(selectedSource) {
 // `loadTargetWebContents` — the originating profile view — never the root
 // window, which is a different profile. Profile views previously had no
 // handler at all; see profileWindowOpenPolicy.js for what is deliberately
-// still left on Electron's default and why.
+// still left on Electron's default and why. Popups on untrusted sites open in
+// the default browser instead of sharing the profile's session.
 function bindWindowOpenHandler(targetWebContents, loadTargetWebContents, activate) {
   installProfileWindowOpenHandler(targetWebContents, {
     config,
@@ -105,6 +105,9 @@ function bindWindowOpenHandler(targetWebContents, loadTargetWebContents, activat
     activate,
     allowsLoad: (url) => navigationGuard.allowsLoad(url),
     interceptAuthPopup: (url) => interceptProfileAuthPopup(loadTargetWebContents, url),
+    isTrustedLink: sharesTeamsSession,
+    openExternally: (url) => openInBrowser({ url }),
+    onBlocked: showBlockedNavigationDialog,
   });
 }
 
@@ -449,10 +452,10 @@ let deepLinkUrlResolver = null;
 let deepLinkTargetedHook = null;
 function getDeepLinkTeamsUrl(webContents) {
   try {
-    return deepLinkUrlResolver?.(webContents) || config.url;
+    return deepLinkUrlResolver?.(webContents) || config.app.url;
   } catch {
     console.debug('[DEEPLINK] profile URL lookup failed, using the configured URL');
-    return config.url;
+    return config.app.url;
   }
 }
 
@@ -475,7 +478,7 @@ const { open: openDeepLink, deferred: deferredDeepLink } = createDeepLinkOpener(
 // anything it cannot classify, so the failure is handled here. Only the error
 // code is logged: the message carries the URL.
 function loadInWindow(url) {
-  window.loadURL(url, { userAgent: config.chromeUserAgent }).catch((error) => {
+  window.loadURL(url, { userAgent: config.platform.chromeUserAgent }).catch((error) => {
     console.debug("[WINDOW] Navigation interrupted", { code: error?.code ?? error?.errno });
   });
 }
@@ -499,7 +502,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
     await intune.initSso(intuneUser);
   }
 
-  if (config.trayIconEnabled) {
+  if (config.tray.enabled) {
     iconChooser = new TrayIconChooser(config);
 
     if (isMac) {
@@ -507,8 +510,8 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
 
       // macOS requires >=128x128 for the dock; use the 256x256 asset by default.
       const DEFAULT_MACOS_DOCK_ICON = "assets/icons/icon-256x256.png";
-      const dockIconPath = config.appIcon && config.appIcon.trim() !== ""
-        ? config.appIcon
+      const dockIconPath = config.tray.icon && config.tray.icon.trim() !== ""
+        ? config.tray.icon
         : path.join(config.appPath, DEFAULT_MACOS_DOCK_ICON);
 
       const icon = nativeImage.createFromPath(dockIconPath);
@@ -673,8 +676,8 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
 
   login.handleLoginDialogTry(
     window,
-    config.ssoBasicAuthUser,
-    config.ssoBasicAuthPasswordCommand,
+    config.auth.basic.user,
+    config.auth.basic.passwordCommand,
     config.auth?.basic?.hosts,
   );
 
@@ -773,7 +776,7 @@ exports.setDeepLinkActivator = function setDeepLinkActivator(activate) {
 };
 
 function onSpellCheckerLanguageChanged(languages) {
-  writeStoredOption(appConfig.legacyConfigStore, "spellCheckerLanguages", languages);
+  appConfig.legacyConfigStore.set("platform.spellCheckerLanguages", languages);
 }
 
 let allowFurtherRequests = true;
@@ -881,14 +884,14 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
 };
 
 function applyAppConfiguration(config, window) {
-  applySpellCheckerConfiguration(config.spellCheckerLanguages, window);
+  applySpellCheckerConfiguration(config.platform.spellCheckerLanguages, window);
 
-  const certPath = config.clientCertPath;
+  const certPath = config.auth.clientCertificate.path;
   if (certPath) {
     app.importCertificate(
       {
         certificate: certPath,
-        password: config.clientCertPassword || "",
+        password: config.auth.clientCertificate.password || "",
       },
       (result) => {
         console.info(
@@ -897,15 +900,15 @@ function applyAppConfiguration(config, window) {
       }
     );
   }
-  window.webContents.setUserAgent(config.chromeUserAgent);
+  window.webContents.setUserAgent(config.platform.chromeUserAgent);
 
-  if (!config.minimized) {
+  if (!config.window.minimized) {
     window.show();
   } else {
     window.hide();
   }
 
-  if (config.webDebug) {
+  if (config.development.webDebug) {
     window.openDevTools();
   }
 }
@@ -938,7 +941,7 @@ function onDidFinishLoad() {
     return;
   }
 
-  if (reloadIfSignedOut(window.webContents, config.url, config.chromeUserAgent)) {
+  if (reloadIfSignedOut(window.webContents, config.app.url, config.platform.chromeUserAgent)) {
     return;
   }
 
@@ -985,7 +988,7 @@ function injectScreenSharingLogic(webContents) {
 }
 
 function initSystemThemeFollow(config) {
-  if (config.followSystemTheme) {
+  if (config.appearance.followSystemTheme) {
     nativeTheme.on("updated", () => {
       window.webContents.send(
         "system-theme-changed",
@@ -1201,8 +1204,8 @@ function onNewWindow(details) {
     console.info('[WINDOW_OPEN] Auth-related popup', { origin });
   }
 
-  if (new RegExp(config.meetupJoinRegEx).test(details.url)) {
-    if (config.onNewWindowOpenMeetupJoinUrlInApp && navigationGuard.allowsLoad(details.url)) {
+  if (new RegExp(config.urlHandling.meetupJoinRegEx).test(details.url)) {
+    if (config.urlHandling.openMeetupJoinInApp && navigationGuard.allowsLoad(details.url)) {
       loadInWindow(details.url);
     }
     return { action: "deny" };
@@ -1237,10 +1240,10 @@ function onNewWindow(details) {
 // title untouched.
 function formatWindowTitle(title) {
   const defaultTitle = "Microsoft Teams";
-  if (!config.appTitle || config.appTitle === defaultTitle) return title;
+  if (!config.app.title || config.app.title === defaultTitle) return title;
   return title.endsWith(defaultTitle)
-    ? title.slice(0, -defaultTitle.length) + config.appTitle
-    : `${title} - ${config.appTitle}`;
+    ? title.slice(0, -defaultTitle.length) + config.app.title
+    : `${title} - ${config.app.title}`;
 }
 
 function onPageTitleUpdated(event, title) {
@@ -1397,7 +1400,7 @@ function onBeforeInput(event, input) {
 
 function secureOpenLink(details) {
   console.debug('[LINK] Requesting to open external link');
-  const action = getLinkAction();
+  const action = getLinkAction(details.url);
 
   if (action === 0) {
     openInBrowser(details);
@@ -1418,6 +1421,13 @@ function secureOpenLink(details) {
   return returnValue;
 }
 
+// Sign-in hosts, Teams itself and the sites the user trusted through
+// urlHandling.navigationLock.extraOrigins (or the other trusted-site options),
+// which is where a federated identity provider outside Microsoft belongs.
+function sharesTeamsSession(url) {
+  return isInAppSignInUrl(url) || navigationGuard.isTrustedDestination(url);
+}
+
 function openInBrowser(details) {
   // The page chooses this URL, and the OS runs whatever is registered for its
   // scheme, so only the schemes in helpers/externalUrl.js leave the app.
@@ -1426,7 +1436,7 @@ function openInBrowser(details) {
     console.warn("[LINK] Refused to open a link with an unsupported scheme", { scheme });
     return;
   }
-  if (config.defaultURLHandler.trim() === "") {
+  if (config.urlHandling.defaultHandler.trim() === "") {
     // A scheme with no handling app rejects; uncaught, that reaches the
     // process-wide unhandledRejection handler and exits the app.
     // Only the scheme is logged: the OS error message can echo the URL.
@@ -1435,7 +1445,7 @@ function openInBrowser(details) {
     });
   } else {
     execFile(
-      config.defaultURLHandler.trim(),
+      config.urlHandling.defaultHandler.trim(),
       [details.url],
       openInBrowserErrorHandler
     );
@@ -1450,18 +1460,36 @@ function openInBrowserErrorHandler(error) {
   }
 }
 
-function getLinkAction() {
+// The origin only: no path or query string, which may carry tokens, and no
+// user:password@ part, which can make a link look like another site.
+function linkOriginForDialog(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.origin === "null" ? `a ${parsed.protocol} link` : parsed.origin;
+  } catch {
+    return "an unreadable link";
+  }
+}
+
+function getLinkAction(url) {
   const action = isControlPressed
     ? dialog.showMessageBoxSync(window, {
         type: "warning",
-        buttons: ["Allow", "Deny"],
+        buttons: ["Open in browser", "Open in Teams", "Deny"],
         title: "Open URL",
         normalizeAccessKeys: true,
-        defaultId: 1,
-        cancelId: 1,
-        message:
-          "This will open the URL in the application context. If this is for SSO, click Allow otherwise Deny.",
-      }) + 1
+        defaultId: 0,
+        cancelId: 2,
+        // A window.open child always shares the Teams session, so the page
+        // runs with the Microsoft sign-in. Opening it in a separate session
+        // broke single sign-on to third-party sites (GHSA-6qcf-jcxp-6pcq,
+        // #3364), so the user decides, with that spelled out.
+        message: `Open ${linkOriginForDialog(url)} in your browser or inside Teams for Linux?`,
+        detail:
+          "Inside Teams for Linux, the page opens with your Microsoft sign-in, the same one " +
+          "Teams uses, so it can act as you. Only open links you trust there, such as your " +
+          "organisation's sign-in page. If you are not sure, choose Open in browser.",
+      })
     : 0;
 
   isControlPressed = false;

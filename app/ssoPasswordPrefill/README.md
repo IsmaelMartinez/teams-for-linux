@@ -6,7 +6,7 @@ frequently: fills the email (static value) and password (from a command),
 optionally advances each step, and optionally picks an MFA method.
 
 This is different from [`app/login/`](../login/README.md), which handles the
-native HTTP Basic/NTLM dialog (`ssoBasicAuthPasswordCommand`). This module never
+native HTTP Basic/NTLM dialog (`auth.basic.passwordCommand`). This module never
 touches that dialog; it only fills the browser login form.
 
 ## How it works

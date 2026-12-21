@@ -1,7 +1,7 @@
 'use strict';
 
 // Drives the real loader in app/config/index.js (real yargs, real options.js)
-// with Electron and the file logger stubbed, so the projection, the per-source
+// with Electron and the file logger stubbed, so canonical resolution, per-source
 // presence checks and the startup warning are tested together, the way the
 // app runs them.
 
@@ -65,7 +65,7 @@ function load({ file, args = [], env = {} } = {}) {
 }
 
 const deprecationWarnings = (config) =>
-	(config.warnings || []).filter((w) => /configuration options? (is|are) deprecated/.test(w));
+	(config.warnings || []).filter((w) => /removed configuration options? (is|are) ignored/.test(w));
 
 describe('startup deprecation warning reaches the modal', () => {
 	it('appends one aggregated, sorted message to config.warnings', () => {
@@ -74,7 +74,7 @@ describe('startup deprecation warning reaches the modal', () => {
 		assert.strictEqual(warnings.length, 1);
 		const names = [...warnings[0].matchAll(/^ {2}- (\w+)/gm)].map((m) => m[1]);
 		assert.deepStrictEqual(names, ['appTitle', 'url', 'webDebug']);
-		assert.match(warnings[0], /stop working in 2\.36\.0/);
+		assert.match(warnings[0], /ignored in this version/);
 		assert.match(warnings[0], /Show Updated Config… \(in the tray icon menu or the menu bar under Settings \(press Alt to show it\)\)/);
 	});
 
@@ -117,77 +117,78 @@ describe('startup deprecation warning covers flags and environment variables', (
 	});
 });
 
-describe('nested names from flags and environment variables reach the flat key', () => {
-	it('projects a nested name from the command line', () => {
-		assert.strictEqual(load({ args: ['--app.partition=nopersist'] }).partition, 'nopersist');
+describe('nested names from flags and environment variables reach runtime config', () => {
+	it('resolves a nested name from the command line', () => {
+		assert.strictEqual(load({ args: ['--app.partition=nopersist'] }).app.partition, 'nopersist');
 	});
 
-	it('projects a nested name from the environment', () => {
-		assert.strictEqual(load({ env: { APP__PARTITION: 'nopersist' } }).partition, 'nopersist');
+	it('resolves a nested name from the environment', () => {
+		assert.strictEqual(load({ env: { APP__PARTITION: 'nopersist' } }).app.partition, 'nopersist');
 	});
 
 	// A string "false" would be truthy; it must arrive as the boolean, as the
 	// flat --frame=false does.
 	it('coerces a nested boolean from either source like the flat option', () => {
-		assert.strictEqual(load({ args: ['--window.frame=false'] }).frame, false);
-		assert.strictEqual(load({ env: { WINDOW__FRAME: 'false' } }).frame, false);
+		assert.strictEqual(load({ args: ['--window.frame=false'] }).window.frame, false);
+		assert.strictEqual(load({ env: { WINDOW__FRAME: 'false' } }).window.frame, false);
 	});
 
 	it('wraps a nested array leaf from the command line like the flat option', () => {
 		const config = load({ args: ['--platform.spellCheckerLanguages=en-GB'] });
-		assert.deepStrictEqual(config.spellCheckerLanguages, ['en-GB']);
+		assert.deepStrictEqual(config.platform.spellCheckerLanguages, ['en-GB']);
 	});
 
 	// app/index.js re-reads the menu toggles from config.json at app-ready and
 	// skips these names, so the command line and environment keep winning.
 	it('records options set on the command line or in the environment, not the file', () => {
 		const config = load({
-			file: { notifications: { enabled: true }, appIcon: '/file.png' },
+			file: { notifications: { enabled: true }, tray: { icon: '/file.png' } },
 			args: ['--notifications.enabled=false'],
-			env: { DEFAULT_NOTIFICATION_URGENCY: 'critical' },
+			env: { NOTIFICATIONS__URGENCY: 'critical' },
 		});
-		assert.strictEqual(config.disableNotifications, true);
-		assert.ok(config.optionsSetOutsideConfigFile.includes('disableNotifications'));
-		assert.ok(config.optionsSetOutsideConfigFile.includes('defaultNotificationUrgency'));
-		assert.ok(!config.optionsSetOutsideConfigFile.includes('appIcon'));
+		assert.strictEqual(config.notifications.enabled, false);
+		assert.ok(config.optionsSetOutsideConfigFile.includes('notifications.enabled'));
+		assert.ok(config.optionsSetOutsideConfigFile.includes('notifications.urgency'));
+		assert.ok(!config.optionsSetOutsideConfigFile.includes('tray.icon'));
 	});
 
 	it('counts a nested disableGpu from the command line as explicitly set', () => {
 		const config = load({ args: ['--performance.disableGpu=false'] });
-		assert.strictEqual(config.disableGpu, false);
+		assert.strictEqual(config.performance.disableGpu, false);
 		assert.strictEqual(config.disableGpuExplicitlySet, true);
 	});
 });
 
 describe('precedence across sources at startup', () => {
-	it('keeps the config file rule: nested beats flat', () => {
+	it('ignores flat names even when a nested value is present', () => {
 		const config = load({ file: { partition: 'flat', app: { partition: 'nested' } } });
-		assert.strictEqual(config.partition, 'nested');
+		assert.strictEqual(config.app.partition, 'nested');
 	});
 
-	it('lets a command-line flat name beat a nested name in the config file', () => {
+	it('ignores a command-line flat name instead of overriding canonical config', () => {
 		const config = load({ file: { app: { partition: 'file' } }, args: ['--partition=cli'] });
-		assert.strictEqual(config.partition, 'cli');
+		assert.strictEqual(config.app.partition, 'file');
+		assert.ok(!Object.hasOwn(config, 'partition'));
 	});
 
 	it('lets a command-line nested name beat a flat name in the config file', () => {
 		const config = load({ file: { partition: 'file' }, args: ['--app.partition=cli'] });
-		assert.strictEqual(config.partition, 'cli');
+		assert.strictEqual(config.app.partition, 'cli');
 	});
 
 	it('lets an environment nested name beat a nested name in the config file', () => {
 		const config = load({ file: { app: { partition: 'file' } }, env: { APP__PARTITION: 'env' } });
-		assert.strictEqual(config.partition, 'env');
+		assert.strictEqual(config.app.partition, 'env');
 	});
 
-	it('lets a command-line flat name beat an environment nested name', () => {
+	it('ignores a command-line flat name instead of overriding canonical environment config', () => {
 		const config = load({ args: ['--partition=cli'], env: { APP__PARTITION: 'env' } });
-		assert.strictEqual(config.partition, 'cli');
+		assert.strictEqual(config.app.partition, 'env');
 	});
 
 	it('lets a command-line nested name beat an environment flat name', () => {
 		const config = load({ args: ['--app.partition=cli'], env: { PARTITION: 'env' } });
-		assert.strictEqual(config.partition, 'cli');
+		assert.strictEqual(config.app.partition, 'cli');
 	});
 });
 
@@ -200,7 +201,7 @@ describe('Chromium switch aliases at startup', () => {
 		for (const args of [['--disable-gpu'], ['--disable-gpu=true'], ['--disable-gpu', 'true']]) {
 			const config = load({ args });
 			assert.deepStrictEqual(gpuLine(config), [], args.join(' '));
-			assert.strictEqual(config.disableGpu, true);
+			assert.strictEqual(config.performance.disableGpu, true);
 			assert.strictEqual(config.disableGpuExplicitlySet, true);
 		}
 	});
@@ -222,7 +223,33 @@ describe('Chromium switch aliases at startup', () => {
 		const config = load({
 			args: ['--proxy-server', 'localhost:3128', '--auth-server-whitelist=*.example.invalid'],
 		});
-		assert.strictEqual(config.proxyServer, 'localhost:3128');
-		assert.strictEqual(config.authServerWhitelist, '*.example.invalid');
+		assert.strictEqual(config.network.proxyServer, 'localhost:3128');
+		assert.strictEqual(config.auth.serverWhitelist, '*.example.invalid');
 	});
+});
+
+it('does not apply legacy names from files, flags or environment', () => {
+	const config = load({
+		file: { disableBadgeCount: true },
+		args: ['--disableGpu'],
+		env: { WEB_DEBUG: 'true' },
+	});
+	assert.strictEqual(config.notifications.badgeCountEnabled, true);
+	assert.strictEqual(config.performance.disableGpu, false);
+	assert.strictEqual(config.disableGpuExplicitlySet, false);
+	assert.strictEqual(config.development.webDebug, false);
+	for (const key of ['disableBadgeCount', 'disableGpu', 'webDebug']) {
+		assert.ok(!Object.hasOwn(config, key), key);
+	}
+});
+
+it('preserves canonical siblings from lower-precedence sources', () => {
+	const config = load({
+		file: { window: { frame: true, menubar: 'hidden' } },
+		env: { WINDOW__FRAME: 'true', WINDOW__MINIMIZED: 'true' },
+		args: ['--window.frame=false'],
+	});
+	assert.strictEqual(config.window.frame, false);
+	assert.strictEqual(config.window.menubar, 'hidden');
+	assert.strictEqual(config.window.minimized, true);
 });

@@ -1,3 +1,5 @@
+"use strict";
+
 const { nativeImage } = require("electron");
 const os = require("node:os");
 const path = require("node:path");
@@ -18,12 +20,12 @@ class TrayIconChooser {
     this.config = config;
   }
   getFile() {
-    if (this.config.appIcon?.trim()) {
-      return this.config.appIcon;
+    if (this.config.tray.icon?.trim()) {
+      return this.config.tray.icon;
     }
     return path.join(
       iconFolder,
-      icons[`icon_${this.config.appIconType}_${isMac ? 16 : 96}`],
+      icons[`icon_${this.config.tray.iconType}_${isMac ? 16 : 96}`],
     );
   }
 

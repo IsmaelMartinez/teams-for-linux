@@ -54,7 +54,7 @@ class Zoom {
 }
 
 function restoreZoomLevelInternal(config) {
-  ipcRenderer.invoke("get-zoom-level", config.partition).then((zoomLevel) => {
+  ipcRenderer.invoke("get-zoom-level", config.app.partition).then((zoomLevel) => {
     webFrame.setZoomLevel(zoomLevel);
   });
 }
@@ -71,7 +71,7 @@ function setNextZoomLevel(keyName, config) {
   if (zoomLevel < zoomMin || zoomLevel > zoomMax) return;
   webFrame.setZoomLevel(zoomLevel);
   ipcRenderer.invoke("save-zoom-level", {
-    partition: config.partition,
+    partition: config.app.partition,
     zoomLevel: webFrame.getZoomLevel(),
   });
 }

@@ -86,8 +86,8 @@ function build({ reauth = true } = {}) {
     promptResponse: 2,
     root: new FakeWebContents(),
     config: {
-      url: TEAMS_URL,
-      chromeUserAgent: 'UA',
+      app: { url: TEAMS_URL },
+      platform: { chromeUserAgent: 'UA' },
       auth: { reauthRecovery: { enabled: reauth } },
     },
   };

@@ -98,6 +98,7 @@ Special-purpose windows and UI elements.
 |--------|------|---------|---------------|
 | **Documentation Window** | `app/documentationWindow/` | In-app documentation viewer | [README](https://github.com/IsmaelMartinez/teams-for-linux/blob/main/app/documentationWindow/README.md) |
 | **GPU Info Window** | `app/gpuInfoWindow/` | GPU information display window | [README](https://github.com/IsmaelMartinez/teams-for-linux/blob/main/app/gpuInfoWindow/README.md) |
+| **Diagnostics** | `app/diagnostics/` | Builds the Debug → Copy Diagnostics report for bug reports | [README](https://github.com/IsmaelMartinez/teams-for-linux/blob/main/app/diagnostics/README.md) |
 | **Screen Picker** | `app/screenPicker/` | Screen/window selection interface | No README yet |
 
 ## Assets

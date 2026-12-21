@@ -22,6 +22,8 @@ const { allowedChannels } = require("./security/ipcValidator");
 const { installIpcSecurity } = require("./security/ipcSecurity");
 const { installWebviewGuard } = require("./security/webviewGuard");
 const quitGuard = require("./utils/quitGuard");
+const { processCrashes } = require("./diagnostics/processCrashes");
+const { createRenderProcessGoneHandler } = require("./utils/renderProcessGone");
 const { installPermissionHandlers } = require("./security/permissions");
 const { createTrustedPageCheck } = require("./security/trustedPages");
 const { sanitize: sanitizePii } = require("./utils/logSanitizer");
@@ -184,7 +186,7 @@ const partitionsManager = new PartitionsManager(appConfig.settingsStore);
 // keeping the renderer surface byte-identical with the flag off.
 const profilesManager = new ProfilesManager(appConfig.settingsStore);
 
-// https profile URLs, trusted alongside config.url by the permission handlers,
+// https profile URLs, trusted alongside config.app.url by the permission handlers,
 // the IPC sender check and the navigation guard. Cached because electron-store
 // re-reads its JSON on every access and permission checks are frequent; profile
 // events invalidate it.
@@ -204,7 +206,7 @@ const getProfileUrls = () => {
     .filter((url) => ProfilesManager.isHttpsUrl(url));
   return profileUrlCache;
 };
-const isTrustedPage = createTrustedPageCheck(() => [config.url, ...getProfileUrls()]);
+const isTrustedPage = createTrustedPageCheck(() => [config.app.url, ...getProfileUrls()]);
 
 // Per-profile WebContentsView lifecycle. Only constructed when the
 // multi-account flag is on; the manager is wired to the main window
@@ -268,6 +270,7 @@ if (gotTheLock) {
   app.on("ready", handleAppReady);
   app.on("quit", () => console.debug("quit"));
   app.on("render-process-gone", onRenderProcessGone);
+  processCrashes.watch(app);
   app.on("will-quit", async () => {
     console.debug("will-quit");
     teamsStateService?.dispose();
@@ -483,12 +486,18 @@ function toFiniteNumber(value, fallback = 0) {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
-// A gone renderer (the Teams PWA) is usually unrecoverable — continuing
-// leaves a blank or unresponsive window, so quit for a clean restart.
+// A gone Teams renderer is usually unrecoverable, so the app quits for a clean
+// restart; a side window's renderer (toast, call monitor, picker) is only
+// logged. See utils/renderProcessGone.js.
 function onRenderProcessGone(event, webContents, details) {
-  quitGuard.markQuitting();
-  console.error(`render-process-gone ${JSON.stringify(details)}`);
-  app.quit();
+  createRenderProcessGoneHandler({ app, quitGuard, isTeamsPage })(event, webContents, details);
+}
+
+// The main window, or a profile view in multi-account mode.
+function isTeamsPage(webContents) {
+  if (profileViewManager?.isPrimaryProfileSurface({ sender: webContents })) return true;
+  const window = mainAppWindow.getWindow();
+  return Boolean(window && !window.isDestroyed() && window.webContents === webContents);
 }
 
 function onAppTerminated() {
@@ -639,23 +648,21 @@ async function showConfigurationDialogs() {
 
 function loadMenuToggleSettings() {
   const menuToggleSettings = [
-    'disableNotifications',
-    'disableNotificationSound',
-    'disableNotificationSoundIfNotAvailable',
-    'disableNotificationWindowFlash',
-    'disableBadgeCount',
-    'defaultNotificationUrgency',
-    'appIcon'
+    'notifications.enabled',
+    'notifications.sound.enabled',
+    'notifications.sound.onlyWhenAvailable',
+    'notifications.windowFlash',
+    'notifications.badgeCountEnabled',
+    'notifications.urgency',
+    'tray.icon'
   ];
 
-  // The store is the user's config.json, so it may hold either ADR-025
-  // spelling; readStoredOption lets the nested one win, as the loader does.
-  const { readStoredOption } = require("./config/renames");
+  const { matchBoolean, readPath, writePath } = require("./config/inputs");
   for (const setting of menuToggleSettings) {
     // A value from the command line or environment beats config.json.
     if (config.optionsSetOutsideConfigFile?.includes(setting)) continue;
-    const value = readStoredOption(appConfig.legacyConfigStore, setting);
-    if (value !== undefined) config[setting] = value;
+    const value = appConfig.legacyConfigStore.get(setting);
+    if (value !== undefined) writePath(config, setting, matchBoolean(readPath(config, setting), value));
   }
 }
 
@@ -700,7 +707,7 @@ function initializeCacheManagement() {
     maxCacheSizeMB: config.cacheManagement?.maxCacheSizeMB || 600,
     cacheCheckIntervalMs:
       config.cacheManagement?.cacheCheckIntervalMs || 60 * 60 * 1000,
-    partition: config.partition,
+    partition: config.app.partition,
   });
   cacheManager.start();
 
@@ -870,7 +877,7 @@ async function handleAppReady() {
     // Attach the download manager after the partition is provisioned by the
     // main window. Issue #2512: without this, file downloads from Teams are
     // silent and the user gets no completion feedback.
-    downloadManager.initialize(session.fromPartition(config.partition));
+    downloadManager.initialize(session.fromPartition(config.app.partition));
 
     console.info('[IPC Security] Channel allowlisting enabled');
     console.info(`[IPC Security] ${allowedChannels.size} channels allowlisted`);
@@ -936,7 +943,7 @@ async function setBadgeCountHandler(event, count) {
 }
 
 function applyBadgeCount(count) {
-  if (!config.disableBadgeCount) {
+  if ((config.notifications.badgeCountEnabled !== false)) {
     app.setBadgeCount(count);
     // Electron's own Linux badge path loads libunity at runtime, which none
     // of our packagings ship, so setBadgeCount is a silent no-op there.
@@ -1000,7 +1007,7 @@ function createUnreadAggregator(viewManager) {
     wantsPresenceOverlay: () => wantsPresenceStatus(config),
     applyTray: (update) => mainAppWindow.getTray()?.applyAggregate(update),
     applyBadgeCount,
-    appTitle: config.appTitle,
+    appTitle: config.app.title,
     onUnreadChanged: (unread) => viewManager.updateSwitcherUnread(unread),
   });
 
@@ -1033,7 +1040,7 @@ function createUnreadAggregator(viewManager) {
 }
 
 function handleGlobalShortcutDisabled() {
-  for (const shortcut of config.disableGlobalShortcuts) {
+  for (const shortcut of config.shortcuts.disableWhileFocused) {
     if (shortcut) {
       globalShortcut.register(shortcut, () => {
         console.debug(`Global shortcut ${shortcut} disabled`);
@@ -1043,7 +1050,7 @@ function handleGlobalShortcutDisabled() {
 }
 
 function handleGlobalShortcutDisabledRevert() {
-  for (const shortcut of config.disableGlobalShortcuts) {
+  for (const shortcut of config.shortcuts.disableWhileFocused) {
     if (shortcut) {
       globalShortcut.unregister(shortcut);
     }

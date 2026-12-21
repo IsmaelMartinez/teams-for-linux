@@ -32,7 +32,7 @@ function load(appTitle, rootTitle = '') {
 	};
 	const fns = vm.runInNewContext(
 		`${formatSource}\n${handlerSource}\n${overrideSource}\n({ onPageTitleUpdated, setTitleOverride })`,
-		{ window, config: { appTitle }, titleOverride: null }
+		{ window, config: { app: { title: appTitle } }, titleOverride: null }
 	);
 	// The root webContents' title changes before Electron emits the update.
 	const update = (title) => {

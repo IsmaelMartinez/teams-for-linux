@@ -33,7 +33,8 @@ const {
   writeMigratedConfig,
   MIGRATED_FILE,
 } = require("../config/migrateFile");
-const { writeStoredOption } = require("../config/renames");
+const { collectDiagnostics, formatDiagnostics } = require("../diagnostics");
+const configOptions = require("../config/options");
 
 let _Menus_onSpellCheckerLanguageChanged = new WeakMap();
 class Menus {
@@ -57,7 +58,7 @@ class Menus {
     profilesManager = null,
     getTeamsWebContents = () => window.webContents,
     getActivator = () => null,
-    getTeamsUrl = () => configGroup.startupConfig.url
+    getTeamsUrl = () => configGroup.startupConfig.app.url
   ) {
     this.window = window;
     // Join Meeting and Return to Teams act on the surface this returns: the
@@ -86,7 +87,7 @@ class Menus {
     this.gpuInfoWindow = new GpuInfoWindow();
     this.joinMeetingDialog = new JoinMeetingDialog(
       this.window,
-      this.configGroup.startupConfig.meetupJoinRegEx
+      this.configGroup.startupConfig.urlHandling.meetupJoinRegEx
     );
     // Only allocate the Add-profile / Manage-profiles dialogs when multi-
     // account is enabled. The Profiles menu entries that trigger them are
@@ -127,7 +128,7 @@ class Menus {
         defaultId: 1,
         cancelId: 1,
         message:
-          "Are you sure you want to clear the storage before quitting? If you have clearStorageData set in the config, it will use that configuration.",
+          "Are you sure you want to clear the storage before quitting? If you have storage.clearData set in the config, it will use that configuration.",
         type: "question",
       }) === 0;
 
@@ -135,12 +136,12 @@ class Menus {
       // startupConfig, not configGroup: AppConfiguration keeps the parsed
       // config behind a getter, so reading an option straight off the instance
       // is always undefined and silently clears everything (#2860).
-      const clearOptions = this.configGroup.startupConfig.clearStorageData;
+      const clearOptions = this.configGroup.startupConfig.storage.clearData;
       // Every profile owns its own partition, so clearing only the startup one
       // left each profile's cookies and tokens on disk (#2862).
       await clearStorageForPartitions(
         collectPartitionsToClear(
-          this.configGroup.startupConfig.partition,
+          this.configGroup.startupConfig.app.partition,
           this.profilesManager
         ),
         clearOptions,
@@ -210,7 +211,7 @@ class Menus {
   // cannot be built (no profilesManager).
   #attachMenu(menu) {
     if (
-      this.configGroup.startupConfig.menubar === "hidden" &&
+      this.configGroup.startupConfig.window.menubar === "hidden" &&
       this.#multiAccountOn()
     ) {
       const template = [buildProfilesMenu(this)].filter(Boolean);
@@ -230,13 +231,13 @@ class Menus {
     // With multi-account OFF the pre-feature `removeMenu()` behaviour is
     // untouched; otherwise #attachMenu picks the full or profiles-only menu.
     if (
-      this.configGroup.startupConfig.menubar === "hidden" &&
+      this.configGroup.startupConfig.window.menubar === "hidden" &&
       !this.#multiAccountOn()
     ) {
       this.window.removeMenu();
     } else {
       this.#attachMenu(menu);
-      if (this.configGroup.startupConfig.menubar === "hidden") {
+      if (this.configGroup.startupConfig.window.menubar === "hidden") {
         this.window.setMenuBarVisibility(false);
       }
     }
@@ -303,7 +304,7 @@ class Menus {
       });
     }
 
-    if (this.configGroup.startupConfig.trayIconEnabled) {
+    if (this.configGroup.startupConfig.tray.enabled) {
       this.tray = new Tray(
         this.window,
         menu.submenu,
@@ -327,16 +328,16 @@ class Menus {
   }
 
   onClose(event) {
-    if (!this.allowQuit && !this.configGroup.startupConfig.closeAppOnCross) {
+    if (!this.allowQuit && !this.configGroup.startupConfig.window.closeOnCross) {
       console.debug("window close");
       event.preventDefault();
-      if (this.configGroup.startupConfig.minimizeOnClose) {
+      if (this.configGroup.startupConfig.window.minimizeOnClose) {
         this.window.minimize();
       } else {
         this.hide();
       }
     } else {
-      // Closing here ends the app (closeAppOnCross, or a Quit already under
+      // Closing here ends the app (window.closeOnCross, or a Quit already under
       // way), so mark quitting before logging or closing to allow page unload
       // and suppress IPC log forwarding to disposing frames.
       markQuitting();
@@ -364,8 +365,8 @@ class Menus {
         });
         return;
       }
-      this.configGroup.startupConfig.appIcon = selectedPath;
-      writeStoredOption(this.configGroup.legacyConfigStore, "appIcon", selectedPath);
+      this.configGroup.startupConfig.tray.icon = selectedPath;
+      this.configGroup.legacyConfigStore.set("tray.icon", selectedPath);
       this.tray?.setBaseIconPath(selectedPath);
       this.#updateWindowIcon(selectedPath);
       if (themeIcon.supported()) {
@@ -401,7 +402,7 @@ class Menus {
     if (themeIcon.installed(opts)) {
       themeIcon.remove(opts);
     } else {
-      const image = nativeImage.createFromPath(this.configGroup.startupConfig.appIcon);
+      const image = nativeImage.createFromPath(this.configGroup.startupConfig.tray.icon);
       if (image.isEmpty()) {
         dialog.showMessageBoxSync(this.window, {
           type: "error",
@@ -417,7 +418,7 @@ class Menus {
   }
 
   #themeIconOptions() {
-    return { windowClass: this.configGroup.startupConfig.class };
+    return { windowClass: this.configGroup.startupConfig.window.class };
   }
 
   #installThemeIcon(image) {
@@ -431,8 +432,8 @@ class Menus {
   }
 
   resetAppIcon() {
-    this.configGroup.startupConfig.appIcon = "";
-    writeStoredOption(this.configGroup.legacyConfigStore, "appIcon", "");
+    this.configGroup.startupConfig.tray.icon = "";
+    this.configGroup.legacyConfigStore.set("tray.icon", "");
     const iconChooser = new TrayIconChooser(this.configGroup.startupConfig);
     const iconPath = iconChooser.getFile();
     this.tray?.setBaseIconPath(iconPath);
@@ -446,7 +447,7 @@ class Menus {
     if (!app.dock) return;
     // The tray asset is 16px on macOS but the dock needs >=128px, so the
     // default is resolved separately here, exactly as startup does it.
-    const custom = this.configGroup.startupConfig.appIcon?.trim();
+    const custom = this.configGroup.startupConfig.tray.icon?.trim();
     const dockIconPath = custom
       ? custom
       : path.join(this.configGroup.startupConfig.appPath, "assets/icons/icon-256x256.png");
@@ -684,7 +685,7 @@ class Menus {
     // behaviour stays byte-identical to pre-feature (where updateMenu also
     // re-attached the menu unconditionally).
     if (
-      this.configGroup.startupConfig.menubar === "hidden" &&
+      this.configGroup.startupConfig.window.menubar === "hidden" &&
       this.#multiAccountOn()
     ) {
       this.window.setMenuBarVisibility(false);
@@ -693,70 +694,70 @@ class Menus {
 
     // Notify renderer process of config changes that affect renderer behavior
     // This allows menu toggles to take effect immediately without restart
+    const { notifications, tray } = this.configGroup.startupConfig;
     this.window.webContents.send("config-changed", {
-      disableNotifications: this.configGroup.startupConfig.disableNotifications,
-      disableNotificationSound: this.configGroup.startupConfig.disableNotificationSound,
-      disableNotificationSoundIfNotAvailable: this.configGroup.startupConfig.disableNotificationSoundIfNotAvailable,
-      disableNotificationWindowFlash: this.configGroup.startupConfig.disableNotificationWindowFlash,
-      disableBadgeCount: this.configGroup.startupConfig.disableBadgeCount,
-      defaultNotificationUrgency: this.configGroup.startupConfig.defaultNotificationUrgency,
-      appIcon: this.configGroup.startupConfig.appIcon,
+      notifications: {
+        enabled: notifications.enabled,
+        sound: {
+          enabled: notifications.sound.enabled,
+          onlyWhenAvailable: notifications.sound.onlyWhenAvailable,
+        },
+        windowFlash: notifications.windowFlash,
+        badgeCountEnabled: notifications.badgeCountEnabled,
+        urgency: notifications.urgency,
+      },
+      tray: { icon: tray.icon },
     });
   }
 
   toggleDisableNotifications() {
-    this.configGroup.startupConfig.disableNotifications =
-      !this.configGroup.startupConfig.disableNotifications;
-    writeStoredOption(this.configGroup.legacyConfigStore,
-      "disableNotifications",
-      this.configGroup.startupConfig.disableNotifications
+    this.configGroup.startupConfig.notifications.enabled =
+      !this.configGroup.startupConfig.notifications.enabled;
+    this.configGroup.legacyConfigStore.set("notifications.enabled",
+      this.configGroup.startupConfig.notifications.enabled
     );
     this.updateMenu();
   }
 
   toggleDisableNotificationSound() {
-    this.configGroup.startupConfig.disableNotificationSound =
-      !this.configGroup.startupConfig.disableNotificationSound;
-    writeStoredOption(this.configGroup.legacyConfigStore,
-      "disableNotificationSound",
-      this.configGroup.startupConfig.disableNotificationSound
+    this.configGroup.startupConfig.notifications.sound.enabled =
+      !this.configGroup.startupConfig.notifications.sound.enabled;
+    this.configGroup.legacyConfigStore.set("notifications.sound.enabled",
+      this.configGroup.startupConfig.notifications.sound.enabled
     );
     this.updateMenu();
   }
 
   toggleDisableNotificationSoundIfNotAvailable() {
-    this.configGroup.startupConfig.disableNotificationSoundIfNotAvailable =
-      !this.configGroup.startupConfig.disableNotificationSoundIfNotAvailable;
-    writeStoredOption(this.configGroup.legacyConfigStore,
-      "disableNotificationSoundIfNotAvailable",
-      this.configGroup.startupConfig.disableNotificationSoundIfNotAvailable
+    this.configGroup.startupConfig.notifications.sound.onlyWhenAvailable =
+      !this.configGroup.startupConfig.notifications.sound.onlyWhenAvailable;
+    this.configGroup.legacyConfigStore.set("notifications.sound.onlyWhenAvailable",
+      this.configGroup.startupConfig.notifications.sound.onlyWhenAvailable
     );
     this.updateMenu();
   }
 
   toggleDisableNotificationWindowFlash() {
-    this.configGroup.startupConfig.disableNotificationWindowFlash =
-      !this.configGroup.startupConfig.disableNotificationWindowFlash;
-    writeStoredOption(this.configGroup.legacyConfigStore,
-      "disableNotificationWindowFlash",
-      this.configGroup.startupConfig.disableNotificationWindowFlash
+    this.configGroup.startupConfig.notifications.windowFlash =
+      !this.configGroup.startupConfig.notifications.windowFlash;
+    this.configGroup.legacyConfigStore.set("notifications.windowFlash",
+      this.configGroup.startupConfig.notifications.windowFlash
     );
     this.updateMenu();
   }
 
   toggleDisableBadgeCount() {
-    this.configGroup.startupConfig.disableBadgeCount =
-      !this.configGroup.startupConfig.disableBadgeCount;
-    writeStoredOption(this.configGroup.legacyConfigStore,
-      "disableBadgeCount",
-      this.configGroup.startupConfig.disableBadgeCount
+    this.configGroup.startupConfig.notifications.badgeCountEnabled =
+      !this.configGroup.startupConfig.notifications.badgeCountEnabled;
+    this.configGroup.legacyConfigStore.set("notifications.badgeCountEnabled",
+      this.configGroup.startupConfig.notifications.badgeCountEnabled
     );
     this.updateMenu();
   }
 
   setNotificationUrgency(value) {
-    this.configGroup.startupConfig.defaultNotificationUrgency = value;
-    writeStoredOption(this.configGroup.legacyConfigStore, "defaultNotificationUrgency", value);
+    this.configGroup.startupConfig.notifications.urgency = value;
+    this.configGroup.legacyConfigStore.set("notifications.urgency", value);
     this.updateMenu();
   }
 
@@ -799,6 +800,47 @@ class Menus {
 
   showGpuInfo() {
     this.gpuInfoWindow.show();
+  }
+
+  // The user's own config.json, for the diagnostics report. A missing or
+  // unreadable file is a fact worth reporting, not an error to surface here.
+  #readConfigFileForDiagnostics() {
+    try {
+      return JSON.parse(fs.readFileSync(this.configGroup.configFilePath, "utf8"));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Debug > Copy Diagnostics: puts a report for bug reports on the clipboard.
+   * The report holds versions, session and GPU facts, memory use and the
+   * names of the options set, never their free-text values (app/diagnostics).
+   */
+  async copyDiagnostics() {
+    try {
+      const facts = await collectDiagnostics({
+        app,
+        config: this.configGroup.startupConfig,
+        configFile: this.#readConfigFileForDiagnostics(),
+        configOptions,
+        profileCount: this.#multiAccountOn() ? this.profilesManager.list().length : null,
+      });
+      clipboard.writeText(formatDiagnostics(facts));
+    } catch (err) {
+      console.error("[Diagnostics] Could not build the report", { message: err.message });
+      dialog.showErrorBox("Diagnostics", "Could not build the diagnostics report.");
+      return;
+    }
+    // The report is already on the clipboard; a failed notice is not worth surfacing.
+    await dialog.showMessageBox(this.window, {
+      type: "info",
+      buttons: ["OK"],
+      title: "Diagnostics",
+      message: "Diagnostics copied to the clipboard.",
+      detail:
+        "Paste them into your bug report. They list versions, your desktop session, GPU and memory use, and the names of the options you set. Text values from your config file are left out, but please read the report before you post it.",
+    }).catch(() => {});
   }
 
   setQuickChatManager(quickChatManager) {

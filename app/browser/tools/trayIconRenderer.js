@@ -69,8 +69,8 @@ class TrayIconRenderer {
       });
     }
     ipcRenderer.on('config-changed', (_event, changes) => {
-      if ('appIcon' in changes && changes.appIcon !== this.config.appIcon) {
-        const chooser = new TrayIconChooser({ ...this.config, appIcon: changes.appIcon });
+      if (changes.tray && Object.hasOwn(changes.tray, 'icon') && changes.tray.icon !== this.config.tray?.icon) {
+        const chooser = new TrayIconChooser({ ...this.config, tray: { ...this.config.tray, icon: changes.tray.icon } });
         this.baseIcon = nativeImage.createFromPath(chooser.getFile());
         this.iconSize = this.baseIcon.getSize();
         this.#baseIconDataUrl = null;
@@ -128,7 +128,7 @@ class TrayIconRenderer {
 
     console.debug("[TRAY_DIAG] Activity count update initiated", {
       newCount: count,
-      willFlash: count > 0 && !this.config.disableNotificationWindowFlash
+      willFlash: count > 0 && (this.config.notifications.windowFlash !== false)
     });
 
     // Count 0 uses the base icon directly, skipping canvas rendering, unless
@@ -160,7 +160,7 @@ class TrayIconRenderer {
 
     this.#ipcRenderer.send("tray-update", {
       icon: icon,
-      flash: count > 0 && !this.config.disableNotificationWindowFlash,
+      flash: count > 0 && (this.config.notifications.windowFlash !== false),
       count: count,
     });
 
@@ -169,7 +169,7 @@ class TrayIconRenderer {
       totalTimeMs: Date.now() - startTime
     });
 
-    if (!this.config.disableBadgeCount) {
+    if ((this.config.notifications.badgeCountEnabled !== false)) {
       await this.#ipcRenderer.invoke("set-badge-count", count).catch(err =>
         console.error("[TRAY_DIAG] Failed to set badge count:", err.message)
       );
@@ -232,7 +232,7 @@ class TrayIconRenderer {
     const badgeRadius = dotActive ? 30 : 40;
     const badgeX = dotActive ? 34 : 100;
     const badgeY = 90;
-    if (newActivityCount > 0 && !this.config.disableBadgeCount) {
+    if (newActivityCount > 0 && (this.config.notifications.badgeCountEnabled !== false)) {
       ctx.fillStyle = "red";
       ctx.beginPath();
       ctx.ellipse(badgeX, badgeY, badgeRadius, badgeRadius, 40, 0, 2 * Math.PI);

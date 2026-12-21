@@ -6,9 +6,11 @@ function createService(overrides = {}) {
 	const service = new CustomBackground(
 		{},
 		{
-			isCustomBackgroundEnabled: true,
-			customBGServiceBaseUrl: "https://bg.example.test/base/",
-			...overrides,
+			customBackground: {
+				enabled: true,
+				serviceBaseUrl: "https://bg.example.test/base/",
+				...overrides,
+			},
 		},
 	);
 	service.initializeCustomBGServiceURL();
@@ -39,7 +41,7 @@ describe("CustomBackground", () => {
 	});
 
 	it("does not redirect when the feature is disabled", () => {
-		const service = createService({ isCustomBackgroundEnabled: false });
+		const service = createService({ enabled: false });
 		const result = service.beforeRequestHandlerRedirectUrl({
 			url: "https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/a.jpg",
 		});

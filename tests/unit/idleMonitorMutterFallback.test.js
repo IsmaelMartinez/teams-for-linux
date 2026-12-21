@@ -31,7 +31,7 @@ function loadMonitor({ powerState, powerIdleTime, mutterIdleSeconds, timeout = 3
 			return mutterIdleSeconds;
 		},
 	};
-	const monitor = new IdleMonitor({ appIdleTimeout: timeout }, () => 1, mutter);
+	const monitor = new IdleMonitor({ idleDetection: { timeout, checkInterval: { detectIdle: 10, detectActive: 2 } } }, () => 1, mutter);
 	const exitListeners = process.listeners('exit');
 	monitor.initialize();
 	// initialize() adds an 'exit' listener per instance; drop it again

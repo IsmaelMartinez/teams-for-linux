@@ -51,7 +51,7 @@ describe('buildDeprecationWarning - aggregation', () => {
 		);
 
 		assert.strictEqual(typeof warning, 'string');
-		assert.match(warning, /^3 configuration options are deprecated and stop working in 2\.36\.0:/);
+		assert.match(warning, /^3 removed configuration options are ignored in this version:/);
 		assert.match(warning, /^ {2}- proxyServer \(config file\): use network\.proxyServer$/m);
 		assert.match(warning, /^ {2}- clearStorageData \(config file\): use storage\.clearData$/m);
 		assert.match(warning, /^ {2}- webDebug \(config file\): use development\.webDebug$/m);
@@ -62,7 +62,7 @@ describe('buildDeprecationWarning - aggregation', () => {
 			{ proxyServer: 'use network.proxyServer' },
 			{ file: { proxyServer: 'http://x' } }
 		);
-		assert.match(warning, /^1 configuration option is deprecated and stops working in 2\.36\.0:/);
+		assert.match(warning, /^1 removed configuration option is ignored in this version:/);
 	});
 
 	it('omits the detail when an option declares `deprecated: true` with no text', () => {
@@ -75,13 +75,13 @@ describe('buildDeprecationWarning - aggregation', () => {
 			{ proxyServer: 'use network.proxyServer', webDebug: 'use development.webDebug' },
 			{ file: { webDebug: true } }
 		);
-		assert.match(warning, /^1 configuration option is deprecated/);
+		assert.match(warning, /^1 removed configuration option is ignored/);
 		assert.doesNotMatch(warning, /proxyServer/);
 	});
 
 	it('reports a deprecated option even when its value is falsy', () => {
 		const warning = buildDeprecationWarning({ webDebug: true }, { file: { webDebug: false } });
-		assert.match(warning, /^1 configuration option is deprecated/);
+		assert.match(warning, /^1 removed configuration option is ignored/);
 	});
 
 	// PII safety (AGENTS.md): names and the author-written text only, no values.
@@ -195,7 +195,7 @@ describe('buildDeprecationWarning - pointing at the migration', () => {
 
 	it('still leads with the deprecated options, not the pointer', () => {
 		const warning = buildDeprecationWarning(deprecated, sources, 'in the tray icon menu');
-		assert.match(warning, /^1 configuration option is deprecated/);
+		assert.match(warning, /^1 removed configuration option is ignored/);
 	});
 });
 
@@ -203,27 +203,27 @@ describe('migrationMenuLocation', () => {
 	const place = (config) => migrationMenuLocation(config, 'linux');
 
 	it('names only the tray when the menu bar is hidden', () => {
-		assert.strictEqual(place({ menubar: 'hidden', trayIconEnabled: true }), 'in the tray icon menu');
+		assert.strictEqual(place({ window: { menubar: 'hidden' }, tray: { enabled: true } }), 'in the tray icon menu');
 	});
 
 	it('mentions Alt only for an auto-hidden menu bar', () => {
 		assert.strictEqual(
-			place({ menubar: 'auto', trayIconEnabled: true }),
+			place({ window: { menubar: 'auto' }, tray: { enabled: true } }),
 			'in the tray icon menu or the menu bar under Settings (press Alt to show it)'
 		);
 		assert.strictEqual(
-			place({ menubar: 'auto', trayIconEnabled: false }),
+			place({ window: { menubar: 'auto' }, tray: { enabled: false } }),
 			'in the menu bar under Settings (press Alt to show it)'
 		);
 	});
 
 	it('names both places, without Alt, for a visible menu bar', () => {
 		assert.strictEqual(
-			place({ menubar: 'visible', trayIconEnabled: true }),
+			place({ window: { menubar: 'visible' }, tray: { enabled: true } }),
 			'in the tray icon menu or the menu bar under Settings'
 		);
 		assert.strictEqual(
-			place({ menubar: 'visible', trayIconEnabled: false }),
+			place({ window: { menubar: 'visible' }, tray: { enabled: false } }),
 			'in the menu bar under Settings'
 		);
 	});
@@ -232,19 +232,19 @@ describe('migrationMenuLocation', () => {
 	it('names only the tray under the integrated title bar', () => {
 		for (const menubar of ['auto', 'visible']) {
 			assert.strictEqual(
-				place({ menubar, trayIconEnabled: true, window: { titleBar: 'integrated' } }),
+				place({ window: { menubar, titleBar: 'integrated' }, tray: { enabled: true } }),
 				'in the tray icon menu'
 			);
 		}
 		assert.strictEqual(
-			place({ menubar: 'auto', trayIconEnabled: false, window: { titleBar: 'integrated' } }),
+			place({ window: { menubar: 'auto', titleBar: 'integrated' }, tray: { enabled: false } }),
 			null
 		);
 	});
 
 	// Menu bar removed and no tray: nothing carries the Settings submenu.
 	it('reports nothing reachable when both surfaces are gone', () => {
-		assert.strictEqual(place({ menubar: 'hidden', trayIconEnabled: false }), null);
+		assert.strictEqual(place({ window: { menubar: 'hidden' }, tray: { enabled: false } }), null);
 	});
 
 	// Pinned against options.js rather than hardcoded: if either default moves,
@@ -252,8 +252,8 @@ describe('migrationMenuLocation', () => {
 	it('is reachable under the shipped defaults', () => {
 		assert.notStrictEqual(
 			place({
-				menubar: options.menubar.default,
-				trayIconEnabled: options.trayIconEnabled.default,
+				window: options.window.default,
+				tray: options.tray.default,
 			}),
 			null
 		);
@@ -266,8 +266,43 @@ describe('migrationMenuLocation', () => {
 	// The integrated title bar is ignored on macOS, so the menu bar is still there.
 	it('keeps the menu bar on macOS, where the integrated title bar is ignored', () => {
 		assert.strictEqual(
-			migrationMenuLocation({ menubar: 'visible', trayIconEnabled: false, window: { titleBar: 'integrated' } }, 'darwin'),
+			migrationMenuLocation({ window: { menubar: 'visible', titleBar: 'integrated' }, tray: { enabled: false } }, 'darwin'),
 			'in the menu bar under Settings'
 		);
+	});
+});
+
+// Show Updated Config… rewrites the user's own config.json only, so a removed
+// name set in /etc/teams-for-linux/config.json needs the administrator.
+describe('buildDeprecationWarning - system-wide config file', () => {
+	const deprecated = { clearStorageData: 'use storage.clearData' };
+
+	it('labels the system file and sends the user to their administrator', () => {
+		const warning = buildDeprecationWarning(deprecated, { system: { clearStorageData: true } }, 'in the tray icon menu');
+		assert.match(warning, /clearStorageData \(system-wide config file\)/);
+		assert.match(warning, /\/etc\/teams-for-linux\/config\.json/);
+		assert.match(warning, /administrator/);
+	});
+
+	it('does not offer the migration for names only in the system file', () => {
+		const warning = buildDeprecationWarning(deprecated, { system: { clearStorageData: true } }, 'in the tray icon menu');
+		assert.doesNotMatch(warning, /writes a copy of your config/);
+		assert.doesNotMatch(warning, /WINDOW__FRAME/);
+	});
+
+	it('gives both notes when the name is in both files', () => {
+		const warning = buildDeprecationWarning(
+			deprecated,
+			{ file: { clearStorageData: true }, system: { clearStorageData: true } },
+			'in the tray icon menu'
+		);
+		assert.match(warning, /clearStorageData \(config file, system-wide config file\)/);
+		assert.match(warning, /writes a copy of your config/);
+		assert.match(warning, /administrator/);
+	});
+
+	it('never includes the configured value', () => {
+		const warning = buildDeprecationWarning({ url: 'use app.url' }, { system: { url: 'https://secret.example' } });
+		assert.doesNotMatch(warning, /secret/);
 	});
 });

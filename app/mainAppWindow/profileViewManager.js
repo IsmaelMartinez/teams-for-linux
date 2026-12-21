@@ -592,7 +592,7 @@ class ProfileViewManager {
         reloadIfSignedOut(
           view.webContents,
           this.#urlFor(profile),
-          this.#config.chromeUserAgent
+          this.#config.platform.chromeUserAgent
         )
       ) {
         return;
@@ -729,7 +729,7 @@ class ProfileViewManager {
   // the user or by the sign-in flow, unlike a launch link, which is spent.
   async #loadFirstPage(webContents, url) {
     try {
-      await webContents.loadURL(url, { userAgent: this.#config.chromeUserAgent });
+      await webContents.loadURL(url, { userAgent: this.#config.platform.chromeUserAgent });
     } catch (error) {
       console.debug("[ProfileViewManager] First load interrupted", {
         code: error?.code ?? error?.errno,
@@ -780,19 +780,19 @@ class ProfileViewManager {
    * @returns {string}
    */
   getStartUrl(webContents) {
-    if (webContents === this.#window?.webContents) return this.#config.url;
+    if (webContents === this.#window?.webContents) return this.#config.app.url;
     const profileId = this.resolveProfileId(webContents);
     const profile = this.#profilesManager.list().find((p) => p.id === profileId);
-    return profile ? this.#urlFor(profile) : this.#config.url;
+    return profile ? this.#urlFor(profile) : this.#config.app.url;
   }
 
   // A URL saved before https was enforced would otherwise load with the full
   // preload (GHSA-58j7-22f8-6xqp); fall back to the Teams URL instead.
   #urlFor(profile) {
-    if (!profile.url) return this.#config.url;
+    if (!profile.url) return this.#config.app.url;
     if (isHttpsUrl(profile.url)) return profile.url;
     console.warn("[ProfileViewManager] Ignoring a stored profile URL that is not https");
-    return this.#config.url;
+    return this.#config.app.url;
   }
 
   // Make `profileId` the visible profile (no-op if it already is, or if it

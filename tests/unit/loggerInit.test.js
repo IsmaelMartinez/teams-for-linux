@@ -418,10 +418,10 @@ describe('Menus.onClose marks quitting before logging on close-to-quit paths', (
     return { Menus, quitGuard };
   }
 
-  it('marks quitting before logging window close when closeAppOnCross or allowQuit is true', () => {
+  it('marks quitting before logging window close when window.closeOnCross or allowQuit is true', () => {
     for (const flags of [
-      { allowQuit: false, closeAppOnCross: true },
-      { allowQuit: true, closeAppOnCross: false },
+      { allowQuit: false, closeOnCross: true },
+      { allowQuit: true, closeOnCross: false },
     ]) {
       const { Menus, quitGuard } = loadMenusAndQuitGuard();
       const quittingDuringLog = [];
@@ -433,8 +433,10 @@ describe('Menus.onClose marks quitting before logging on close-to-quit paths', (
         allowQuit: flags.allowQuit,
         configGroup: {
           startupConfig: {
-            closeAppOnCross: flags.closeAppOnCross,
-            minimizeOnClose: false,
+            window: {
+              closeOnCross: flags.closeOnCross,
+              minimizeOnClose: false,
+            },
           },
         },
         tray: { close() {} },
@@ -459,7 +461,7 @@ describe('Menus.onClose marks quitting before logging on close-to-quit paths', (
 
     const fakeMenus = {
       allowQuit: false,
-      configGroup: { startupConfig: { closeAppOnCross: false, minimizeOnClose: false } },
+      configGroup: { startupConfig: { window: { closeOnCross: false, minimizeOnClose: false } } },
       hide() {
         hidden = true;
       },

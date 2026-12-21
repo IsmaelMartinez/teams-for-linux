@@ -12,7 +12,7 @@ class CustomBackground {
   }
 
   isCustomBackgroundEnabled() {
-    return this.config.isCustomBackgroundEnabled;
+    return this.config.customBackground.enabled;
   }
 
   beforeRequestHandlerRedirectUrl(details) {
@@ -41,7 +41,7 @@ class CustomBackground {
       details.url.startsWith(
         "https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/",
       ) &&
-      this.config.isCustomBackgroundEnabled
+      this.config.customBackground.enabled
     ) {
       const reqUrl = details.url.replace(
         "https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/",
@@ -79,7 +79,7 @@ class CustomBackground {
       return;
     }
     try {
-      this.#customBGServiceUrl = new URL("", this.config.customBGServiceBaseUrl);
+      this.#customBGServiceUrl = new URL("", this.config.customBackground.serviceBaseUrl);
       console.debug('[CUSTOM_BG] Custom background service URL configured');
     } catch (err) {
       console.error(

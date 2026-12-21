@@ -221,8 +221,8 @@ ipcRenderer.on("profile-notification-flags", (_event, flags) => {
 ipcRenderer.invoke("get-config").then((config) => {
   notificationConfig = config;
   console.debug("Preload: Config loaded for notifications:", {
-    notificationMethod: config?.notificationMethod,
-    disableNotifications: config?.disableNotifications
+    notificationMethod: config?.notifications?.method,
+    disableNotifications: (config?.notifications?.enabled === false)
   });
   // The handler exists only with the multi-account flag on.
   if (config?.multiAccount?.enabled) {
@@ -267,7 +267,7 @@ function playNotificationSound(notifSound) {
   if (profileFlags.muted) return;
   // Skip renderer-side sound for "electron" method — the main process
   // notification service already plays the sound before showing the notification.
-  const method = notificationConfig?.notificationMethod || "web";
+  const method = notificationConfig?.notifications?.method || "web";
   if (method === "electron") {
     return;
   }
@@ -394,7 +394,7 @@ function createCustomNotification(title, options) {
   // Factory function that creates notification objects (avoids "return in constructor" issue)
   function CustomNotification(title, options) {
     // Use config from closure scope (will be null initially, populated async)
-    if (notificationConfig?.disableNotifications) {
+    if (notificationConfig?.notifications?.enabled === false) {
       // Return dummy object to avoid Teams errors
       return { onclick: null, onclose: null, onerror: null };
     }
@@ -423,7 +423,7 @@ function createCustomNotification(title, options) {
     options.requireInteraction = options.timeoutType === "never";
 
     // Default to "web" if config not loaded yet
-    const method = notificationConfig?.notificationMethod || "web";
+    const method = notificationConfig?.notifications?.method || "web";
 
     // options.title already prefers the sender over the page title (see
     // above); web and custom need it too, or they show the open chat (#2768).
@@ -465,11 +465,11 @@ document.addEventListener('DOMContentLoaded', async (event) => {
   try {
     const config = await ipcRenderer.invoke("get-config");
     console.debug("Preload: Got config:", {
-      trayIconEnabled: config?.trayIconEnabled,
-      useMutationTitleLogic: config?.useMutationTitleLogic
+      trayIconEnabled: config?.tray?.enabled,
+      useMutationTitleLogic: config?.tray?.useMutationTitleLogic
     });
     
-    if (config.useMutationTitleLogic) {
+    if (config.tray.useMutationTitleLogic) {
       const mutationTitle = require("./tools/mutationTitle");
       mutationTitle.init(config);
     }
@@ -505,7 +505,10 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "customStickers", path: "./tools/customStickers", ipc: true },
       { name: "dockIconRenderer", path: "./tools/dockIconRenderer", ipc: true },
       { name: "preventDeviceSwitching", path: "./tools/preventDeviceSwitching", ipc: false },
-      { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", ipc: false }
+      { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", ipc: false },
+      // Must stay last: it wraps getUserMedia around the other media tools so
+      // its retry re-enters their constraint patches.
+      { name: "audioDeviceRecovery", path: "./tools/audioDeviceRecovery", ipc: false }
     ];
 
     // An indexed loop over own properties, not for...of or Set.has: page script
@@ -538,8 +541,19 @@ document.addEventListener('DOMContentLoaded', async (event) => {
 
     // Listen for config changes from the main process (e.g., when menu toggles are clicked)
     ipcRenderer.on("config-changed", (_event, configChanges) => {
-      for (const [key, value] of Object.entries(configChanges)) {
-        config[key] = value;
+      for (const target of [config, notificationConfig]) {
+        if (!target) continue;
+        if (configChanges.notifications) {
+          const { sound, ...changes } = configChanges.notifications;
+          target.notifications = {
+            ...target.notifications,
+            ...changes,
+            sound: { ...target.notifications?.sound, ...sound },
+          };
+        }
+        if (configChanges.tray) {
+          target.tray = { ...target.tray, ...configChanges.tray };
+        }
       }
     });
 

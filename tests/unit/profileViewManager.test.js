@@ -235,7 +235,7 @@ function build(profiles, bindWindowOpenHandler) {
   const pvm = new ProfileViewManager(
     win,
     pm,
-    { url: 'https://teams.cloud.microsoft' },
+    { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
     () => {},
     bindWindowOpenHandler
   );
@@ -486,7 +486,7 @@ describe('ProfileViewManager sender attribution wiring', () => {
     const pvm = new ProfileViewManager(
       win,
       fakeProfilesManager([LEGACY, PROFILE_A]),
-      { url: 'https://teams.cloud.microsoft', media: { documentPictureInPicture: true } },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {}, media: { documentPictureInPicture: true } },
       () => {},
       (target) => bound.push(target)
     );
@@ -616,7 +616,7 @@ describe('ProfileViewManager per-view load hook (#2979)', () => {
     const pvm = new ProfileViewManager(
       fakeWindow(),
       fakeProfilesManager([LEGACY, PROFILE_A, PROFILE_B]),
-      { url: 'https://teams.cloud.microsoft' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
       () => {},
       () => {},
       (webContents) => loaded.push(webContents)
@@ -644,7 +644,7 @@ describe('ProfileViewManager per-view load hook (#2979)', () => {
     const pvm = new ProfileViewManager(
       fakeWindow(),
       fakeProfilesManager([LEGACY, PROFILE_A]),
-      { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
       () => {},
       () => {},
       (webContents) => loaded.push(webContents)
@@ -672,7 +672,7 @@ describe('ProfileViewManager ignores stored non-https profile URLs', () => {
     const pvm = new ProfileViewManager(
       fakeWindow(),
       fakeProfilesManager([LEGACY, stale, custom]),
-      { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
       () => {},
       () => {}
     );
@@ -842,7 +842,7 @@ describe('ProfileViewManager window title follows the active profile (#3068)', (
     new ProfileViewManager(
       win,
       pm,
-      { url: 'https://teams.cloud.microsoft' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
       () => {},
       () => {},
       () => {},
@@ -874,7 +874,7 @@ describe('ProfileViewManager window title follows the active profile (#3068)', (
     new ProfileViewManager(
       fakeWindow(),
       pm,
-      { url: 'https://teams.cloud.microsoft' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
       () => {},
       () => {},
       () => {},
@@ -935,7 +935,7 @@ describe('ProfileViewManager launch link', () => {
     const pvm = new ProfileViewManager(
       fakeWindow(),
       pm,
-      { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
       () => {},
       () => {},
       () => {},
@@ -1083,7 +1083,7 @@ describe('ProfileViewManager launch link', () => {
         const pvm = new ProfileViewManager(
           fakeWindow(),
           pm,
-          { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+          { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
           () => {},
           () => {},
           () => {},
@@ -1189,7 +1189,7 @@ describe('ProfileViewManager view-created hook (auth recovery)', () => {
     const pvm = new ProfileViewManager(
       fakeWindow(),
       pm,
-      { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
       () => {},
       () => {},
       () => {},
@@ -1224,7 +1224,7 @@ describe('ProfileViewManager view-created hook (auth recovery)', () => {
     const pvm = new ProfileViewManager(
       fakeWindow(),
       fakeProfilesManager([LEGACY, PROFILE_A]),
-      { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
       () => {}
     );
     pvm.initialize();

@@ -24,7 +24,7 @@ class ThemeManager {
     // variable resolves to `undefined` and Teams throws an unhandled GraphQL
     // rejection (#2662). We follow the OS theme ourselves below by driving
     // `userTheme` from the main-process `system-theme-changed` events instead.
-    if (config.followSystemTheme) {
+    if (config.appearance.followSystemTheme) {
       ipcRenderer.on("system-theme-changed", (_event, isDark) => applyTheme(isDark));
     }
   }

@@ -25,6 +25,9 @@ const {
 	ORIGINAL_FONTCONFIG_BLOCK,
 	PATCHED_FONTCONFIG_BLOCK,
 	FONTCONFIG_PATCH_MARKER,
+	ORIGINAL_IBUS_BLOCK,
+	PATCHED_IBUS_BLOCK,
+	IBUS_PATCH_MARKER,
 } = require('../../scripts/patchSnapDesktopLauncher');
 
 // Regression guard for #2946 and #3092. electron-builder's core22 snap launcher runs
@@ -42,6 +45,9 @@ function unpatchedSource() {
 	}
 	if (source.includes(FONTCONFIG_PATCH_MARKER)) {
 		source = source.replace(PATCHED_FONTCONFIG_BLOCK, ORIGINAL_FONTCONFIG_BLOCK);
+	}
+	if (source.includes(IBUS_PATCH_MARKER)) {
+		source = source.replace(PATCHED_IBUS_BLOCK, ORIGINAL_IBUS_BLOCK);
 	}
 	return source;
 }
@@ -396,6 +402,160 @@ describe('snap desktop launcher patch (#2946)', () => {
 			const secondRun = await patchScript(file);
 			assert.strictEqual(secondRun, false);
 			assert.strictEqual(readFileSync(file, 'utf8'), patchedContent);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+// The machine id the launcher reads, in ibus's order, or null when the test
+// machine has none (then the end-to-end cases cannot name the file and skip).
+function hostMachineId() {
+	for (const file of ['/var/lib/dbus/machine-id', '/etc/machine-id']) {
+		try {
+			const id = readFileSync(file, 'utf8').trim();
+			if (id) return id;
+		} catch {
+			// try the next one
+		}
+	}
+	return null;
+}
+
+// From the ibus comment to the line before `export SNAP_DESKTOP_WAYLAND_AVAILABLE`.
+function extractIbusBlock(source) {
+	const start = source.indexOf('# create symbolic link to ibus socket path');
+	const end = source.indexOf('export SNAP_DESKTOP_WAYLAND_AVAILABLE', start);
+	assert.ok(start >= 0 && end > start, 'ibus block not found in launcher');
+	return source.slice(start, end);
+}
+
+/**
+ * Runs the ibus block under `bash -e` against a throwaway home and reports the
+ * IBUS_ADDRESS a child process of the launcher would see.
+ *
+ * @param {object} options
+ * @param {string} options.scriptPath desktop-common.sh to take the block from.
+ * @param {string|undefined} options.waylandDisplay WAYLAND_DISPLAY, unset when undefined.
+ * @param {string|undefined} options.presetAddress IBUS_ADDRESS already in the environment.
+ * @param {Record<string,string>} options.busFiles file name suffix (after "<machine-id>-") to content.
+ */
+function runIbusBlock({ scriptPath, waylandDisplay, presetAddress, busFiles = {} }) {
+	const root = makeTempDir();
+	try {
+		const realHome = join(root, 'home', 'user');
+		const busDir = join(realHome, '.config', 'ibus', 'bus');
+		const xdgConfigHome = join(realHome, 'snap', 'teams-for-linux', '2895', '.config');
+		mkdirSync(busDir, { recursive: true });
+		mkdirSync(xdgConfigHome, { recursive: true });
+		const machineId = hostMachineId();
+		for (const [suffix, content] of Object.entries(busFiles)) {
+			writeFileSync(join(busDir, `${machineId}-${suffix}`), content);
+		}
+
+		const fragment = join(root, 'fragment.sh');
+		writeFileSync(
+			fragment,
+			[
+				'#!/bin/bash -e',
+				`REALHOME="${realHome}"`,
+				`XDG_CONFIG_HOME="${xdgConfigHome}"`,
+				extractIbusBlock(readFileSync(scriptPath, 'utf8')),
+				'bash -c \'echo "ADDRESS=${IBUS_ADDRESS-<unset>}"\'',
+				'',
+			].join('\n'),
+			{ mode: 0o755 },
+		);
+
+		const env = { PATH: process.env.PATH };
+		if (waylandDisplay !== undefined) env.WAYLAND_DISPLAY = waylandDisplay;
+		if (presetAddress !== undefined) env.IBUS_ADDRESS = presetAddress;
+		const result = spawnSync('bash', ['-e', fragment], { encoding: 'utf8', env });
+		assert.strictEqual(result.status, 0, `fragment failed with: ${result.stderr}`);
+		const line = result.stdout.split('\n').find((one) => one.startsWith('ADDRESS='));
+		return line.slice('ADDRESS='.length);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+}
+
+describe('snap desktop launcher patch (#3321)', () => {
+	const WAYLAND_ADDRESS = 'unix:path=/home/user/.cache/ibus/dbus-live,guid=live';
+	const STALE_X_FILE = 'IBUS_ADDRESS=unix:path=/home/user/.cache/ibus/dbus-gone,guid=gone\nIBUS_DAEMON_PID=1\n';
+	const WAYLAND_FILE = `# comment\nIBUS_ADDRESS=${WAYLAND_ADDRESS}\nIBUS_DAEMON_PID=2\n`;
+	const needsMachineId = { skip: hostMachineId() ? false : 'no machine id on this host' };
+
+	it('electron-builder still ships the ibus symlink line the patch follows, exactly once', () => {
+		const source = unpatchedSource();
+		const at = source.indexOf(ORIGINAL_IBUS_BLOCK);
+		assert.ok(at >= 0, 'the launcher changed upstream — re-check the #3321 workaround');
+		assert.ok(!source.includes(ORIGINAL_IBUS_BLOCK, at + 1));
+	});
+
+	it('adds the block after the symlink and is idempotent', async () => {
+		const dir = makeTempDir();
+		try {
+			const file = writeScript(dir, unpatchedSource());
+			assert.strictEqual(await patchScript(file), true);
+			const patched = readFileSync(file, 'utf8');
+			assert.ok(patched.includes(PATCHED_IBUS_BLOCK));
+			assert.strictEqual(await patchScript(file), false);
+			assert.strictEqual(readFileSync(file, 'utf8'), patched);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('throws when the ibus symlink line is missing', async () => {
+		const dir = makeTempDir();
+		try {
+			const file = writeScript(
+				dir,
+				unpatchedSource().replace(ORIGINAL_IBUS_BLOCK, 'echo no ibus here'),
+			);
+			await assert.rejects(() => patchScript(file), /#3321/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('patched: on Wayland, passes on the Wayland file address over a stale X file', needsMachineId, async () => {
+		const dir = makeTempDir();
+		try {
+			const file = writeScript(dir, unpatchedSource());
+			const busFiles = { 'unix-0': STALE_X_FILE, 'unix-wayland-0': WAYLAND_FILE };
+			assert.strictEqual(
+				runIbusBlock({ scriptPath: file, waylandDisplay: 'wayland-0', busFiles }),
+				'<unset>',
+				'unpatched launcher leaves ibus to read the stale X file',
+			);
+			await patchScript(file);
+			assert.strictEqual(
+				runIbusBlock({ scriptPath: file, waylandDisplay: 'wayland-0', busFiles }),
+				WAYLAND_ADDRESS,
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('patched: leaves things alone on X11, with a user address, a missing file or an odd display', needsMachineId, async () => {
+		const dir = makeTempDir();
+		try {
+			const file = writeScript(dir, unpatchedSource());
+			await patchScript(file);
+			const busFiles = { 'unix-wayland-0': WAYLAND_FILE };
+			assert.strictEqual(runIbusBlock({ scriptPath: file, waylandDisplay: undefined, busFiles }), '<unset>');
+			assert.strictEqual(
+				runIbusBlock({ scriptPath: file, waylandDisplay: 'wayland-0', presetAddress: 'unix:path=/mine', busFiles }),
+				'unix:path=/mine',
+			);
+			assert.strictEqual(runIbusBlock({ scriptPath: file, waylandDisplay: 'wayland-1', busFiles }), '<unset>');
+			assert.strictEqual(runIbusBlock({ scriptPath: file, waylandDisplay: '../wayland-0', busFiles }), '<unset>');
+			assert.strictEqual(
+				runIbusBlock({ scriptPath: file, waylandDisplay: 'wayland-0', busFiles: { 'unix-wayland-0': 'no address here\n' } }),
+				'<unset>',
+			);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

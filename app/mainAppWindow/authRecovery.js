@@ -207,7 +207,7 @@ function createAuthRecovery({
   }
 
   function startUrlOf(surface) {
-    if (surface === ROOT_SURFACE) return getConfig().url;
+    if (surface === ROOT_SURFACE) return getConfig().app.url;
     const view = views.get(surface);
     return view ? profiles?.getStartUrl(view) ?? null : null;
   }
@@ -445,7 +445,7 @@ function createAuthRecovery({
     // (ERR_FAILED), and the process-wide unhandledRejection handler exits on
     // anything it cannot classify. Only the error code is logged: the message
     // carries the URL.
-    target.loadURL(url, { userAgent: getConfig().chromeUserAgent }).catch((error) => {
+    target.loadURL(url, { userAgent: getConfig().platform.chromeUserAgent }).catch((error) => {
       console.debug('[WINDOW] Navigation interrupted', { code: error?.code ?? error?.errno });
     });
   }

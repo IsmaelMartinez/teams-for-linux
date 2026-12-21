@@ -14,6 +14,14 @@ For configuration options, see [Configuration](configuration.md). For developmen
 - **Audio/Video**: Verify device selection in Teams settings
 - **Installation**: Use clean install and clear previous data
 
+## Reporting a Problem
+
+Choose **Debug → Copy Diagnostics** from the application menu and paste the result into your [bug report](https://github.com/IsmaelMartinez/teams-for-linux/issues/new/choose). The report answers the questions a bug report is usually asked first: the app, Electron and Chromium versions, the package you installed (snap, Flatpak, AppImage or a native package), your distribution and desktop session, the GPU state, the Chromium switches in use, how much memory each kind of process holds, and which options your `config.json` sets.
+
+It is built to be posted in public. Option names are listed, but a value appears only when it is on/off or one of an option's fixed choices, such as `notifications.method`. Addresses, user names, commands and any other text from your config file or command line are replaced by a placeholder or left out. Read it before you post all the same.
+
+The memory line is also the quickest way to report high memory use: copy the diagnostics once Teams has been running for a while and include the line as it is.
+
 ## Performance Tuning
 
 When the app feels slow or heavy, seven configuration options are the first-line knobs to check. `performance.disableGpu` turns off GPU compositing and hardware acceleration, which helps on broken graphics drivers and hurts otherwise. `cacheManagement.maxCacheSizeMB` (default 600) and `cacheManagement.cacheCheckIntervalMs` (default one hour) govern automatic cache cleanup, while `performance.electronCLIFlags` passes arbitrary Chromium flags for tuning memory, GPU, or rendering behaviour. `idleDetection.timeout` and `idleDetection.checkInterval.detectIdle` control how often idle state is polled, and `wayland.xwaylandOptimizations` affects GPU behaviour under XWayland. See [Configuration](configuration.md) for details on each option.
@@ -165,6 +173,25 @@ When the app feels slow or heavy, seven configuration options are the first-line
 
 ---
 
+#### Issue: Typing does nothing anywhere in the snap on a Wayland session
+
+**Description:** In the snap on a Wayland session with IBus (the Ubuntu default), keyboard input stops working everywhere in the app while the mouse still works. The journal shows `Unable to connect to ibus: Could not connect: Connection refused`.
+
+**Cause:** The snap runs under XWayland, so IBus looks its daemon up in `~/.config/ibus/bus/<machine-id>-unix-0`. A Wayland login only writes `<machine-id>-unix-wayland-0`, so the `-unix-0` file can be left over from an earlier session and point at a daemon that is gone.
+
+**Solutions/Workarounds:**
+
+1. Versions with the build-time launcher patch (#3321) pass on the address from the Wayland file automatically.
+2. On older versions, launch with the address from the Wayland file:
+
+    ```bash
+    IBUS_ADDRESS=$(sed -n 's/^IBUS_ADDRESS=//p' "$HOME/.config/ibus/bus/$(cat /etc/machine-id)-unix-$WAYLAND_DISPLAY") snap run teams-for-linux
+    ```
+
+**Related GitHub Issues:** [#3321](https://github.com/IsmaelMartinez/teams-for-linux/issues/3321), [#2934](https://github.com/IsmaelMartinez/teams-for-linux/issues/2934)
+
+---
+
 #### Issue: Window decorations stuck in dark mode on GNOME systems
 
 **Description:** On GNOME desktop environments, Teams for Linux window decorations (title bar, borders) remain in dark mode even when the system theme is set to light mode.
@@ -259,6 +286,31 @@ Both locations sit ahead of `/usr/share/applications` in `XDG_DATA_DIRS`, so the
     *   Open a terminal and run: `pulseaudio -k && pulseaudio --start`
     *   Restart Teams for Linux.
 
+#### Issue: Bluetooth headset stops working after a call, or is not listed until restart
+
+**Description:** A Bluetooth headset works for one call and then the microphone or speaker is silent on the next one, Teams still shows the headset as selected, or a headset connected after launch never appears in Settings -> Devices.
+
+**Potential Causes:**
+*   PipeWire/PulseAudio switch the headset between the A2DP (music) and HFP (call) profiles around every call. On Ubuntu 22.04/24.04 sound servers the headset microphone only exists in the call profile, so the device Teams selected vanishes when the call ends.
+*   Chromium only detects audio device changes on Linux through udev `sound` events, which Bluetooth devices never emit, so Teams is never told the list changed.
+*   The headset is paired without the hands-free profile, so it has no microphone at all.
+
+**Solutions/Workarounds:**
+
+1.  **Turn on audio device recovery:**
+    *   Set `media.audioDeviceRecovery.enabled` to `true` in your `config.json` and restart Teams for Linux (it is off by default). It notifies Teams when devices change, waits up to about 2.5 seconds for a selected microphone or speaker that is missing mid-switch, and uses the system default if it does not come back.
+    *   If you set `media.preventDeviceSwitching`, the device list poller is off and only the retry paths stay active.
+
+2.  **Let the headset be the system default:**
+    *   Pick the headset as the default output and input in your desktop's sound settings (or `wpctl set-default`). With WirePlumber this is what triggers the automatic switch to the call profile when Teams opens the microphone, and the fallback in step 1 lands on the headset.
+    *   In Teams, prefer the "Default" entries in Settings -> Devices over the named headset entry, so the selection follows the system.
+
+3.  **Check that the hands-free profile is available:**
+    *   `pactl list cards` should list a `headset-head-unit` profile for the headset. If only `a2dp-sink` profiles exist, the headset was connected without HFP. On PipeWire check `bluez5.roles` / `bluez5.auto-connect` in your WirePlumber configuration; on PulseAudio check that `module-bluetooth-policy` is loaded.
+
+4.  **Reconnect the headset:**
+    *   Turn the headset off and on again (or `bluetoothctl disconnect` / `connect`). With `media.audioDeviceRecovery.enabled` on, Teams picks it up within a few seconds during a call or while its window has focus; otherwise as soon as you click back into Teams. No restart needed.
+
 ---
 
 ### Login and Authentication
@@ -306,7 +358,7 @@ Both locations sit ahead of `/usr/share/applications` in `XDG_DATA_DIRS`, so the
 
 **Solutions/Workarounds:**
 
-1.  **Use Ctrl+Click:** If you need to open a link within an Electron window, use the `Ctrl+Click` combination.
+1.  **Use Ctrl+Click:** If you need to open a link within an Electron window, use the `Ctrl+Click` combination and choose **Open in Teams**. The page opens with your Microsoft sign-in, the same one Teams uses, so it can act as you: only open links you trust this way. **Open in browser**, the default, opens the link in your browser instead, which also follows links in the compose box, where a plain click only moves the caret.
 
 #### Issue: Blank Page at Login
 
@@ -577,7 +629,7 @@ If you had `wayland.xwaylandOptimizations` enabled on an earlier release, it onl
     cp /usr/share/applications/teams-for-linux.desktop ~/.local/share/applications/ && sed -i 's|^Exec=teams-for-linux|Exec=teams-for-linux --ozone-platform=x11|' ~/.local/share/applications/teams-for-linux.desktop
     ```
     For a directly run AppImage, pass `--ozone-platform=x11` on the command line instead.
-2. Only the real process command line or the `Exec=` line works. `electronCLIFlags` in `config.json`, `ELECTRON_OZONE_PLATFORM_HINT=x11` and `GDK_BACKEND=x11` are all read too late or not at all, and `--disable-gpu` does not help.
+2. Only the real process command line or the `Exec=` line works. `performance.electronCLIFlags` in `config.json`, `ELECTRON_OZONE_PLATFORM_HINT=x11` and `GDK_BACKEND=x11` are all read too late or not at all, and `--disable-gpu` does not help.
 
 **Related GitHub Issues:** [#3129](https://github.com/IsmaelMartinez/teams-for-linux/pull/3129)
 

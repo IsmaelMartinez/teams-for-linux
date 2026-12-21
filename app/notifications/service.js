@@ -79,7 +79,7 @@ class NotificationService {
       bodyLength: options.body?.length || 0,
       hasIcon: !!options.icon,
       type: options.type,
-      urgency: this.#config.defaultNotificationUrgency,
+      urgency: this.#config.notifications.urgency,
       timestamp: new Date().toISOString(),
       suggestion: "Monitor totalTimeMs for notification display delays"
     });
@@ -100,7 +100,7 @@ class NotificationService {
       const notificationConfig = {
         title: options.title,
         body: options.body,
-        urgency: this.#config.defaultNotificationUrgency,
+        urgency: this.#config.notifications.urgency,
         timeoutType: options.timeoutType === "never" ? "never" : "default",
         silent: options.silent === true,
       };
@@ -164,7 +164,7 @@ class NotificationService {
       const totalTime = Date.now() - startTime;
       console.debug("[NOTIFICATIONS] Native notification displayed successfully", {
         totalTimeMs: totalTime,
-        urgency: this.#config.defaultNotificationUrgency,
+        urgency: this.#config.notifications.urgency,
         performanceNote: totalTime > 500 ? "Slow notification display detected" : "Normal notification speed"
       });
 
@@ -268,7 +268,7 @@ class NotificationService {
     );
 
     // Player failed to load or notification sound disabled in config
-    if (!this.#soundPlayer || this.#config.disableNotificationSound) {
+    if (!this.#soundPlayer || (this.#config.notifications.sound.enabled === false)) {
       console.debug("Notification sounds are disabled");
       return;
     }
@@ -277,7 +277,7 @@ class NotificationService {
 
     // Notification sound disabled if not available set in config and user status is not "Available" (or is unknown)
     if (
-      this.#config.disableNotificationSoundIfNotAvailable &&
+      this.#config.notifications.sound.onlyWhenAvailable &&
       userStatus !== USER_STATUS.AVAILABLE &&
       userStatus !== USER_STATUS.UNKNOWN
     ) {
