@@ -888,9 +888,14 @@ describe('auth state exposure for the switcher (ADR-020)', () => {
     // Same when the call starts during the cookie clean: the reload is
     // skipped, so the state must not say recovering either.
     h.callEnd(b);
-    h.onForceClean = () => h.callStart(b);
+    h.onForceClean = () => {
+      h.forceCleanRan = true;
+      h.callStart(b);
+    };
+    h.advance(31 * MINUTE); // outside the 30-minute recovery cooldown
     h.recovery.onRendererError(RELIABLE, undefined, b);
     await h.runPending();
+    assert.strictEqual(h.forceCleanRan, true, 'the force clean ran before the defer');
     assert.deepStrictEqual(h.authStates, []);
   });
 
