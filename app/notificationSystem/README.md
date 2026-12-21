@@ -1,5 +1,7 @@
 # Custom Notification System
 
+Last Updated 2026-12-21 · Unreleased changes since 2.36.0
+
 Custom in-app toast notifications as an alternative to OS-level notifications.
 
 ## Components
@@ -15,6 +17,9 @@ Custom in-app toast notifications as an alternative to OS-level notifications.
 |---------|------|---------|
 | `notification-show-toast` | Event | Request to display a toast notification |
 | `notification-toast-click` | Event | User clicked on a toast |
+
+Clicking an active toast closes it, selects the profile that raised it and restores Teams.
+The desktop controls whether Teams receives focus. Clicks from expired toasts are ignored.
 
 ## Configuration
 
