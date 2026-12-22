@@ -91,14 +91,14 @@ function openPeerConnection() {
 
 // Runs one MQTT-only session where levelsForPoll(n) gives the audio level(s)
 // of poll n, and returns each microphone state emitted with the poll count.
-async function recordMicStates(levelsForPoll, { waitMs = 1200, connectionState } = {}) {
+async function recordMicStates(levelsForPoll, { waitMs = 1200, connectionState, microphone } = {}) {
 	setupGlobals();
 	let polls = 0;
 	getStatsFn = async () => makeStatsReport(...[levelsForPoll(polls++)].flat());
 
 	const { instance } = loadSpeakingIndicator();
 	const emitted = [];
-	instance.init({ mqtt: { enabled: true } }, {
+	instance.init({ mqtt: { enabled: true }, media: { microphone } }, {
 		send: (channel, state) => {
 			if (channel === 'microphone-state-changed') emitted.push({ state, polls });
 		},
@@ -122,9 +122,19 @@ function cleanup() {
 	delete require.cache[activityHubPath];
 	delete globalThis.RTCPeerConnection;
 	delete globalThis.document;
+	delete globalThis.msteamscalling;
+	teamsCallingContext = null;
 	getStatsFn = async () => makeStatsReport(0);
 	audioTransceiver = makeAudioTransceiver();
 	transceivers = [audioTransceiver];
+}
+
+// The page global through which Teams exposes its calling services. The strong
+// reference keeps the WeakRef's target alive, as Teams does.
+let teamsCallingContext = null;
+function setTeamsCall(call) {
+	teamsCallingContext = { callingService: { getActiveCall: () => call } };
+	globalThis.msteamscalling = new WeakRef(teamsCallingContext);
 }
 
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
@@ -659,6 +669,55 @@ describe('SpeakingIndicator', () => {
 
 		assert.deepStrictEqual(micStates(ipcRenderer), []);
 	});
+
+	it('stays silent on a zero level while Teams says unmuted (#2465)', async () => {
+		setTeamsCall({ isMuted: false, isServerMuted: false });
+		const states = (await recordMicStates(() => 0)).map(e => e.state);
+		assert.deepStrictEqual(states, ['silent']);
+	});
+
+	it('follows Teams muting and unmuting while the level stays zero (#2465)', async () => {
+		const call = { isMuted: false, isServerMuted: false };
+		setTeamsCall(call);
+		const states = (await recordMicStates(poll => {
+			call.isMuted = poll === 2 || poll === 3;
+			return 0;
+		})).map(e => e.state);
+		assert.deepStrictEqual(states, ['silent', 'muted', 'silent']);
+	});
+
+	for (const muted of ['isMuted', 'isServerMuted']) {
+		it(`emits muted at once when Teams reports ${muted}, whatever the level`, async () => {
+			setTeamsCall({ isMuted: false, isServerMuted: false, [muted]: true });
+			const states = (await recordMicStates(() => 0.5)).map(e => e.state);
+			assert.deepStrictEqual(states, ['muted']);
+		});
+	}
+
+	it('does not take a preheated call for muted before the connection is up', async () => {
+		setTeamsCall({ isMuted: true, isServerMuted: false });
+		const states = (await recordMicStates(() => 0, { connectionState: 'connecting' })).map(e => e.state);
+		assert.deepStrictEqual(states, ['silent']);
+	});
+
+	it('still emits muted for a zero level with ignoreSystemMute, which hides a system mute from Teams', async () => {
+		setTeamsCall({ isMuted: false, isServerMuted: false });
+		const states = (await recordMicStates(ZERO_AFTER_FIRST_POLL, { microphone: { ignoreSystemMute: true } })).map(e => e.state);
+		assert.deepStrictEqual(states, ['silent', 'muted']);
+	});
+
+	for (const [label, setup] of [
+		['has no active call', () => setTeamsCall(null)],
+		['has no isMuted', () => setTeamsCall({})],
+		['is collected', () => { globalThis.msteamscalling = { deref: () => undefined }; }],
+		['throws', () => { globalThis.msteamscalling = { deref: () => { throw new Error('gone'); } }; }],
+	]) {
+		it(`falls back to the audio level when msteamscalling ${label}`, async () => {
+			setup();
+			const states = (await recordMicStates(ZERO_AFTER_FIRST_POLL)).map(e => e.state);
+			assert.deepStrictEqual(states, ['silent', 'muted']);
+		});
+	}
 
 	it('logs mute signals once per change, not on every poll (#3099)', async () => {
 		setupGlobals();
