@@ -3,7 +3,7 @@ import { startApp, findMainTeamsWindow, waitForLoginRedirect, closeAndCleanup } 
 
 // ADR-032. Runs against the sign-in page, so the call is stood in for by the
 // app event the renderer's report ends up as.
-test('the secondary window shares the session, holds its own call and closes alone', async () => {
+for (const how of ['close', 'crash']) test(`the secondary window shares the session and holds its own call until ${how}`, async () => {
   const ctx = await startApp({
     prefix: 'teams-e2e-secondary-',
     config: { secondaryWindow: { enabled: true } },
@@ -32,15 +32,16 @@ test('the secondary window shares the session, holds its own call and closes alo
     await secondaryPage.waitForLoadState('domcontentloaded');
     expect(mainPage.url()).toBe(mainUrl);
 
-    const state = await ctx.electronApp.evaluate(({ BrowserWindow, app }) => {
+    const state = await ctx.electronApp.evaluate(({ BrowserWindow, app }, how) => {
       const main = BrowserWindow.fromId(globalThis.__mainId);
       const secondary = BrowserWindow.getAllWindows().find((w) => w !== main && w.isVisible());
       globalThis.__secondary = secondary.webContents;
       const sameSession = secondary.webContents.session === main.webContents.session;
       app.emit('teams-call-connected', secondary.webContents);
-      secondary.close();
+      if (how === 'crash') secondary.webContents.forcefullyCrashRenderer();
+      else secondary.close();
       return { sameSession };
-    });
+    }, how);
     expect(state.sameSession).toBe(true);
 
     await expect

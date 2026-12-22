@@ -5,7 +5,8 @@ const { Menu } = require("electron");
  * main window, so its Ctrl+R pressed here would reload the wrong one.
  */
 function attachSecondaryWindowMenu(window, secondaryWindow, config) {
-  // macOS has one menu for the whole app.
+  // Window menus are Linux and Windows only. macOS keeps Electron's default
+  // menu, whose Reload acts on the focused window.
   if (process.platform === "darwin") return;
   window.setMenu(
     Menu.buildFromTemplate([

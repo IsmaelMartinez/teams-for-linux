@@ -39,7 +39,8 @@ describe('SecondaryWindow', () => {
 	let started;
 	let cleanups;
 	let inCall;
-	let closedInCall;
+	let lostCalls;
+	let stale;
 	let leave;
 	let secondary;
 
@@ -65,15 +66,16 @@ describe('SecondaryWindow', () => {
 		started = [];
 		cleanups = 0;
 		inCall = new Set();
-		closedInCall = [];
+		lostCalls = [];
+		stale = [];
 		leave = false;
 		secondary = new SecondaryWindow({
 			config: { platform: { chromeUserAgent: 'ua' } },
 			createWindow: fakeWindow,
-			connectionManager: { start: (url) => started.push(url), cleanup: () => { cleanups++; }, refresh: () => {} },
+			connectionManager: { start: (url, options) => { started.push(url); stale.push(options.isStale); }, cleanup: () => { cleanups++; }, refresh: () => {} },
 			wire: () => {},
 			isInCall: (id) => inCall.has(id),
-			onClosedInCall: (webContents) => closedInCall.push(webContents),
+			onCallLost: (webContents) => { lostCalls.push(webContents); inCall.delete(webContents.id); },
 			confirmLeaveCall: () => leave,
 		});
 	});
@@ -85,7 +87,8 @@ describe('SecondaryWindow', () => {
 		assert.strictEqual(secondary.owns(created[0].webContents), true);
 		created[0].destroy();
 		assert.strictEqual(cleanups, 1);
-		assert.strictEqual(secondary.owns(created[0].webContents), false);
+		assert.strictEqual(secondary.owns(created[0].webContents), true, 'late events are still its own');
+		assert.strictEqual(secondary.owns(new EventEmitter()), false);
 		assert.strictEqual(secondary.owns(null), false);
 		secondary.open();
 		assert.strictEqual(created.length, 2);
@@ -115,11 +118,36 @@ describe('SecondaryWindow', () => {
 	it('reports a call cut off by closing the window, and only then', () => {
 		secondary.open();
 		created[0].destroy();
-		assert.deepStrictEqual(closedInCall, []);
+		assert.deepStrictEqual(lostCalls, []);
 		secondary.open();
 		inCall.add(created[1].webContents.id);
 		created[1].destroy();
-		assert.deepStrictEqual(closedInCall, [created[1].webContents]);
+		assert.deepStrictEqual(lostCalls, [created[1].webContents]);
+	});
+
+	it('reports a call lost to a renderer crash, once', () => {
+		secondary.open();
+		const { webContents } = created[0];
+		inCall.add(webContents.id);
+		webContents.emit('render-process-gone');
+		assert.deepStrictEqual(lostCalls, [webContents]);
+		created[0].destroy();
+		assert.deepStrictEqual(lostCalls, [webContents]);
+	});
+
+	it('drops the first load when a newer link opened while it waited', () => {
+		secondary.openMeeting(MEETING);
+		assert.strictEqual(stale[0](), false);
+		secondary.openMeeting(MEETING.replace('meeting_x', 'meeting_y'));
+		assert.strictEqual(stale[0](), true);
+	});
+
+	it('names its window only while that holds a call', () => {
+		assert.strictEqual(secondary.windowInCall, null);
+		secondary.open();
+		assert.strictEqual(secondary.windowInCall, null);
+		inCall.add(created[0].webContents.id);
+		assert.strictEqual(secondary.windowInCall, created[0]);
 	});
 
 	it('asks before unloading a busy page, unless the app is quitting', () => {

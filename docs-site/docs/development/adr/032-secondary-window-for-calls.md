@@ -46,9 +46,10 @@ Out of scope, on purpose: moving a live call between instances (#2499 stands), r
 - **Window role** is `--tfl-window-role=secondary`, with a `mainOnly` flag on each preload module. `integratedTitleBar` is main-only as well: its reports recolour the main window's controls.
 - **The window** is `app/mainAppWindow/secondaryWindow.js`. `bindTeamsWindow` in `app/mainAppWindow/index.js` attaches the same handlers to both windows, and `callSender` counts the secondary window's calls as its own.
 - **Which links go there:** only links that join a meeting. `meetupJoinRegEx` also matches chat, channel and file links, which stay in the main window. While the secondary window is in a call, a meeting link loads in the main window as before, since loading it there would end that call.
-- **Closing during a call** asks first. If the user leaves, the main process reports the end of the call, because the renderer is gone before it can.
+- **Closing during a call** asks first. If the user leaves, or the renderer crashes, the main process reports the end of the call, because the page cannot.
 - **Own `ConnectionManager` and menu,** so network recovery and Ctrl+R act on the secondary window alone.
 - **Swap windows is left out.** A Wayland client cannot position its own windows, and native Wayland is the default ([ADR-034](034-native-wayland-default.md)), so the action would do nothing for many users. The same goes for restoring the saved position; the size is restored everywhere.
+- **Call controls** (D-Bus, MQTT commands, global shortcuts) go to the secondary window while only it holds a call, and its call state counts as the main window's on D-Bus. With a call in both windows they act on the main one.
 - **Known limits:** an auth recovery reloads only the main window, and a deep link that needs a full load still waits for any call, in either window.
 
 ## Consequences

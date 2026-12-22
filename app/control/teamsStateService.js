@@ -17,11 +17,14 @@ const { maxEntries: MAX_PARTICIPANTS, maxNameLength: MAX_NAME_LENGTH } = shared.
 
 /** Main-process, transport-independent snapshot of the Teams state we observe. */
 class TeamsStateService extends EventEmitter {
-	constructor(config = {}, { appEmitter = app, ipcEmitter = ipcMain, getActiveWebContents = null } = {}) {
+	constructor(config = {}, { appEmitter = app, ipcEmitter = ipcMain, getActiveWebContents = null, getSurface = (sender) => sender } = {}) {
 		super();
 		this.app = appEmitter;
 		this.ipc = ipcEmitter;
 		this.getActiveWebContents = getActiveWebContents;
+		// The renderer whose state a report counts towards: the reporter itself,
+		// except for a secondary window, which belongs to the main one.
+		this.getSurface = getSurface;
 		this.microphoneByContents = new WeakMap();
 		this.profileByContents = new WeakMap();
 		this.meetingTimers = new Map();
@@ -98,38 +101,42 @@ class TeamsStateService extends EventEmitter {
 	initialize() {
 		if (this.initialized) return;
 		this.initialized = true;
+		const surfaceOf = (event) => this.getSurface(event?.sender);
 		const on = (emitter, event, handler) => {
 			emitter.on(event, handler);
 			this.listeners.push([emitter, event, handler]);
 		};
 		on(this.ipc, 'camera-state-changed', (event, enabled) => {
-			if (typeof enabled === 'boolean') this.#updateProfile(event?.sender, { cameraEnabled: enabled });
+			if (typeof enabled === 'boolean') this.#updateProfile(surfaceOf(event), { cameraEnabled: enabled });
 		});
 		on(this.ipc, 'microphone-state-changed', (event, state) => {
 			if (!MICROPHONE_STATES.has(state)) return;
 			const previous = this.getState();
 			let active = null;
 			try { active = this.getActiveWebContents?.() || null; } catch { /* Startup/shutdown. */ }
-			if (event?.sender && typeof event.sender === 'object') {
-				this.microphoneByContents.set(event.sender, { microphoneState: state, microphoneControlState: microphoneControl(state) });
-				if (this.getActiveWebContents && active !== event.sender) return;
+			const sender = surfaceOf(event);
+			if (sender && typeof sender === 'object') {
+				this.microphoneByContents.set(sender, { microphoneState: state, microphoneControlState: microphoneControl(state) });
+				if (this.getActiveWebContents && active !== sender) return;
 			}
-			if (this.getActiveWebContents && (!active || !event?.sender)) return;
+			if (this.getActiveWebContents && (!active || !sender)) return;
 			this.#setMicrophone(state, previous);
 		});
-		on(this.ipc, 'screen-sharing-started', (event) => this.#updateProfile(event?.sender, { screenSharing: true }));
-		on(this.ipc, 'screen-sharing-stopped', (event) => this.#updateProfile(event?.sender, { screenSharing: false }));
-		on(this.ipc, 'meeting-started', (event) => this.#startMeetingPulse(event?.sender));
+		on(this.ipc, 'screen-sharing-started', (event) => this.#updateProfile(surfaceOf(event), { screenSharing: true }));
+		on(this.ipc, 'screen-sharing-stopped', (event) => this.#updateProfile(surfaceOf(event), { screenSharing: false }));
+		on(this.ipc, 'meeting-started', (event) => this.#startMeetingPulse(surfaceOf(event)));
 		on(this.ipc, 'call-participants-changed', (event, participants) => {
 			if (!this.participantsEnabled) return;
 			const sanitized = this.#sanitizeParticipants(participants);
-			if (sanitized) this.#updateProfile(event?.sender, { callParticipants: sanitized.length ? sanitized : null });
+			if (sanitized) this.#updateProfile(surfaceOf(event), { callParticipants: sanitized.length ? sanitized : null });
 		});
-		on(this.app, 'teams-call-connected', (sender) => {
+		on(this.app, 'teams-call-connected', (reporter) => {
+			const sender = this.getSurface(reporter);
 			this.#updateProfile(sender, { inCall: true });
 			this.#clearMeetingPulse(sender);
 		});
-		on(this.app, 'teams-call-disconnected', (sender) => {
+		on(this.app, 'teams-call-disconnected', (reporter) => {
+			const sender = this.getSurface(reporter);
 			this.#updateProfile(sender, { inCall: false, cameraEnabled: false, screenSharing: false, callParticipants: null });
 			const previousMicrophone = this.getState();
 			try {

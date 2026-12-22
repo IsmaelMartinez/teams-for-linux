@@ -36,10 +36,14 @@ class SecondaryWindow {
   #connectionManager;
   #wire;
   #isInCall;
-  #onClosedInCall;
+  #onCallLost;
   #confirmLeaveCall;
   #window = null;
   #webContents = null;
+  // Every renderer this window ever had: the last events of a closed one still
+  // have to be told apart from the main window's.
+  #owned = new WeakSet();
+  #startSuperseded = false;
 
   /**
    * @param {object} deps
@@ -49,23 +53,28 @@ class SecondaryWindow {
    * @param {(window: Electron.BrowserWindow) => void} deps.wire - Attaches the
    *   Teams handlers to a new window, before it loads anything
    * @param {(webContentsId: number) => boolean} deps.isInCall
-   * @param {(webContents: Electron.WebContents) => void} deps.onClosedInCall -
-   *   The window is gone and its renderer never reported the end of its call
+   * @param {(webContents: Electron.WebContents) => void} deps.onCallLost - The
+   *   window closed or its renderer crashed, so nothing reported the end of its call
    * @param {(window: Electron.BrowserWindow) => boolean} deps.confirmLeaveCall -
    *   Asked when the page objects to unloading, which Teams does during a call
    */
-  constructor({ config, createWindow, connectionManager, wire, isInCall, onClosedInCall, confirmLeaveCall }) {
+  constructor({ config, createWindow, connectionManager, wire, isInCall, onCallLost, confirmLeaveCall }) {
     this.#config = config;
     this.#createWindow = createWindow;
     this.#connectionManager = connectionManager;
     this.#wire = wire;
     this.#isInCall = isInCall;
-    this.#onClosedInCall = onClosedInCall;
+    this.#onCallLost = onCallLost;
     this.#confirmLeaveCall = confirmLeaveCall;
   }
 
   owns(webContents) {
-    return webContents !== null && webContents === this.#webContents;
+    return this.#owned.has(webContents);
+  }
+
+  /** The window while it holds a call, else null. */
+  get windowInCall() {
+    return this.#window && this.#isInCall(this.#webContents.id) ? this.#window : null;
   }
 
   /**
@@ -95,7 +104,7 @@ class SecondaryWindow {
    */
   openMeeting(url) {
     if (!isMeetingJoinUrl(url)) return false;
-    if (this.#webContents && this.#isInCall(this.#webContents.id)) return false;
+    if (this.windowInCall) return false;
     this.open({ url });
     return true;
   }
@@ -115,11 +124,16 @@ class SecondaryWindow {
     const { id } = webContents;
     this.#window = window;
     this.#webContents = webContents;
+    this.#owned.add(webContents);
+    this.#startSuperseded = false;
 
     // Registered before the call registry's own listener, which forgets the call.
-    webContents.once("destroyed", () => {
-      if (this.#isInCall(id)) this.#onClosedInCall(webContents);
-    });
+    // A crashed renderer keeps its webContents, so it needs its own listener.
+    const endLostCall = () => {
+      if (this.#isInCall(id)) this.#onCallLost(webContents);
+    };
+    webContents.once("destroyed", endLostCall);
+    webContents.on("render-process-gone", endLostCall);
     // Without an answer Electron cancels the close and the window seems stuck.
     // While quitting, utils/quitGuard.js has already let the page unload.
     webContents.on("will-prevent-unload", (event) => {
@@ -132,10 +146,16 @@ class SecondaryWindow {
     });
 
     this.#wire(window);
-    this.#connectionManager.start(url, { window, config: this.#config });
+    this.#connectionManager.start(url, {
+      window,
+      config: this.#config,
+      // A link opened here while this first load waited for the network wins.
+      isStale: () => this.#startSuperseded,
+    });
   }
 
   #load(url) {
+    this.#startSuperseded = true;
     // The page redirecting the load rejects it (ERR_ABORTED). Only the code is
     // logged: the message carries the URL.
     this.#window

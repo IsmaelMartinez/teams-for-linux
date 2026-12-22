@@ -192,6 +192,28 @@ describe('TeamsStateService', () => {
 		assert.equal(service.getState().microphoneControlState, 'off');
 	});
 
+	it('counts what a secondary window reports towards the main window', () => {
+		const main = {};
+		const secondary = {};
+		service.dispose();
+		service = new TeamsStateService({}, {
+			getActiveWebContents: () => main,
+			getSurface: (sender) => (sender === secondary ? main : sender),
+		});
+		service.initialize();
+		service.setPresence(2, main);
+		const { presenceStatusCode } = service.getState();
+		const events = [];
+		service.on('state-changed', (snapshot) => events.push(snapshot));
+		appEmitter.emit('teams-call-connected', secondary);
+		ipcEmitter.emit('microphone-state-changed', { sender: secondary }, 'muted');
+		assert.equal(events[0].inCall, true);
+		assert.equal(service.getState().microphoneControlState, 'muted');
+		assert.equal(service.getState().presenceStatusCode, presenceStatusCode);
+		appEmitter.emit('teams-call-disconnected', secondary);
+		assert.equal(service.getState().inCall, false);
+	});
+
 	it('attributes call, camera, sharing, presence and meeting state to the selected profile', () => {
 		const a = {};
 		const b = {};

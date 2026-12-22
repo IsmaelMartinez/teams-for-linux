@@ -861,6 +861,19 @@ exports.setCallProfileActivator = function (activate) {
   browserWindowManager?.setProfileActivator(activate, restoreWindow);
 };
 
+// Where call shortcuts (mute, leave, ...) go: the secondary window while only it
+// holds a call, otherwise the main window.
+exports.getCallWindow = function () {
+  const inMain = window && callRegistry.activeIds().includes(window.webContents.id);
+  return (!inMain && secondaryWindow?.windowInCall) || window;
+};
+
+// Without multi-account there is one account, so what the secondary window
+// reports about its call is the main window's state to an outside observer.
+exports.stateSurface = function (webContents) {
+  return window && secondaryWindow?.owns(webContents) ? window.webContents : webContents;
+};
+
 exports.performIncomingCallAction = function (action) {
   return browserWindowManager?.performIncomingCallAction(action) === true;
 };
@@ -1307,11 +1320,11 @@ function setTitleOverride(title) {
   window.setTitle(formatWindowTitle(title ?? window.webContents.getTitle()));
 }
 
-function onNavigationChanged() {
-  if (window?.webContents?.navigationHistory) {
-    const canGoBack = window.webContents.navigationHistory.canGoBack();
-    const canGoForward = window.webContents.navigationHistory.canGoForward();
-    window.webContents.send("navigation-state-changed", canGoBack, canGoForward);
+function onNavigationChanged(webContents) {
+  if (webContents.navigationHistory) {
+    const canGoBack = webContents.navigationHistory.canGoBack();
+    const canGoForward = webContents.navigationHistory.canGoForward();
+    webContents.send("navigation-state-changed", canGoBack, canGoForward);
   }
 }
 
@@ -1350,6 +1363,8 @@ function bindTeamsWindow(teamsWindow) {
   webContents.on("did-finish-load", () => onDidFinishLoad(webContents));
   webContents.on("did-frame-finish-load", onDidFrameFinishLoad);
   webContents.on("before-input-event", (event, input) => onBeforeInput(event, input, webContents));
+  webContents.on("did-navigate", () => onNavigationChanged(webContents));
+  webContents.on("did-navigate-in-page", () => onNavigationChanged(webContents));
 }
 
 function initSecondaryWindow() {
@@ -1374,7 +1389,7 @@ function initSecondaryWindow() {
       menus?.attachContextMenu(teamsWindow);
     },
     isInCall: (id) => callRegistry.activeIds().includes(id),
-    onClosedInCall: (webContents) => {
+    onCallLost: (webContents) => {
       app.emit("teams-call-disconnected", webContents);
       browserWindowManager.releaseScreenLock(webContents);
     },
@@ -1420,10 +1435,6 @@ function addEventHandlers() {
     onBeforeSendHeadersHandler
   );
   window.on("closed", onWindowClosed);
-
-  // Navigation state change handlers
-  window.webContents.on("did-navigate", onNavigationChanged);
-  window.webContents.on("did-navigate-in-page", onNavigationChanged);
 
   // Pre-fill/advance the Microsoft/federated web login page (no-op unless one
   // of auth.webLogin.user / auth.webLogin.passwordCommand / auth.webLogin.verifyMethod is set).

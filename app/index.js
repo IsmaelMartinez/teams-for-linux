@@ -519,10 +519,18 @@ function getControlWebContents() {
   }
 }
 
+// As getControlWebContents, but the secondary window (ADR-032) while the call
+// is there. It never exists with multi-account.
+function getShortcutWebContents() {
+  if (profileViewManager) return getControlWebContents();
+  const window = mainAppWindow.getCallWindow();
+  return window && !window.isDestroyed() ? window.webContents : null;
+}
+
 function handleShortcutCommand({ action, shortcut }) {
   if (!shortcut) return;
 
-  const window = mainAppWindow.getWindow();
+  const window = mainAppWindow.getCallWindow();
   if (window && !window.isDestroyed()) {
     sendKeyboardEventToWindow(window, shortcut);
     console.info(`[MQTT] Executed command '${action}' -> ${shortcut}`);
@@ -677,10 +685,11 @@ function initializeDbusControl() {
   if (process.platform !== "linux" || config.dbusControl?.enabled !== true) return;
   teamsStateService = new TeamsStateService(config, {
     getActiveWebContents: getControlWebContents,
+    getSurface: mainAppWindow.stateSurface,
   });
   teamsStateService.initialize();
   teamsControlService = new TeamsControlService({
-    getShortcutWebContents: getControlWebContents,
+    getShortcutWebContents: getShortcutWebContents,
     performIncomingCallAction: (action) => mainAppWindow.performIncomingCallAction(action),
     stateService: teamsStateService,
     // Created after this service, so it is looked up per call.
