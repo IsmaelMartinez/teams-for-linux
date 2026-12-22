@@ -116,7 +116,7 @@ function makeService(fetch, options = {}) {
 	const NotificationService = require(servicePath);
 	const service = new NotificationService(
 		soundPlayer,
-		{ appPath: '/app', defaultNotificationUrgency: 'normal', ...config },
+		{ appPath: '/app', ...config, notifications: { urgency: 'normal', sound: {}, ...config?.notifications } },
 		mainWindow,
 		() => 1,
 	);

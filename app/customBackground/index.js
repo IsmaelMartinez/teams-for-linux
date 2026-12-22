@@ -1,6 +1,4 @@
 const httpHelper = require("../helpers");
-const path = require("node:path");
-const fs = require("node:fs");
 
 class CustomBackground {
   // Per-instance custom-background service URL. Lives on the instance (not at
@@ -13,41 +11,8 @@ class CustomBackground {
     this.config = config;
   }
 
-  initialize() {
-    if (this.isCustomBackgroundEnabled()) {
-      this.downloadCustomBGServiceRemoteConfig();
-    }
-  }
-
   isCustomBackgroundEnabled() {
-    return this.config.isCustomBackgroundEnabled;
-  }
-
-  async downloadCustomBGServiceRemoteConfig() {
-    let customBGUrl;
-    try {
-      customBGUrl = new URL("", this.config.customBGServiceBaseUrl);
-    } catch (err) {
-      console.warn(
-        `Failed to load custom background service configuration. ${err}. Setting Background service URL to http://localhost `,
-      );
-      customBGUrl = new URL("", "http://localhost");
-    }
-
-    const remotePath = httpHelper.joinURLs(customBGUrl.href, "config.json");
-    console.debug('[CUSTOM_BG] Fetching remote configuration');
-    try {
-      const data = await httpHelper.getAsync(remotePath);
-      this.onCustomBGServiceConfigDownloadSuccess(data);
-    } catch (err) {
-      this.onCustomBGServiceConfigDownloadFailure(err);
-    }
-    if (this.config.customBGServiceConfigFetchInterval > 0) {
-      setTimeout(
-        () => this.downloadCustomBGServiceRemoteConfig(),
-        this.config.customBGServiceConfigFetchInterval * 1000,
-      );
-    }
+    return this.config.customBackground.enabled;
   }
 
   beforeRequestHandlerRedirectUrl(details) {
@@ -76,7 +41,7 @@ class CustomBackground {
       details.url.startsWith(
         "https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/",
       ) &&
-      this.config.isCustomBackgroundEnabled
+      this.config.customBackground.enabled
     ) {
       const reqUrl = details.url.replace(
         "https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/",
@@ -114,7 +79,7 @@ class CustomBackground {
       return;
     }
     try {
-      this.#customBGServiceUrl = new URL("", this.config.customBGServiceBaseUrl);
+      this.#customBGServiceUrl = new URL("", this.config.customBackground.serviceBaseUrl);
       console.debug('[CUSTOM_BG] Custom background service URL configured');
     } catch (err) {
       console.error(
@@ -126,57 +91,6 @@ class CustomBackground {
 
   isCustomBackgroundHttpProtocol() {
     return this.#customBGServiceUrl?.protocol === "http:";
-  }
-
-  onCustomBGServiceConfigDownloadFailure(err) {
-    const dlpath = path.join(
-      this.app.getPath("userData"),
-      "custom_bg_remote.json",
-    );
-    console.error(
-      `Failed to fetch custom background remote configuration. ${err.message}`,
-    );
-    try {
-      fs.writeFileSync(dlpath, JSON.stringify([]));
-    } catch (err) {
-      console.error(
-        `Failed to save custom background default configuration at '${dlpath}'. ${err.message}`,
-      );
-    }
-  }
-
-  onCustomBGServiceConfigDownloadSuccess(data) {
-    const downloadPath = path.join(
-      this.app.getPath("userData"),
-      "custom_bg_remote.json",
-    );
-    try {
-      const configJSON = JSON.parse(data);
-      for (const config of configJSON) {
-        setPath(config);
-      }
-      fs.writeFileSync(downloadPath, JSON.stringify(configJSON));
-      console.debug(
-        `Custom background service remote configuration stored at '${downloadPath}'`,
-      );
-    } catch (err) {
-      console.warn(
-        `Fetched custom background remote configuration but failed to save at '${downloadPath}'. ${err.message}`,
-      );
-    }
-  }
-}
-
-function setPath(cfg) {
-  if (!cfg.src.startsWith("/teams-for-linux/custom-bg/")) {
-    cfg.src = httpHelper.joinURLs("/teams-for-linux/custom-bg/", cfg.src);
-  }
-
-  if (!cfg.thumb_src.startsWith("/teams-for-linux/custom-bg/")) {
-    cfg.thumb_src = httpHelper.joinURLs(
-      "/teams-for-linux/custom-bg/",
-      cfg.thumb_src,
-    );
   }
 }
 

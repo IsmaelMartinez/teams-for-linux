@@ -74,17 +74,17 @@ body:
         ...
       render: markdown
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: "From version 2.36.0, choose Debug > Copy Diagnostics in the application menu and paste the result here. It lists your version, package, desktop session, GPU and memory use, and the names of the options you set, without their text values. Read it before you post. On an older version, give your distribution and desktop (for example Ubuntu 24.04, GNOME on Wayland) instead."
+      render: markdown
+  - type: textarea
     id: debug
     attributes:
-      label: Debug
-      description: "When possible, please run the application from the terminal with Electron logging enabled and try to reproduce the error."
-      value: |
-        ```bash
-        ELECTRON_ENABLE_LOGGING=true teams-for-linux --logConfig='{"transports":{"console":{"level":"debug"}}}'
-        ```
-      render: markdown
-    validations:
-      required: true
+      label: Logs
+      description: "Optional, but it often finds the cause. Start the app from a terminal with `ELECTRON_ENABLE_LOGGING=true teams-for-linux --logConfig='{\"transports\":{\"console\":{\"level\":\"debug\"}}}'`, reproduce the problem, and paste the output here. Check it for names, email addresses and links before you post."
+      render: text
   - type: textarea
     id: additional-context
     attributes:

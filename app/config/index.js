@@ -10,12 +10,8 @@ const {
   buildDeprecationWarning,
   migrationMenuLocation,
 } = require("./deprecation");
-const {
-  applyRenamedOptions,
-  deprecationSources,
-  isOptionSetByUser,
-  readUserSources,
-} = require("./renames");
+const { RENAMES } = require("./renames");
+const { applyCanonicalInputs, inspectInputs, nestedCliOptions, readPath, remapChromiumSwitches } = require("./inputs");
 const { mergeConfigFiles, applyObjectDefaults } = require("./mergeDefaults");
 const watchedConfigs = new WeakSet();
 
@@ -83,6 +79,10 @@ function populateConfigObjectFromFile(configObject, configPath) {
   // namespace.
   if (hasUserConfig || hasSystemConfig) {
     configObject.configFile = mergeConfigFiles(systemConfig, userConfig);
+    // Kept apart for the removed-options warning: the migration menu entry
+    // rewrites the user's file only, so names set in /etc need different advice.
+    configObject.userConfigFile = userConfig;
+    configObject.systemConfigFile = systemConfig;
     configObject.isConfigFile = true;
 
     if (hasUserConfig && hasSystemConfig) {
@@ -101,38 +101,26 @@ function populateConfigObjectFromFile(configObject, configPath) {
   }
 }
 
-function extractYargConfig(configObject, appVersion) {
-  // yargs v18 requires explicit instantiation - it's no longer a singleton
-  const yargsInstance = yargs();
-  const parsedConfig = yargsInstance
+function extractYargConfig(configFile, appVersion, userArgv) {
+  return yargs()
     .env(true)
-    .config(configObject.configFile)
+    .config(configFile)
     .version(appVersion)
     .options(configOptions)
+    .options(nestedCliOptions)
     .help()
-    .parse(process.argv.slice(1));
-
-  return { yargsInstance, parsedConfig };
+    .parse(remapChromiumSwitches(userArgv));
 }
 
-function checkUsedDeprecatedValues(yargsInstance, sources, config) {
-  // yargs v18: getDeprecatedOptions() must be called on the instance
+function checkRemovedOptions(sources, config) {
   const message = buildDeprecationWarning(
-    yargsInstance.getDeprecatedOptions(),
+    Object.fromEntries(RENAMES.map(({ flat, nested }) => [flat, `use ${nested} instead`])),
     sources,
     migrationMenuLocation(config)
   );
   if (!message) return;
 
   console.warn(message);
-  // Gate C in #2842: the log alone reaches nobody, since the file transport is
-  // off by default and a desktop launch discards stdout. So the message also
-  // goes to the acknowledge-once Configuration Warning modal
-  // (showConfigurationDialogs in app/index.js). That modal will reach most
-  // customised configs, because keys as common as `url` and `appTitle` are
-  // deprecated; with removal in 2.36.0 that is now the point. It shows once:
-  // the acknowledgement is keyed on a hash of this text, which is why
-  // buildDeprecationWarning keeps it free of values and in a fixed order.
   config.warnings = [...(config.warnings || []), message];
 }
 
@@ -146,8 +134,16 @@ function argv(configPath, appVersion) {
 
   populateConfigObjectFromFile(configObject, configPath);
 
-  // yargs v18: extractYargConfig now returns both the instance and parsed config
-  const { yargsInstance, parsedConfig: config } = extractYargConfig(configObject, appVersion);
+  const userArgv = process.argv.slice(1);
+  const config = extractYargConfig(configObject.configFile, appVersion, userArgv);
+  const inputs = inspectInputs(configObject.configFile, userArgv);
+
+  // yargs accepts undeclared options, including Electron switches. Do not let
+  // its permissive parse retain the removed flat spellings in runtime config.
+  for (const { flat } of RENAMES) {
+    delete config[flat];
+    delete config[flat.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)];
+  }
 
   if (configObject.configError) {
     config["error"] = configObject.configError;
@@ -155,20 +151,10 @@ function argv(configPath, appVersion) {
 
   // yargs replaces an object option wholesale when the file or CLI sets any
   // leaf; restore the declared defaults of the leaves left unset.
+  applyCanonicalInputs(config, configObject.configFile, inputs);
   applyObjectDefaults(config, configOptions);
 
-  // What the user supplied, per source (command line, environment, config
-  // file). The presence oracle for the projection, the GPU check and the
-  // deprecation warning alike; see app/config/renames.js for why the resolved
-  // config cannot be it.
-  const userArgv = process.argv.slice(1);
-  const sources = readUserSources(configObject.configFile, userArgv);
-
-  // ADR-025: project any nested value the user supplied onto the flat key that
-  // modules still read. Must run before anything consumes the config.
-  applyRenamedOptions(config, sources);
-
-  if (configObject.isConfigFile && config.watchConfigFile) {
+  if (configObject.isConfigFile && config.development.watchConfigFile) {
     fs.watch(getConfigFilePath(configPath), (event, filename) => {
       console.info(
         `Config file ${filename} changed ${event}. Relaunching app...`
@@ -178,30 +164,19 @@ function argv(configPath, appVersion) {
     watchedConfigs.add(config);
   }
 
-  // Track whether disableGpu was explicitly set via CLI or config file
-  // This allows Wayland detection to use smart defaults while respecting user preferences.
-  // Counts both names: since ADR-025 the option is also spelled
-  // performance.disableGpu, and missing that spelling would let the Wayland
-  // default overwrite the choice of a user who opted back into the GPU.
-  config.disableGpuExplicitlySet = isOptionSetByUser(sources, "disableGpu");
-
-  // loadMenuToggleSettings in app/index.js re-reads the menu toggles from
-  // config.json at app-ready; it skips these so the command line and the
-  // environment keep beating the file. Names only, never values.
-  config.optionsSetOutsideConfigFile = Object.keys(configOptions).filter((flat) =>
-    isOptionSetByUser(sources, flat, ["cli", "env"])
+  config.disableGpuExplicitlySet = [inputs.cli, inputs.env, configObject.configFile]
+    .some((source) => readPath(source, "performance.disableGpu") !== undefined);
+  config.optionsSetOutsideConfigFile = Object.keys(nestedCliOptions).filter((name) =>
+    [inputs.cli, inputs.env].some((source) => readPath(source, name) !== undefined)
   );
 
   logger.init(config.logConfig);
-
-  // Runs after logger.init so the warning reaches the log file too, for the
-  // users who have file logging on; everyone else meets it in the startup
-  // modal. Pass yargs instance to access getDeprecatedOptions() in v18
-  // Chromium switch aliases such as --disable-gpu are permanent and not
-  // reported; see CHROMIUM_SWITCH_ALIASES in app/config/renames.js.
-  checkUsedDeprecatedValues(
-    yargsInstance,
-    deprecationSources(sources, userArgv),
+  checkRemovedOptions(
+    {
+      ...inputs.removed,
+      file: configObject.userConfigFile,
+      system: configObject.systemConfigFile,
+    },
     config
   );
 

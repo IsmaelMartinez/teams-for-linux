@@ -118,7 +118,7 @@ The React handler acts only when the page's host is `teams.cloud.microsoft`, `te
 **Features**:
 - **`webviewTag: false`**: Nothing in the app or in Teams web uses `<webview>`, so the tag is off in the root window and every profile view
 - **App-wide `will-attach-webview` refusal**: Covers any webContents created later, including popups, since a guest can request its own preload with `sandbox=no` and that preload would run with full Node.js
-- **Sticker import signature check**: `customStickers` URL import saves a file only when it starts with the declared image type's signature, rather than trusting the server's content-type header alone (a format sanity check; the webview block is the actual protection)
+- **Sticker import signature check**: `customStickers` URL import saves a file only when it starts with the declared image type's signature, rather than trusting the server's content-type header alone (a format sanity check; the webview block is the actual protection). Every redirect hop must also be HTTPS (at most 5 hops), and the sticker panel ignores synthetic (`isTrusted: false`) events
 
 **Protection**: Keeps page script from turning a file on disk into code running with Node.js, which preserves the `nodeIntegration: false` boundary above.
 
@@ -185,13 +185,13 @@ Some opt-in features let other software on the machine, or on the network, drive
 
 - **D-Bus control** (`dbusControl.enabled`, Linux): the service lives on the session bus with no per-caller access control, so any process in the user's session can call its methods (answer or decline a call, mute, leave, set presence) and read its signals (presence, call state, and the caller's identity when that is opted in). See [ADR-033](adr/033-dbus-control-api.md)
 - **MQTT** (`mqtt.enabled`): anyone who can publish to the command topic can toggle the microphone, camera and raised hand, leave a call and, when the Graph API integration is enabled, request calendar data, which is then published to the broker. A `mqtt://` broker URL is cleartext, so use `mqtts://` for anything beyond localhost
-- **Configured commands**: `auth.basic.passwordCommand`, `auth.webLogin.passwordCommand`, `incomingCallCommand` and `defaultURLHandler` run with the user's permissions
+- **Configured commands**: `auth.basic.passwordCommand`, `auth.webLogin.passwordCommand`, `incomingCalls.command` and `urlHandling.defaultHandler` run with the user's permissions
 
 The generated [automation contract reference](../automation-contract-generated.md) lists in one place every state field and command each of the first two exposes, and which fields carry personal data.
 
 ## Configuration Is Trusted
 
-Configuration decides which commands run and which servers are trusted, so anyone who can change it can act as the user. It is read from the user's `config.json`, the system-wide `/etc/teams-for-linux/config.json` (defaults that the user file overrides), environment variables named after options, command-line flags, and `electronCLIFlags`, which passes arbitrary switches to Chromium. None of these is a policy-enforcement mechanism: a system-wide file sets defaults, it cannot lock a setting.
+Configuration decides which commands run and which servers are trusted, so anyone who can change it can act as the user. It is read from the user's `config.json`, the system-wide `/etc/teams-for-linux/config.json` (defaults that the user file overrides), environment variables named after options, command-line flags, and `performance.electronCLIFlags`, which passes arbitrary switches to Chromium. None of these is a policy-enforcement mechanism: a system-wide file sets defaults, it cannot lock a setting.
 
 ## Token Storage
 

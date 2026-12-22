@@ -59,6 +59,10 @@ exports = module.exports = (Menus) => ({
           label: "Open GPU Info",
           click: () => Menus.showGpuInfo(),
         },
+        {
+          label: "Copy Diagnostics",
+          click: () => Menus.copyDiagnostics(),
+        },
       ],
     },
     {
@@ -150,7 +154,7 @@ function getSettingsMenu(Menus) {
 }
 
 function getAppIconMenu(Menus) {
-  const hasCustomIcon = !!Menus.configGroup.startupConfig.appIcon?.trim();
+  const hasCustomIcon = !!Menus.configGroup.startupConfig.tray.icon?.trim();
   return {
     label: "App Icon",
     submenu: [
@@ -165,7 +169,7 @@ function getAppIconMenu(Menus) {
         enabled: hasCustomIcon,
         checked:
           hasCustomIcon &&
-          themeIcon.installed({ windowClass: Menus.configGroup.startupConfig.class }),
+          themeIcon.installed({ windowClass: Menus.configGroup.startupConfig.window.class }),
         click: () => Menus.toggleThemeIcon(),
       },
       {
@@ -196,13 +200,13 @@ function getNotificationsMenu(Menus) {
       {
         label: "Disable All Notifications",
         type: "checkbox",
-        checked: Menus.configGroup.startupConfig.disableNotifications,
+        checked: (Menus.configGroup.startupConfig.notifications.enabled === false),
         click: () => Menus.toggleDisableNotifications(),
       },
       {
         label: "Disable Notifications Sound",
         type: "checkbox",
-        checked: Menus.configGroup.startupConfig.disableNotificationSound,
+        checked: (Menus.configGroup.startupConfig.notifications.sound.enabled === false),
         click: () => Menus.toggleDisableNotificationSound(),
       },
       {
@@ -210,19 +214,19 @@ function getNotificationsMenu(Menus) {
         type: "checkbox",
         checked:
           Menus.configGroup.startupConfig
-            .disableNotificationSoundIfNotAvailable,
+            .notifications.sound.onlyWhenAvailable,
         click: () => Menus.toggleDisableNotificationSoundIfNotAvailable(),
       },
       {
         label: "Disables Window Flash on New Notifications",
         type: "checkbox",
-        checked: Menus.configGroup.startupConfig.disableNotificationWindowFlash,
+        checked: (Menus.configGroup.startupConfig.notifications.windowFlash === false),
         click: () => Menus.toggleDisableNotificationWindowFlash(),
       },
       {
         label: "Disable Badge Count",
         type: "checkbox",
-        checked: Menus.configGroup.startupConfig.disableBadgeCount,
+        checked: (Menus.configGroup.startupConfig.notifications.badgeCountEnabled === false),
         click: () => Menus.toggleDisableBadgeCount(),
       },
       {
@@ -232,7 +236,7 @@ function getNotificationsMenu(Menus) {
             label: "Low",
             type: "checkbox",
             checked:
-              Menus.configGroup.startupConfig.defaultNotificationUrgency ===
+              Menus.configGroup.startupConfig.notifications.urgency ===
               "low",
             click: () => Menus.setNotificationUrgency("low"),
           },
@@ -240,7 +244,7 @@ function getNotificationsMenu(Menus) {
             label: "Normal",
             type: "checkbox",
             checked:
-              Menus.configGroup.startupConfig.defaultNotificationUrgency ===
+              Menus.configGroup.startupConfig.notifications.urgency ===
               "normal",
             click: () => Menus.setNotificationUrgency("normal"),
           },
@@ -248,7 +252,7 @@ function getNotificationsMenu(Menus) {
             label: "Critical",
             type: "checkbox",
             checked:
-              Menus.configGroup.startupConfig.defaultNotificationUrgency ===
+              Menus.configGroup.startupConfig.notifications.urgency ===
               "critical",
             click: () => Menus.setNotificationUrgency("critical"),
           },

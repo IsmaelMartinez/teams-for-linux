@@ -18,16 +18,30 @@
  *   - The Document Picture-in-Picture popup (documentPictureInPicture.js):
  *     allowed with the same always-on-top window options as the root window.
  *
- * Everything else stays on Electron's default `allow` — i.e. exactly what
- * profile views do today. The root window's remaining handling (ordinary
- * links → external browser with a Ctrl+click in-app override, auth popups →
- * deny + recovery) is NOT ported yet, deliberately: the Ctrl override reads
- * input state tracked only on the root window, the auth classifier is a
- * 3-host recovery-intercept list that misses sovereign clouds and federated
- * IdPs, and the deny path is coupled to root-only auth recovery. Porting any
- * of that piecemeal regresses profile views (links that open in-app today
- * would go external with no in-app escape hatch, stranding sign-in). It lands
- * together with per-profile auth recovery (tracked on #2495 with #2867).
+ *   - A direct Microsoft login popup, only when `interceptAuthPopup` takes it:
+ *     auth recovery (authRecovery.js) does so when the originating profile's
+ *     own session recently reported an auth failure, recovers THAT profile
+ *     and the popup is denied. Healthy-session login popups are not taken,
+ *     and neither is a login host the recovery list does not know (sovereign
+ *     clouds, federated IdPs): those keep the default below.
+ *
+ *   - A popup on a site the profile view does not trust (anything but the
+ *     sign-in hosts, Teams and the trusted-site options, such as
+ *     `urlHandling.navigationLock.extraOrigins`): denied, and the link opens
+ *     in the default browser, as a plain click does in the root window. A
+ *     popup always shares its opener's session, which holds the profile's
+ *     Microsoft sign-in cookies, so an untrusted page must not get one
+ *     (GHSA-6qcf-jcxp-6pcq). The root window's Ctrl+click in-app override is
+ *     not ported: it reads input state tracked only on the root window.
+ *
+ * Everything else stays on Electron's default `allow`: sign-in and trusted
+ * popups, and about:blank, which in a profile view opens as a real window the
+ * user can sign in from, unlike the root window's, which dies in a hidden
+ * window. A popup that starts on a URL is also kept on trusted sites after it
+ * opens (lockProfileLinkPopup), since a redirect never reaches this handler; a
+ * federated identity provider outside Microsoft has to be listed in
+ * `urlHandling.navigationLock.extraOrigins` (or `auth.webLogin.extraHosts`) for
+ * such a popup to reach it.
  *
  * Pure (no Electron imports): `loadInView` is injected so the branch is
  * unit-testable; `installProfileWindowOpenHandler` is the thin binder that
@@ -38,16 +52,22 @@ const {
   documentPictureInPictureWindows,
 } = require("./documentPictureInPicture");
 
-function createProfileWindowOpenHandler({ config, loadInView }) {
+function createProfileWindowOpenHandler({
+  config,
+  loadInView,
+  interceptAuthPopup,
+  isTrustedLink = () => false,
+  openExternally = () => {},
+}) {
   // Compiled once, not per window.open. `meetupJoinRegEx` is user-configurable
   // and the config validator only checks it is a string — a malformed pattern
   // must degrade to "no deep-link interception" (the pre-policy default),
   // never throw inside the window-open handler (an uncaught main-process
   // exception is fatal, app/index.js).
   let deepLinkRe = null;
-  if (config.meetupJoinRegEx) {
+  if (config.urlHandling?.meetupJoinRegEx) {
     try {
-      deepLinkRe = new RegExp(config.meetupJoinRegEx);
+      deepLinkRe = new RegExp(config.urlHandling?.meetupJoinRegEx);
     } catch {
       console.warn(
         "[ProfileWindowOpenPolicy] Invalid meetupJoinRegEx; deep-link interception disabled for profile views"
@@ -60,12 +80,19 @@ function createProfileWindowOpenHandler({ config, loadInView }) {
     }
     const url = typeof details?.url === "string" ? details.url : "";
     if (deepLinkRe?.test(url)) {
-      if (config.onNewWindowOpenMeetupJoinUrlInApp) {
+      if (config.urlHandling.openMeetupJoinInApp) {
         loadInView(url);
       }
       return { action: "deny" };
     }
-    return { action: "allow" };
+    if (interceptAuthPopup?.(url)) {
+      return { action: "deny" };
+    }
+    if (url === "" || url.startsWith("about:blank") || isTrustedLink(url)) {
+      return { action: "allow" };
+    }
+    openExternally(url);
+    return { action: "deny" };
   };
 }
 
@@ -80,7 +107,11 @@ function createProfileWindowOpenHandler({ config, loadInView }) {
  *
  * @param {Electron.WebContents} targetWebContents
  * @param {{ config: object, loadTargetWebContents?: Electron.WebContents,
- *           activate?: () => void, allowsLoad?: (url: string) => boolean }} deps
+ *           activate?: () => void, allowsLoad?: (url: string) => boolean,
+ *           interceptAuthPopup?: (url: string) => boolean,
+ *           isTrustedLink?: (url: string) => boolean,
+ *           openExternally?: (url: string) => void,
+ *           onBlocked?: (origin: string) => void }} deps
  */
 // Fire-and-forget navigation into the originating profile view. The SPA
 // taking over the route rejects the load with ERR_ABORTED in normal use
@@ -98,13 +129,66 @@ async function navigateDeepLink(webContents, url, userAgent) {
   }
 }
 
+/**
+ * Keep a popup that started on a URL off untrusted sites. Electron runs a
+ * redirect inside the popup without asking the window-open handler, so a
+ * trusted start URL is not enough: an OAuth request on the Microsoft sign-in
+ * host can name a callback on any site, which would then run with the
+ * profile's session. Main-frame navigations and redirects to an http(s) site
+ * that `isTrustedLink` refuses are prevented and reported through `onBlocked`
+ * with the site's origin. A popup that starts on about:blank is left alone:
+ * Teams' own code creates those and decides where they go.
+ *
+ * @param {Electron.WebContents} webContents - the popup's webContents
+ * @param {{ isTrustedLink: (url: string) => boolean,
+ *           onBlocked?: (origin: string) => void }} deps
+ */
+function lockProfileLinkPopup(webContents, { isTrustedLink, onBlocked = () => {} }) {
+  const keepOnTrustedSites = (details) => {
+    if (!details?.isMainFrame || typeof details.url !== "string") return;
+    let parsed;
+    try {
+      parsed = new URL(details.url);
+    } catch {
+      return;
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
+    if (isTrustedLink(details.url)) return;
+    details.preventDefault();
+    console.warn("[ProfileWindowOpenPolicy] Blocked a popup leaving the trusted sites");
+    try {
+      onBlocked(parsed.origin);
+    } catch {
+      // Reporting is best effort; the navigation is already blocked.
+    }
+  };
+  webContents.on("will-navigate", keepOnTrustedSites);
+  webContents.on("will-redirect", keepOnTrustedSites);
+}
+
+function startsOnUrl(url) {
+  return typeof url === "string" && /^https?:/i.test(url);
+}
+
 function installProfileWindowOpenHandler(
   targetWebContents,
-  { config, loadTargetWebContents = targetWebContents, activate, allowsLoad = () => true }
+  {
+    config,
+    loadTargetWebContents = targetWebContents,
+    activate,
+    allowsLoad = () => true,
+    interceptAuthPopup,
+    isTrustedLink,
+    openExternally,
+    onBlocked,
+  }
 ) {
   targetWebContents.setWindowOpenHandler(
     createProfileWindowOpenHandler({
       config,
+      interceptAuthPopup,
+      isTrustedLink,
+      openExternally,
       loadInView: (url) => {
         if (loadTargetWebContents.isDestroyed?.()) return;
         // loadURL raises no will-navigate, so the navigation lock is asked
@@ -112,15 +196,24 @@ function installProfileWindowOpenHandler(
         if (!allowsLoad(url)) return;
         // Deliberately not awaited: the window-open handler is synchronous,
         // and activation must not depend on the navigation resolving.
-        navigateDeepLink(loadTargetWebContents, url, config.chromeUserAgent);
+        navigateDeepLink(loadTargetWebContents, url, config.platform?.chromeUserAgent);
         activate?.();
       },
     })
   );
   documentPictureInPictureWindows.watchOpener(targetWebContents, config);
+  // Only wired with a trust check, the same one the handler above asked.
+  if (isTrustedLink) {
+    targetWebContents.on("did-create-window", (child, details) => {
+      if (startsOnUrl(details?.url) && child?.webContents) {
+        lockProfileLinkPopup(child.webContents, { isTrustedLink, onBlocked });
+      }
+    });
+  }
 }
 
 module.exports = {
   createProfileWindowOpenHandler,
   installProfileWindowOpenHandler,
+  lockProfileLinkPopup,
 };

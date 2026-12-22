@@ -159,7 +159,7 @@ function buildLoopbackOrigins(entries) {
  */
 function installPermissionHandlers(config, app, defaultSession, getProfileUrls = () => []) {
   const trustedOrigins = () =>
-    new Set([config.url, ...getProfileUrls()].map(originOf).filter(Boolean));
+    new Set([config.app.url, ...getProfileUrls()].map(originOf).filter(Boolean));
   const loopbackOrigins = buildLoopbackOrigins(config.auth?.allowLoopbackFor);
   const loggedDenials = new Set();
 

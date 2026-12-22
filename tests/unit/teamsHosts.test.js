@@ -240,8 +240,6 @@ test("the default meeting-link and msteams v2 patterns accept exactly the Teams 
   const meetup = new RegExp(defaults.meetupJoinRegEx);
   const v2 = new RegExp(options.msTeamsProtocols.default.v2);
 
-  // One definition, used by the flat option and by urlHandling
-  assert.strictEqual(options.meetupJoinRegEx.default, defaults.meetupJoinRegEx);
   assert.strictEqual(options.urlHandling.default.meetupJoinRegEx, defaults.meetupJoinRegEx);
 
   for (const host of TEAMS_HOSTS) {

@@ -4,6 +4,8 @@ This file is the per-repo classification taxonomy used by the maintainer's `team
 
 Eight hats below, plus `other` as a fallback. Keep the file under a few thousand tokens so the whole taxonomy fits comfortably in a prompt.
 
+From 2.36.0 the app has **Debug → Copy Diagnostics**, and the bug template asks for its output. It covers the app, Electron and Chromium versions, the package kind (Flatpak, snap, AppImage or native), distro, `XDG_SESSION_TYPE`, `XDG_CURRENT_DESKTOP`, GPU status and device, the Chromium switches in use (`--ozone-platform` among them), launch option names, multi-account state, memory per process type, child process crashes this run, and which config options are set, with values only for on/off and fixed-choice options. When the issue has no diagnostics block and the reporter runs 2.36.0 or later with an app that starts, the first ask is that paste, in place of the items it covers; the asks below list what it does not cover. On an older version, or when the app does not start, ask for the covered items directly (version, package, distro, session type, desktop, GPU).
+
 ## display-session-media
 
 When to pick. Screen-share, camera, screen-capture, window-picker failures, or display-server interactions where the symptom touches captured video, preview thumbnails, or the source picker.
@@ -12,7 +14,7 @@ Retrieval filter. labels: wayland, screen-sharing, media. keywords: ozone, xwayl
 
 Reasoning posture. ambiguous-workaround-menu.
 
-Phase 1 asks. XDG_SESSION_TYPE, XDG_CURRENT_DESKTOP, GPU vendor and driver, Electron version, whether launched with `--ozone-platform=x11` or via the `.desktop` entry.
+Phase 1 asks. Copy Diagnostics output (session, desktop, GPU, Electron version and `--ozone-platform` are in it), whether launched via the `.desktop` entry or from a terminal.
 
 Anchors. #2169, #2138, #2529, #2204.
 
@@ -36,7 +38,7 @@ Retrieval filter. labels: tray, notifications, mqtt. keywords: notification, tra
 
 Reasoning posture. single-hypothesis.
 
-Phase 1 asks. notificationMethod config value, OS notification daemon, libnotify version on Linux, whether MQTT broker is reachable when relevant.
+Phase 1 asks. Copy Diagnostics output (it shows `notifications.method` when config.json sets it; ask for the method in use when it is absent there or passed on the command line), OS notification daemon, libnotify version on Linux, whether MQTT broker is reachable when relevant.
 
 Anchors. #2239, #2248, #2095.
 
@@ -60,7 +62,7 @@ Retrieval filter. labels: snap, flatpak, aur, deb, rpm. keywords: snap, flatpak,
 
 Reasoning posture. config-check.
 
-Phase 1 asks. Exact package source, distro and version, packaging variant version, sandbox or confinement interface state.
+Phase 1 asks. Copy Diagnostics output (package kind and distro), the exact package source when it reports `native` (deb, rpm, AUR and tar.gz look the same), packaging variant version, sandbox or confinement interface state.
 
 Anchors. #2239.
 
@@ -72,7 +74,7 @@ Retrieval filter. labels: configuration. keywords: config, command-line, flag, o
 
 Reasoning posture. config-check.
 
-Phase 1 asks. Full sanitised config.json, command-line flags actually in use, whether launched via the bundled `.desktop` entry or directly.
+Phase 1 asks. Copy Diagnostics output (option names, launch option names and switches in use), then the sanitised values of the options in question, whether launched via the bundled `.desktop` entry or directly.
 
 Anchors. #2143, #2205.
 
@@ -96,7 +98,7 @@ Retrieval filter. labels: authentication. keywords: sso, fido2, certificate, ker
 
 Reasoning posture. ambiguous-workaround-menu.
 
-Phase 1 asks. Identity provider and federation chain, ssoInTuneEnabled value, libfido2 version when FIDO2 is in play, browser-repro answer with the specific browser and version tested.
+Phase 1 asks. Identity provider and federation chain, `auth.intune.enabled` value, libfido2 version when FIDO2 is in play, browser-repro answer with the specific browser and version tested.
 
 Anchors. #2326, #2364.
 

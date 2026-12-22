@@ -36,6 +36,14 @@ Stops Teams' in-app mute button from following the operating system microphone m
 **Configuration**: `media.microphone.ignoreSystemMute: true`
 **Use Case**: Users who mute exclusively at the OS or hotkey level and want the Teams button to stay put
 
+#### [audioDeviceRecovery.js](audioDeviceRecovery.js)
+Keeps audio working on Linux when devices appear or disappear while Teams is running. Bluetooth headsets are the usual trigger: PipeWire/PulseAudio switch them from the A2DP (music) profile to HFP (call) when the microphone is opened and back when the call ends, and on Ubuntu 22.04/24.04 sound servers the headset microphone only exists in the call profile. Chromium only notices audio device changes on Linux through udev `sound` events, which Bluetooth devices never emit, so Teams keeps a stale list and keeps asking for a device that is gone. This works around [crbug.com/364179206](https://issues.chromium.org/issues/364179206); once Chromium takes device changes from the sound server, the polling should no longer be needed.
+
+The tool polls `enumerateDevices()` every 5 seconds during a call or while the window has focus, when the window gets focus, and shortly after the microphone is opened or a call ends, and makes sure Teams gets a `devicechange` when the list differs. When a pinned microphone or speaker fails with a device error (`NotFoundError`, `OverconstrainedError`, `NotReadableError`, `AbortError`) it tries the same device for about 2.5 seconds, because a headset is only briefly missing mid profile switch, and then uses the system default. Successful requests are passed through untouched, and the original error is rethrown if the fallback fails too. The poller is skipped when `media.preventDeviceSwitching` is on.
+
+**Configuration**: `media.audioDeviceRecovery.enabled: true` (Linux only, off by default)
+**Use Case**: Bluetooth headsets that stop working after a call, headsets connected after launch not showing up until restart (#864, #2168, #2531)
+
 #### [overrideMicConstraints.js](overrideMicConstraints.js)
 Overrides the microphone audio constraints Teams requests via `getUserMedia`, letting users disable WebRTC APM processing (echo cancellation, noise suppression, auto gain control) or pin `channelCount` / `sampleRate` at the Chromium/WebRTC layer. This is the Linux equivalent of the "High fidelity music mode" Microsoft only exposes on Windows Teams.
 
@@ -165,7 +173,7 @@ Ensures proper functionality of the top bar in frameless mode (i.e. without nati
 The renderer side of `window.titleBar: "integrated"` (client-side decorations). It keeps the controls in the Teams top bar clickable inside the drag region. It reports the bar's height and colour to the main process (`title-bar-overlay-update`). The native window controls are drawn on that colour at zero alpha, so they sit directly on the page while their hover background still matches it. When Teams' own buttons would sit under the window controls, it reserves space for them. On pages with no Teams top bar, such as sign-in, it adds a drag strip along the top and hides the page scrollbar. Needs `ipcRenderer`. The main-process half is `app/mainAppWindow/titleBar.js`.
 
 #### Global Shortcuts System (Main Process)
-System-wide keyboard shortcuts that work even when Teams is not focused. When triggered, the keyboard event is forwarded to Teams, which handles it with its built-in shortcuts. Configured via the `shortcuts.global` array in `config.json` (the flat `globalShortcuts` is deprecated but still accepted).
+System-wide keyboard shortcuts that work even when Teams is not focused. When triggered, the keyboard event is forwarded to Teams, which handles it with its built-in shortcuts. Configured via the `shortcuts.global` array in `config.json` (the flat `globalShortcuts` was removed in 2.36.0 and is ignored).
 
 **Disabled by default** - opt-in by adding shortcuts to your config.
 

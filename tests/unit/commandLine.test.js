@@ -13,13 +13,14 @@ const originalArch = process.arch;
 // Run CommandLineManager.addSwitchesAfterConfigLoad under a mocked Electron
 // `app.commandLine`, forced platform and arch, returning the list of switches
 // the manager appended as [name, value] pairs.
-function appendedSwitches(config, platform = 'darwin', arch = 'arm64') {
+function appendedSwitches(config, platform = 'darwin', arch = 'arm64', existingSwitches = {}) {
+  config = { network: {}, window: {}, performance: {}, ...config };
   const switches = [];
   const app = {
     commandLine: {
       appendSwitch: (name, value) => switches.push([name, value]),
-      hasSwitch: () => false,
-      getSwitchValue: () => '',
+      hasSwitch: (name) => Object.hasOwn(existingSwitches, name),
+      getSwitchValue: (name) => existingSwitches[name] ?? '',
     },
     setName: () => {},
     setDesktopName: () => {},
@@ -90,7 +91,7 @@ function switchesBeforeConfigLoad(platform, existingDisableFeatures) {
   }
 }
 
-describe('CommandLineManager macOS performance gate', () => {
+describe('CommandLineManager.addSwitchesAfterConfigLoad', () => {
   afterEach(() => {
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
     Object.defineProperty(process, 'arch', { value: originalArch, configurable: true });
@@ -103,7 +104,7 @@ describe('CommandLineManager macOS performance gate', () => {
   });
 
   it('applies the Metal/GPU switches on macOS by default', () => {
-    const switches = appendedSwitches({ authServerWhitelist: '*' });
+    const switches = appendedSwitches({ auth: { serverWhitelist: '*' } });
     assert.deepStrictEqual(
       switches.find(([n]) => n === 'use-angle'),
       ['use-angle', 'metal'],
@@ -114,11 +115,11 @@ describe('CommandLineManager macOS performance gate', () => {
   });
 
   it('applies the larger V8 heap only on arm64', () => {
-    const arm = switchValue(appendedSwitches({ authServerWhitelist: '*' }, 'darwin', 'arm64'), 'js-flags');
+    const arm = switchValue(appendedSwitches({ auth: { serverWhitelist: '*' } }, 'darwin', 'arm64'), 'js-flags');
     assert.match(arm, /--max-old-space-size=4096/, 'arm64 gets the larger heap');
     assert.match(arm, /--concurrent-marking/, 'arm64 still gets the concurrency flags');
 
-    const intel = switchValue(appendedSwitches({ authServerWhitelist: '*' }, 'darwin', 'x64'), 'js-flags');
+    const intel = switchValue(appendedSwitches({ auth: { serverWhitelist: '*' } }, 'darwin', 'x64'), 'js-flags');
     assert.doesNotMatch(intel, /--max-old-space-size/, 'Intel does not get the larger heap');
     assert.doesNotMatch(intel, /--max-semi-space-size/, 'Intel does not get the semi-space bump');
     assert.match(intel, /--concurrent-marking/, 'Intel still gets the concurrency flags');
@@ -126,7 +127,7 @@ describe('CommandLineManager macOS performance gate', () => {
 
   it('skips the switches when media.macPerformanceMode is false', () => {
     const switches = appendedSwitches({
-      authServerWhitelist: '*',
+      auth: { serverWhitelist: '*' },
       media: { macPerformanceMode: false },
     });
     assert.ok(!hasSwitch(switches, 'use-angle'), 'no ANGLE Metal switch');
@@ -136,7 +137,7 @@ describe('CommandLineManager macOS performance gate', () => {
 
   it('still applies the switches when media.macPerformanceMode is explicitly true', () => {
     const switches = appendedSwitches({
-      authServerWhitelist: '*',
+      auth: { serverWhitelist: '*' },
       media: { macPerformanceMode: true },
     });
     assert.ok(hasSwitch(switches, 'use-angle'));
@@ -144,8 +145,8 @@ describe('CommandLineManager macOS performance gate', () => {
 
   it('disableGpu short-circuits the perf switches even with the flag on', () => {
     const switches = appendedSwitches({
-      authServerWhitelist: '*',
-      disableGpu: true,
+      auth: { serverWhitelist: '*' },
+      performance: { disableGpu: true },
       media: { macPerformanceMode: true },
     });
     assert.ok(!hasSwitch(switches, 'use-angle'), 'perf switches suppressed when GPU is disabled');
@@ -153,8 +154,27 @@ describe('CommandLineManager macOS performance gate', () => {
   });
 
   it('does not apply the macOS switches on non-darwin platforms', () => {
-    const switches = appendedSwitches({ authServerWhitelist: '*' }, 'linux');
+    const switches = appendedSwitches({ auth: { serverWhitelist: '*' } }, 'linux');
     assert.ok(!hasSwitch(switches, 'use-angle'), 'mac perf path not taken off macOS');
+  });
+
+  it('starts Wayland without adding WebRTCPipeWireCapturer', (t) => {
+    t.mock.property(process, 'env', { ...process.env, XDG_SESSION_TYPE: 'wayland' });
+    const switches = appendedSwitches({ auth: { serverWhitelist: '*' } }, 'linux');
+    assert.ok(hasSwitch(switches, 'disable-gpu'));
+    assert.ok(hasSwitch(switches, 'use-fake-ui-for-media-stream'));
+    assert.ok(!switches.some(([name, value]) =>
+      name === 'enable-features' && value.split(',').includes('WebRTCPipeWireCapturer')));
+  });
+
+  it('accepts a custom enable-features list on Wayland without warning', (t) => {
+    t.mock.property(process, 'env', { ...process.env, XDG_SESSION_TYPE: 'wayland' });
+    const warn = t.mock.method(console, 'warn', () => {});
+    const switches = appendedSwitches({ auth: { serverWhitelist: '*' } }, 'linux', 'x64', {
+      'enable-features': 'MyFeature',
+    });
+    assert.ok(!hasSwitch(switches, 'enable-features'));
+    assert.strictEqual(warn.mock.callCount(), 0);
   });
 });
 

@@ -98,6 +98,7 @@ class ProfileViewManager {
   #bindNavigationGuard;
   #onViewDidFinishLoad;
   #setTitleOverride;
+  #onViewCreated;
   #views = new Map();
   // Phase 2 foundation: webContents → profile attribution for main-process
   // IPC handlers (tray/badge/notification aggregation consumes this next).
@@ -160,6 +161,9 @@ class ProfileViewManager {
    * @param {(webContents: Electron.WebContents) => void} [bindNavigationGuard]
    *   Watches each profile view's main-frame navigations away from the trusted
    *   sites, as for the root window (security/navigationGuard.js).
+   * @param {(webContents: Electron.WebContents, profileId: string) => unknown} [onViewCreated]
+   *   Called once per profile view, before its first load: main wires the view
+   *   into auth recovery and cleans its session's expired auth cookies (#2296).
    */
   constructor(
     window,
@@ -170,7 +174,8 @@ class ProfileViewManager {
     onViewDidFinishLoad = () => {},
     setTitleOverride = () => {},
     createConnectionManager = () => new ConnectionManager(),
-    bindNavigationGuard = () => {}
+    bindNavigationGuard = () => {},
+    onViewCreated = () => {}
   ) {
     this.#bindNavigationGuard = bindNavigationGuard;
     this.#window = window;
@@ -181,6 +186,7 @@ class ProfileViewManager {
     this.#onViewDidFinishLoad = onViewDidFinishLoad;
     this.#setTitleOverride = setTitleOverride;
     this.#createConnectionManager = createConnectionManager;
+    this.#onViewCreated = onViewCreated;
     this.#registry = new SenderProfileMap(profilesManager);
   }
 
@@ -586,7 +592,7 @@ class ProfileViewManager {
         reloadIfSignedOut(
           view.webContents,
           this.#urlFor(profile),
-          this.#config.chromeUserAgent
+          this.#config.platform.chromeUserAgent
         )
       ) {
         return;
@@ -673,6 +679,11 @@ class ProfileViewManager {
       }
     });
 
+    // Main wires the view into auth recovery and starts cleaning its session's
+    // expired auth cookies. Not waited for: Chromium never sends an expired
+    // cookie, and holding the first load would open a gap in which a deep link
+    // aimed at this view could be overwritten by it.
+    void this.#onViewCreated(view.webContents, profileId);
     const launchUrl = this.#takeLaunchUrl(profile);
     if (launchUrl) {
       this.#loadLaunchLink(view.webContents, launchUrl);
@@ -718,7 +729,7 @@ class ProfileViewManager {
   // the user or by the sign-in flow, unlike a launch link, which is spent.
   async #loadFirstPage(webContents, url) {
     try {
-      await webContents.loadURL(url, { userAgent: this.#config.chromeUserAgent });
+      await webContents.loadURL(url, { userAgent: this.#config.platform.chromeUserAgent });
     } catch (error) {
       console.debug("[ProfileViewManager] First load interrupted", {
         code: error?.code ?? error?.errno,
@@ -769,19 +780,19 @@ class ProfileViewManager {
    * @returns {string}
    */
   getStartUrl(webContents) {
-    if (webContents === this.#window?.webContents) return this.#config.url;
+    if (webContents === this.#window?.webContents) return this.#config.app.url;
     const profileId = this.resolveProfileId(webContents);
     const profile = this.#profilesManager.list().find((p) => p.id === profileId);
-    return profile ? this.#urlFor(profile) : this.#config.url;
+    return profile ? this.#urlFor(profile) : this.#config.app.url;
   }
 
   // A URL saved before https was enforced would otherwise load with the full
   // preload (GHSA-58j7-22f8-6xqp); fall back to the Teams URL instead.
   #urlFor(profile) {
-    if (!profile.url) return this.#config.url;
+    if (!profile.url) return this.#config.app.url;
     if (isHttpsUrl(profile.url)) return profile.url;
     console.warn("[ProfileViewManager] Ignoring a stored profile URL that is not https");
-    return this.#config.url;
+    return this.#config.app.url;
   }
 
   // Make `profileId` the visible profile (no-op if it already is, or if it

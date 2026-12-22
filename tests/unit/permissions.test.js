@@ -210,7 +210,7 @@ describe('installPermissionHandlers', () => {
 		const listeners = {};
 		const app = { on: (name, fn) => { listeners[name] = fn; } };
 		const defaultSession = fakeSession();
-		installPermissionHandlers({ url: 'https://teams.cloud.microsoft' }, app, defaultSession);
+		installPermissionHandlers({ app: { url: 'https://teams.cloud.microsoft' } }, app, defaultSession);
 		assert.strictEqual(typeof defaultSession.request, 'function');
 
 		const later = fakeSession();
@@ -221,7 +221,7 @@ describe('installPermissionHandlers', () => {
 	it('answers requests and checks with the policy, reading profile URLs live', () => {
 		const s = fakeSession();
 		const profileUrls = [];
-		installPermissionHandlers({ url: 'https://teams.cloud.microsoft' }, { on() {} }, s, () => profileUrls);
+		installPermissionHandlers({ app: { url: 'https://teams.cloud.microsoft' } }, { on() {} }, s, () => profileUrls);
 
 		let granted;
 		s.request(page('https://teams.cloud.microsoft/'), 'media', (v) => { granted = v; }, { isMainFrame: true, requestingUrl: 'https://teams.cloud.microsoft/' });
@@ -238,7 +238,7 @@ describe('installPermissionHandlers', () => {
 	// origin is a bare file:/// and only requestingUrl has the path.
 	it('identifies local pages by requestingUrl, not their bare file origin', () => {
 		const s = fakeSession();
-		installPermissionHandlers({ url: 'https://teams.cloud.microsoft' }, { on() {} }, s);
+		installPermissionHandlers({ app: { url: 'https://teams.cloud.microsoft' } }, { on() {} }, s);
 		const appPage = pathToFileURL(path.join(__dirname, '..', '..', 'app', 'quickChat', 'quickChatModal.html')).href;
 		const otherPage = 'file:///tmp/evil.html';
 
@@ -256,7 +256,7 @@ describe('installPermissionHandlers', () => {
 		const warnings = [];
 		t.mock.method(console, 'warn', (...args) => warnings.push(JSON.stringify(args)));
 		const s = fakeSession();
-		installPermissionHandlers({ url: 'https://teams.cloud.microsoft' }, { on() {} }, s);
+		installPermissionHandlers({ app: { url: 'https://teams.cloud.microsoft' } }, { on() {} }, s);
 		s.check(page('https://idp.contoso.example/'), 'notifications', 'https://idp.contoso.example', { isMainFrame: true });
 		assert.strictEqual(warnings.length, 1);
 		assert.ok(!warnings[0].includes('contoso'), warnings[0]);
@@ -267,7 +267,7 @@ describe('installPermissionHandlers', () => {
 		const warnings = [];
 		t.mock.method(console, 'warn', (...args) => warnings.push(JSON.stringify(args)));
 		const s = fakeSession();
-		installPermissionHandlers({ url: 'https://teams.cloud.microsoft' }, { on() {} }, s);
+		installPermissionHandlers({ app: { url: 'https://teams.cloud.microsoft' } }, { on() {} }, s);
 		const teams = { isMainFrame: true, requestingUrl: 'https://teams.cloud.microsoft/' };
 		const open = (externalURL) => {
 			let granted;
@@ -286,7 +286,7 @@ describe('installPermissionHandlers', () => {
 
 	it('lets a configured origin reach local apps through both handlers, and nothing else', () => {
 		const s = fakeSession();
-		const config = { url: 'https://teams.cloud.microsoft', auth: { allowLoopbackFor: ['https://yourorg.okta.com'] } };
+		const config = { app: { url: 'https://teams.cloud.microsoft' }, auth: { allowLoopbackFor: ['https://yourorg.okta.com'] } };
 		installPermissionHandlers(config, { on() {} }, s);
 		const okta = page('https://yourorg.okta.com/signin');
 		const details = { isMainFrame: true, requestingUrl: 'https://yourorg.okta.com/signin' };
@@ -307,7 +307,7 @@ describe('installPermissionHandlers', () => {
 		const warnings = [];
 		t.mock.method(console, 'warn', (...args) => warnings.push(JSON.stringify(args)));
 		const s = fakeSession();
-		installPermissionHandlers({ url: 'https://teams.cloud.microsoft' }, { on() {} }, s);
+		installPermissionHandlers({ app: { url: 'https://teams.cloud.microsoft' } }, { on() {} }, s);
 		const details = { isMainFrame: true, requestingUrl: 'https://secret-tenant.example/signin' };
 		const tenant = page('https://secret-tenant.example/signin');
 
@@ -322,7 +322,7 @@ describe('installPermissionHandlers', () => {
 
 	it('prefers securityOrigin over requestingUrl for the PiP window', () => {
 		const s = fakeSession();
-		installPermissionHandlers({ url: 'https://teams.cloud.microsoft' }, { on() {} }, s);
+		installPermissionHandlers({ app: { url: 'https://teams.cloud.microsoft' } }, { on() {} }, s);
 		let granted;
 		s.request(page('about:blank'), 'media', (v) => { granted = v; }, {
 			isMainFrame: true, requestingUrl: 'about:blank', securityOrigin: 'https://teams.cloud.microsoft',

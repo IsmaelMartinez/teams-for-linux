@@ -188,10 +188,12 @@
       removeResolutionCapsInConstraints(constraints, "getDisplayMedia");
 
       // Delegate picking to the platform's native flow:
-      //   X11 / Win / macOS: Chromium calls our setDisplayMediaRequestHandler,
-      //     which opens the in-app StreamSelector.
-      //   Wayland with WebRTCPipeWireCapturer: Chromium calls xdg-desktop-portal
-      //     directly (setDisplayMediaRequestHandler is bypassed).
+      //   By default Chromium calls our setDisplayMediaRequestHandler, which
+      //     opens the in-app StreamSelector.
+      //   With use-fake-ui-for-media-stream, Chromium skips that handler and
+      //     starts the capture itself; PipeWire capture then opens the
+      //     xdg-desktop-portal picker. commandLine.js adds the switch on
+      //     Wayland sessions, except under wayland.xwaylandOptimizations.
       // Either way we end up here with a single captured MediaStream and avoid
       // the double-picker we used to see on Wayland (#2534).
       return originalGetDisplayMedia(constraints)

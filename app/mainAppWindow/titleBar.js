@@ -43,7 +43,7 @@ const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 function isIntegratedTitleBar(config, platform = process.platform) {
   return (
     config?.window?.titleBar === "integrated" &&
-    config?.frame !== false &&
+    config?.window?.frame !== false &&
     platform !== "darwin"
   );
 }

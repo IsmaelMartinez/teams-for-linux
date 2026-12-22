@@ -24,7 +24,7 @@ class ActivityManager {
   watchSystemIdleState() {
     this.#ipcRenderer.invoke("get-system-idle-state").then((state) => {
       let timeOut;
-      if (this.config.awayOnSystemIdle) {
+      if (this.config.idleDetection.setAwayOnIdle) {
         timeOut = this.setStatusAwayWhenScreenLocked(state);
       } else {
         timeOut = this.keepStatusAvailableWhenScreenLocked(state);
@@ -37,8 +37,8 @@ class ActivityManager {
     activityHub.setMachineState(state.system === "active" ? 1 : 2);
     const timeOut =
       (state.system === "active"
-        ? this.config.appIdleTimeoutCheckInterval
-        : this.config.appActiveCheckInterval) * 1000;
+        ? this.config.idleDetection.checkInterval.detectIdle
+        : this.config.idleDetection.checkInterval.detectActive) * 1000;
 
     if (state.system === "active" && state.userIdle === 1) {
       activityHub.setUserStatus(1);
@@ -51,10 +51,10 @@ class ActivityManager {
   keepStatusAvailableWhenScreenLocked(state) {
     if (state.system === "active" || state.system === "locked") {
       activityHub.setMachineState(1);
-      return this.config.appIdleTimeoutCheckInterval * 1000;
+      return this.config.idleDetection.checkInterval.detectIdle * 1000;
     }
     activityHub.setMachineState(2);
-    return this.config.appActiveCheckInterval * 1000;
+    return this.config.idleDetection.checkInterval.detectActive * 1000;
   }
 }
 

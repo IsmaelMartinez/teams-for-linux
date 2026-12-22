@@ -45,6 +45,11 @@ const DEFAULT_URL_IMPORT_CONTENT_TYPES = [
 ];
 const DEFAULT_URL_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 const URL_IMPORT_FETCH_TIMEOUT_MS = 30000;
+// Image links normally need one or two hops (a short link or a CDN). Five is
+// enough for that and still stops redirect loops quickly; browsers allow 20,
+// which is more than a sticker link has any reason to use.
+const URL_IMPORT_MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 class CustomStickers {
   constructor(app, config) {
@@ -306,19 +311,28 @@ class CustomStickers {
       () => controller.abort(),
       URL_IMPORT_FETCH_TIMEOUT_MS,
     );
-    let response;
+    let fetched;
     try {
-      response = await fetch(url.toString(), {
-        redirect: "follow",
-        signal: controller.signal,
-      });
+      fetched = await CustomStickers.#fetchFollowingHttps(url, controller.signal);
     } catch (err) {
-      const msg = err.name === "AbortError" ? "Fetch timed out" : err.message;
-      console.warn(`${LOG_PREFIX} URL fetch failed: ${msg}`);
-      return { success: false, error: `Fetch failed: ${msg}` };
+      // fetch error messages and causes can name the host being contacted, so
+      // only a fixed message and the error code are logged or returned.
+      const timedOut = err.name === "AbortError";
+      console.warn(`${LOG_PREFIX} URL fetch failed`, {
+        code: timedOut ? "timeout" : (err.cause?.code ?? err.name),
+      });
+      return {
+        success: false,
+        error: timedOut ? "Fetch timed out" : "Fetch failed",
+      };
     } finally {
       clearTimeout(timeout);
     }
+    if (fetched.error) {
+      console.warn(`${LOG_PREFIX} URL import refused a redirect`);
+      return { success: false, error: fetched.error };
+    }
+    const { response } = fetched;
 
     if (!response.ok) {
       await CustomStickers.#cancelBody(response);
@@ -376,6 +390,44 @@ class CustomStickers {
     } catch (err) {
       return { success: false, error: `Write failed: ${err.message}` };
     }
+  }
+
+  // Follow redirects by hand so every hop is checked for HTTPS. With
+  // `redirect: "follow"` undici would happily continue to an http:// target,
+  // including localhost or a LAN address, and fetch it in cleartext. Returns
+  // `{ response }` for the first non-redirect response, or `{ error }` when a
+  // redirect is refused. The caller's AbortSignal covers all hops.
+  static async #fetchFollowingHttps(startUrl, signal) {
+    let current = startUrl;
+    for (let hop = 0; hop <= URL_IMPORT_MAX_REDIRECTS; hop++) {
+      const response = await fetch(current.toString(), {
+        redirect: "manual",
+        signal,
+      });
+      if (!REDIRECT_STATUSES.has(response.status)) {
+        return { response };
+      }
+      await CustomStickers.#cancelBody(response);
+      if (hop === URL_IMPORT_MAX_REDIRECTS) {
+        return { error: "Too many redirects" };
+      }
+      const location = response.headers.get("location");
+      if (!location) {
+        return { error: "Redirect without a Location header" };
+      }
+      let next;
+      try {
+        // A relative Location is resolved against the URL that returned it.
+        next = new URL(location, current);
+      } catch {
+        return { error: "Redirect to an invalid URL" };
+      }
+      if (next.protocol !== "https:") {
+        return { error: "Redirect to a non-HTTPS URL refused" };
+      }
+      current = next;
+    }
+    return { error: "Too many redirects" };
   }
 
   static async #cancelBody(response) {

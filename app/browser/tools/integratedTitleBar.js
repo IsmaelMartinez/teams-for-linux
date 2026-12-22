@@ -112,7 +112,7 @@ const STYLE = `
 function isEnabled(config) {
   return (
     config?.window?.titleBar === "integrated" &&
-    config?.frame !== false &&
+    config?.window?.frame !== false &&
     process.platform !== "darwin"
   );
 }

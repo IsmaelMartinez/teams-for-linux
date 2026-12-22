@@ -61,7 +61,7 @@ describe('timestampCopyOverride', () => {
 
   it('warns exactly once and clears the interval at the attempt cap', () => {
     tool = loadTool();
-    tool.init({ disableTimestampOnCopy: true });
+    tool.init({ platform: { disableTimestampOnCopy: true } });
 
     for (let i = 0; i < MAX_APPLY_ATTEMPTS; i++) {
       tool.applyOverride();
@@ -74,7 +74,7 @@ describe('timestampCopyOverride', () => {
 
   it('resets the attempt counter after a successful pass', () => {
     tool = loadTool();
-    tool.config = { disableTimestampOnCopy: true };
+    tool.config = { platform: { disableTimestampOnCopy: true } };
 
     for (let i = 0; i < MAX_APPLY_ATTEMPTS - 1; i++) {
       tool.applyOverride();
@@ -101,7 +101,7 @@ describe('timestampCopyOverride', () => {
 
   it('charges a throwing settings API against the budget instead of escaping', () => {
     tool = loadTool();
-    tool.config = { disableTimestampOnCopy: true };
+    tool.config = { platform: { disableTimestampOnCopy: true } };
     coreServices = {
       coreSettings: {
         get: () => {

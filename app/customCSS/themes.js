@@ -141,10 +141,7 @@ function discoverThemes(configPath) {
 
 /** Resolve a selected theme, retaining cssName precedence over cssLocation. */
 function resolveTheme(config, configPath, customThemes) {
-  // Runtime config projects nested names onto legacy aliases. Reading those
-  // first preserves legacy-only configs despite appearance's nested defaults.
-  const cssName = Object.hasOwn(config, "customCSSName")
-    ? config.customCSSName : config.appearance?.cssName;
+  const cssName = config.appearance?.cssName;
   if (cssName) {
     const builtin = BUILTIN_THEMES.find((theme) => theme.value === cssName);
     if (builtin) return builtin.cssPath;
@@ -156,8 +153,7 @@ function resolveTheme(config, configPath, customThemes) {
     console.warn("[customCSS] Selected theme is unavailable; using the default theme.");
     return null;
   }
-  const cssLocation = Object.hasOwn(config, "customCSSLocation")
-    ? config.customCSSLocation : config.appearance?.cssLocation;
+  const cssLocation = config.appearance?.cssLocation;
   return typeof cssLocation === "string" && cssLocation !== "" ? cssLocation : null;
 }
 

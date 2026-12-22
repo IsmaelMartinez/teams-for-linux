@@ -44,7 +44,7 @@ class ConnectionManager {
 
     _ConnectionManager_window.set(this, options.window);
     _ConnectionManager_config.set(this, options.config);
-    _ConnectionManager_currentUrl.set(this, url || this.config.url);
+    _ConnectionManager_currentUrl.set(this, url || this.config.app.url);
     _ConnectionManager_isRefreshing.set(this, false);
     _ConnectionManager_refreshTimeout.set(this, null);
     _ConnectionManager_needsReload.set(this, false);
@@ -175,7 +175,7 @@ class ConnectionManager {
       } else {
         console.info("[CONNECTION] Loading initial URL...");
         await this.window.loadURL(this.currentUrl, {
-          userAgent: this.config.chromeUserAgent,
+          userAgent: this.config.platform.chromeUserAgent,
         });
         // Navigation time only — lazy chunks can still be loading after this.
         console.info(`[CONNECTION] Teams navigation finished in ${elapsedSeconds()}s`);
@@ -223,7 +223,7 @@ class ConnectionManager {
         method: "https",
         tries: 10,
         networkTest: async (timeoutMs) => {
-          return await isOnlineHttps(this.config.url, timeoutMs);
+          return await isOnlineHttps(this.config.app.url, timeoutMs);
         },
       },
       {
@@ -232,7 +232,7 @@ class ConnectionManager {
         method: "dns",
         tries: 5,
         networkTest: async (timeoutMs) => {
-          const testDomain = new URL(this.config.url).hostname;
+          const testDomain = new URL(this.config.app.url).hostname;
           return await isOnlineDns(testDomain, timeoutMs);
         },
       },

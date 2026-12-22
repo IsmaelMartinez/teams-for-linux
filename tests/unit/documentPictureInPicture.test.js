@@ -467,7 +467,7 @@ describe('documentPictureInPicture window-open decision', () => {
 
   it('profile views give the PiP popup the same window options', () => {
     const handler = createProfileWindowOpenHandler({
-      config: { meetupJoinRegEx: '^https://teams\\.microsoft\\.com/l/meetup-join/', ...ENABLED },
+      config: { urlHandling: { meetupJoinRegEx: '^https://teams\\.microsoft\\.com/l/meetup-join/' }, ...ENABLED },
       loadInView: () => assert.fail('PiP popup must not load in the view'),
     });
     assert.deepStrictEqual(handler(pipDetails), main.documentPictureInPictureWindows.windowOpenResponse(pipDetails));
