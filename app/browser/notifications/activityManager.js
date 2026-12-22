@@ -7,15 +7,24 @@ class ActivityManager {
   // Private and passed to the handlers below as an argument: anything on
   // `this` is reachable from page script (GHSA-58j7-22f8-6xqp).
   #ipcRenderer;
+  #forwardIncomingCalls;
 
-  constructor(ipcRenderer, config) {
+  /**
+   * @param {object} [options]
+   * @param {boolean} [options.forwardIncomingCalls=true] - Only the main window
+   *   reports incoming calls (ADR-032): the payload does not always carry a
+   *   call id, so the main process could not tell one ring reported by two
+   *   windows from two rings. Call state is reported from every window.
+   */
+  constructor(ipcRenderer, config, { forwardIncomingCalls = true } = {}) {
     this.#ipcRenderer = ipcRenderer;
+    this.#forwardIncomingCalls = forwardIncomingCalls;
     this.config = config;
     this.myStatus = -1;
   }
 
   start() {
-    setActivityHandlers(this.#ipcRenderer);
+    setActivityHandlers(this.#ipcRenderer, this.#forwardIncomingCalls);
     setEventHandlers(this.#ipcRenderer);
     activityHub.start();
     this.watchSystemIdleState();
@@ -90,9 +99,11 @@ function setEventHandlers(ipcRenderer) {
   });
 }
 
-function setActivityHandlers(ipcRenderer) {
-  activityHub.on("incoming-call-created", incomingCallCreatedHandler(ipcRenderer));
-  activityHub.on("incoming-call-ended", incomingCallEndedHandler(ipcRenderer));
+function setActivityHandlers(ipcRenderer, forwardIncomingCalls) {
+  if (forwardIncomingCalls) {
+    activityHub.on("incoming-call-created", incomingCallCreatedHandler(ipcRenderer));
+    activityHub.on("incoming-call-ended", incomingCallEndedHandler(ipcRenderer));
+  }
   activityHub.on("call-connected", callConnectedHandler(ipcRenderer));
   activityHub.on("call-disconnected", callDisconnectedHandler(ipcRenderer));
 }

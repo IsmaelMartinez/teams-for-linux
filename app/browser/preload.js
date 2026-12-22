@@ -21,6 +21,13 @@ try {
   console.error("[WEBAUTHN] Could not hide WebAuthn from the page", { errClass: err?.name });
 }
 
+// Which window this preload serves (ADR-032), from the
+// `--tfl-window-role=secondary` entry in webPreferences.additionalArguments.
+// Without it this is the main window (or a profile view, which runs the full
+// set). A secondary window leaves the once-per-app tools, notifications and
+// incoming calls to the main window. Read before any page script runs.
+const IS_SECONDARY_WINDOW = process.argv.includes("--tfl-window-role=secondary");
+
 // #2677: Electron removed the non-standard `File.path` from dropped files, so
 // Teams (which uploads by native path) rejects them as "File is missing data".
 // Restore it via webUtils.getPathForFile before Teams's drop handler reads it,
@@ -393,6 +400,11 @@ function createCustomNotification(title, options) {
 
   // Factory function that creates notification objects (avoids "return in constructor" issue)
   function CustomNotification(title, options) {
+    // The main window raises the notifications for both. The override stays in
+    // place so Teams cannot fall back to the native Notification.
+    if (IS_SECONDARY_WINDOW) {
+      return createNotificationStub();
+    }
     // Use config from closure scope (will be null initially, populated async)
     if (notificationConfig?.notifications?.enabled === false) {
       // Return dummy object to avoid Teams errors
@@ -469,7 +481,7 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       useMutationTitleLogic: config?.tray?.useMutationTitleLogic
     });
     
-    if (config.tray.useMutationTitleLogic) {
+    if (config.tray.useMutationTitleLogic && !IS_SECONDARY_WINDOW) {
       const mutationTitle = require("./tools/mutationTitle");
       mutationTitle.init(config);
     }
@@ -480,43 +492,50 @@ document.addEventListener('DOMContentLoaded', async (event) => {
     // CRITICAL: `ipc: true` modules need ipcRenderer for IPC communication;
     // trayIconRenderer and mqttStatusMonitor must keep it (see AGENTS.md, #1902).
     // Every entry sets `ipc` itself: a missing own property would be read from
-    // Object.prototype, which page script controls.
+    // Object.prototype, which page script controls. The same goes for
+    // `mainOnly`: tools that act once for the whole app or on the main window
+    // itself, which a secondary window skips (ADR-032).
     const modules = [
-      { name: "zoom", path: "./tools/zoom", ipc: false },
-      { name: "shortcuts", path: "./tools/shortcuts", ipc: false },
-      { name: "settings", path: "./tools/settings", ipc: true },
-      { name: "theme", path: "./tools/theme", ipc: true },
-      { name: "emulatePlatform", path: "./tools/emulatePlatform", ipc: false },
-      { name: "webauthnOverride", path: "./tools/webauthnOverride", ipc: true },
-      { name: "timestampCopyOverride", path: "./tools/timestampCopyOverride", ipc: false },
-      { name: "trayIconRenderer", path: "./tools/trayIconRenderer", ipc: true },
-      { name: "mqttStatusMonitor", path: "./tools/mqttStatusMonitor", ipc: true },
-      { name: "meetingStartDetector", path: "./tools/meetingStartDetector", ipc: true },
-      { name: "overrideMicConstraints", path: "./tools/overrideMicConstraints", ipc: false },
-      { name: "disableAutogain", path: "./tools/disableAutogain", ipc: false },
-      { name: "ignoreSystemMute", path: "./tools/ignoreSystemMute", ipc: false },
-      { name: "speakingIndicator", path: "./tools/speakingIndicator", ipc: true },
-      { name: "callParticipants", path: "./tools/callParticipants", ipc: true },
-      { name: "cameraResolution", path: "./tools/cameraResolution", ipc: false },
-      { name: "cameraAspectRatio", path: "./tools/cameraAspectRatio", ipc: false },
-      { name: "navigationButtons", path: "./tools/navigationButtons", ipc: false },
-      { name: "framelessTweaks", path: "./tools/frameless", ipc: false },
-      { name: "integratedTitleBar", path: "./tools/integratedTitleBar", ipc: true },
-      { name: "customStickers", path: "./tools/customStickers", ipc: true },
-      { name: "dockIconRenderer", path: "./tools/dockIconRenderer", ipc: true },
-      { name: "preventDeviceSwitching", path: "./tools/preventDeviceSwitching", ipc: false },
-      { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", ipc: true },
+      { name: "zoom", path: "./tools/zoom", mainOnly: false, ipc: false },
+      { name: "shortcuts", path: "./tools/shortcuts", mainOnly: false, ipc: false },
+      { name: "settings", path: "./tools/settings", mainOnly: false, ipc: true },
+      { name: "theme", path: "./tools/theme", mainOnly: false, ipc: true },
+      { name: "emulatePlatform", path: "./tools/emulatePlatform", mainOnly: false, ipc: false },
+      { name: "webauthnOverride", path: "./tools/webauthnOverride", mainOnly: false, ipc: true },
+      { name: "timestampCopyOverride", path: "./tools/timestampCopyOverride", mainOnly: false, ipc: false },
+      { name: "trayIconRenderer", path: "./tools/trayIconRenderer", mainOnly: true, ipc: true },
+      { name: "mqttStatusMonitor", path: "./tools/mqttStatusMonitor", mainOnly: true, ipc: true },
+      { name: "meetingStartDetector", path: "./tools/meetingStartDetector", mainOnly: true, ipc: true },
+      { name: "overrideMicConstraints", path: "./tools/overrideMicConstraints", mainOnly: false, ipc: false },
+      { name: "disableAutogain", path: "./tools/disableAutogain", mainOnly: false, ipc: false },
+      { name: "ignoreSystemMute", path: "./tools/ignoreSystemMute", mainOnly: false, ipc: false },
+      { name: "speakingIndicator", path: "./tools/speakingIndicator", mainOnly: false, ipc: true },
+      { name: "callParticipants", path: "./tools/callParticipants", mainOnly: false, ipc: true },
+      { name: "cameraResolution", path: "./tools/cameraResolution", mainOnly: false, ipc: false },
+      { name: "cameraAspectRatio", path: "./tools/cameraAspectRatio", mainOnly: false, ipc: false },
+      { name: "navigationButtons", path: "./tools/navigationButtons", mainOnly: false, ipc: false },
+      { name: "framelessTweaks", path: "./tools/frameless", mainOnly: false, ipc: false },
+      { name: "integratedTitleBar", path: "./tools/integratedTitleBar", mainOnly: true, ipc: true },
+      { name: "customStickers", path: "./tools/customStickers", mainOnly: false, ipc: true },
+      { name: "dockIconRenderer", path: "./tools/dockIconRenderer", mainOnly: true, ipc: true },
+      { name: "preventDeviceSwitching", path: "./tools/preventDeviceSwitching", mainOnly: false, ipc: false },
+      { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", mainOnly: false, ipc: true },
       // Must stay last: it wraps getUserMedia around the other media tools so
       // its retry re-enters their constraint patches.
-      { name: "audioDeviceRecovery", path: "./tools/audioDeviceRecovery", ipc: false }
+      { name: "audioDeviceRecovery", path: "./tools/audioDeviceRecovery", mainOnly: false, ipc: false }
     ];
 
     // An indexed loop over own properties, not for...of or Set.has: page script
     // runs before this event and can patch the shared Array and Set built-ins
     // to swap entries or flags while ipcRenderer is being handed out.
     let successCount = 0;
+    let skippedCount = 0;
     for (let i = 0; i < modules.length; i++) {
       const module = modules[i];
+      if (IS_SECONDARY_WINDOW && module.mainOnly === true) {
+        skippedCount++;
+        continue;
+      }
       try {
         const moduleInstance = require(module.path);
         if (module.ipc === true) {
@@ -530,11 +549,11 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       }
     }
     
-    console.info(`Preload: ${successCount}/${modules.length} browser modules initialized successfully`);
+    console.info(`Preload: ${successCount}/${modules.length - skippedCount} browser modules initialized successfully`);
 
     try {
       const ActivityManager = require("./notifications/activityManager");
-      new ActivityManager(ipcRenderer, config).start();
+      new ActivityManager(ipcRenderer, config, { forwardIncomingCalls: !IS_SECONDARY_WINDOW }).start();
     } catch (err) {
       console.error("Preload: ActivityManager failed to initialize:", err.message);
     }

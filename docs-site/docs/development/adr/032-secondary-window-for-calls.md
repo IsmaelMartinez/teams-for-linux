@@ -39,6 +39,13 @@ Second phase, once the first has landed: **Join upcoming meeting in the secondar
 
 Out of scope, on purpose: moving a live call between instances (#2499 stands), redirecting the purple Join button (it is resolved inside the SPA and would need DOM hooks into the Teams UI), relocating a 1:1 call that was already answered (Teams web offers no transfer between instances), "Meet now" automation (no calendar event, though it can be started from the secondary window directly), and Teams' "Add shared display" (host-gated, see Context).
 
+### Implementation notes (phase 1 groundwork)
+
+- **Call state** uses `app/mainAppWindow/callRegistry.js`, which arrived with multi-account auth recovery after this record was written and already keeps one entry per renderer. The Electron `powerSaveBlocker` is released only when the registry is empty.
+- **`WakeLockSentinel` re-acquire** happens in the renderer (`app/browser/tools/wakeLock.js`) on `visibilitychange` instead of on the window's `restore` / `show`. It covers a profile switch too, which hides the view without any window event, and a secondary window needs no wiring of its own.
+- **Window role** is `--tfl-window-role=secondary`, with a `mainOnly` flag on each preload module. `integratedTitleBar` is main-only as well: its reports recolour the main window's controls.
+- Still to come with the window itself: without multi-account, `callSender` in `app/mainAppWindow/index.js` counts every call on the root window, so it has to tell the secondary window's calls apart.
+
 ## Consequences
 
 ### Positive

@@ -535,6 +535,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
     iconChooser: iconChooser,
     // Lets the startup clear reach every profile partition (#2866).
     profilesManager: profilesManagerRef,
+    isAnyCallActive: () => callRegistry.active,
   });
 
   window = await browserWindowManager.createWindow();

@@ -28,7 +28,7 @@ describe('preload.js modules passing ipcRenderer', () => {
 
 	for (const name of REQUIRED_MODULES) {
 		it(`flags "${name}" with ipc: true`, () => {
-			const entry = new RegExp(`\\{\\s*name:\\s*"${name}",\\s*path:\\s*"[^"]+",\\s*ipc:\\s*true\\s*\\}`);
+			const entry = new RegExp(`\\{\\s*name:\\s*"${name}",\\s*path:\\s*"[^"]+",\\s*(?:mainOnly:\\s*(?:true|false),\\s*)?ipc:\\s*true\\s*\\}`);
 			assert.match(
 				source,
 				entry,
@@ -45,6 +45,7 @@ describe('preload.js modules passing ipcRenderer', () => {
 		assert.ok(entries.length > 10, 'could not find the modules list');
 		for (const entry of entries) {
 			assert.match(entry, /ipc:\s*(true|false)\s*\}$/, `${entry} has no own ipc flag`);
+			assert.match(entry, /mainOnly:\s*(true|false),/, `${entry} has no own mainOnly flag`);
 		}
 	});
 

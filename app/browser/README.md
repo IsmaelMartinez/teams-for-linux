@@ -8,6 +8,10 @@ Handles browser-side code injection and communication with the Teams web interfa
 - **[notifications/](notifications/)**: Activity monitoring and unread count management
 - **[tools/](tools/)**: Client-side scripts injected into Teams interface
 
+## Window Role
+
+The main process can start the preload with `--tfl-window-role=secondary` in `webPreferences.additionalArguments` ([ADR-032](../../docs-site/docs/development/adr/032-secondary-window-for-calls.md)). Without it, the window is the main one or a profile view and nothing changes. A secondary window skips the `modules` entries flagged `mainOnly: true` (tray and dock badges, MQTT status, meeting-start detector, integrated title bar) and the title observer, never shows notifications, and reports its call state but not incoming calls.
+
 ## Key Features
 
 - Notification count tracking and tray icon updates

@@ -6,7 +6,7 @@ Manages the primary BrowserWindow that hosts the Teams web interface.
 
 - **[index.js](index.js)**: Entry point and window lifecycle management
 - **[authRecovery.js](authRecovery.js)**: In-app auth recovery (`auth.reauthRecovery.enabled`): detection, per-surface state (root window or one profile view), the mid-call prompt and the clear-and-reload. See [Auth Recovery](#auth-recovery)
-- **[browserWindowManager.js](browserWindowManager.js)**: Window creation, configuration, and event handling
+- **[browserWindowManager.js](browserWindowManager.js)**: Window creation, configuration, and event handling. Also inhibits the screen lock during calls: the single Electron blocker is held while `callRegistry` has any call, and in `WakeLockSentinel` mode the wake lock belongs to the renderer that reported the call
 - **[deepLinkRouter.js](deepLinkRouter.js)**: In-page routing for Teams deep links, on whichever webContents it is given
 - **[deepLinkOpener.js](deepLinkOpener.js)**: Opens one deep link on one webContents: in-page route, else full navigation, else deferred while a call is active
 - **[deepLinkTarget.js](deepLinkTarget.js)**: Which webContents external links open in: the root window, or the active profile's view when multi-account injects a getter
