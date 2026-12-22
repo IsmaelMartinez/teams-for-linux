@@ -192,26 +192,31 @@ describe('TeamsStateService', () => {
 		assert.equal(service.getState().microphoneControlState, 'off');
 	});
 
-	it('counts what a secondary window reports towards the main window', () => {
+	it('keeps the calls of a main and a secondary window apart, and presence with the main one', () => {
 		const main = {};
 		const secondary = {};
+		let active = secondary;
 		service.dispose();
 		service = new TeamsStateService({}, {
-			getActiveWebContents: () => main,
-			getSurface: (sender) => (sender === secondary ? main : sender),
+			getActiveWebContents: () => active,
+			getAccountWebContents: () => main,
 		});
 		service.initialize();
-		service.setPresence(2, main);
-		const { presenceStatusCode } = service.getState();
+		appEmitter.emit('teams-call-connected', main);
+		appEmitter.emit('teams-call-connected', secondary);
+		ipcEmitter.emit('microphone-state-changed', { sender: main }, 'muted');
+		ipcEmitter.emit('microphone-state-changed', { sender: secondary }, 'speaking');
 		const events = [];
 		service.on('state-changed', (snapshot) => events.push(snapshot));
-		appEmitter.emit('teams-call-connected', secondary);
-		ipcEmitter.emit('microphone-state-changed', { sender: secondary }, 'muted');
-		assert.equal(events[0].inCall, true);
+		service.setPresence(2, main);
+		assert.equal(events.length, 1, 'presence from the main window is still observed');
+		assert.equal(service.getState().presenceStatusCode, 2);
+		assert.equal(service.getState().microphoneControlState, 'unmuted');
+		active = main;
 		assert.equal(service.getState().microphoneControlState, 'muted');
-		assert.equal(service.getState().presenceStatusCode, presenceStatusCode);
 		appEmitter.emit('teams-call-disconnected', secondary);
-		assert.equal(service.getState().inCall, false);
+		assert.equal(service.getState().inCall, true);
+		assert.equal(service.getState().microphoneControlState, 'muted');
 	});
 
 	it('attributes call, camera, sharing, presence and meeting state to the selected profile', () => {

@@ -54,7 +54,7 @@ it('starts D-Bus and its state observers only for explicit Linux opt-in', () => 
 		const started = { state: 0, control: 0, bus: 0 };
 		const context = {
 			process: { platform }, config, teamsStateService: null, teamsControlService: null, dbusControlService: null,
-			graphApiClient: null, getControlWebContents() {}, getShortcutWebContents() {}, mainAppWindow: { performIncomingCallAction() {} },
+			graphApiClient: null, getControlWebContents() {}, getShortcutWebContents() {}, mainAppWindow: { performIncomingCallAction() {}, setCallWindowChangedHook() {} },
 			TeamsStateService: class { initialize() { started.state++; } },
 			TeamsControlService: class { constructor(settings) { started.control++; this.settings = settings; } },
 			require: () => class {

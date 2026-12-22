@@ -684,8 +684,10 @@ function initializeAutoUpdater() {
 function initializeDbusControl() {
   if (process.platform !== "linux" || config.dbusControl?.enabled !== true) return;
   teamsStateService = new TeamsStateService(config, {
-    getActiveWebContents: getControlWebContents,
-    getSurface: mainAppWindow.stateSurface,
+    // The same window the call shortcuts go to, so that Mute checks the
+    // microphone it is about to toggle.
+    getActiveWebContents: getShortcutWebContents,
+    getAccountWebContents: getControlWebContents,
   });
   teamsStateService.initialize();
   teamsControlService = new TeamsControlService({
@@ -695,6 +697,7 @@ function initializeDbusControl() {
     // Created after this service, so it is looked up per call.
     getGraphApiClient: () => graphApiClient,
   });
+  mainAppWindow.setCallWindowChangedHook(() => teamsControlService?.refreshState());
   try {
     const DBusControlService = require("./dbus/controlService");
     dbusControlService = new DBusControlService(teamsControlService, {

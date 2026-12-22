@@ -84,6 +84,8 @@ let menus = null;
 let browserWindowManager = null;
 // Set only with secondaryWindow.enabled (ADR-032).
 let secondaryWindow = null;
+let callWindowChangedHook = null;
+let callWasInSecondary = false;
 let navigationGuard = null;
 // Page title of the profile view currently shown over the root window, or
 // null while Profile 0 is (see setTitleOverride).
@@ -414,6 +416,7 @@ const callRegistry = createCallRegistry({
     if (deferredDeepLink.pending) deferredDeepLink.release();
     // Same for the screen-lock inhibition, or it would outlive the call.
     browserWindowManager?.releaseScreenLock();
+    checkCallWindow();
   },
 });
 const authRecovery = createAuthRecovery({
@@ -653,6 +656,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   app.on('teams-call-connected', (sender) => {
     const caller = callSender(sender);
     callRegistry.connected(caller);
+    checkCallWindow();
     authRecovery.onCallConnected(caller);
     if (config.secondaryWindow?.openOnCall && caller === window.webContents) {
       secondaryWindow?.open({ focus: false });
@@ -661,6 +665,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   app.on('teams-call-disconnected', (sender) => {
     const caller = callSender(sender);
     callRegistry.disconnected(caller);
+    checkCallWindow();
     const recovering = authRecovery.onCallDisconnected(caller);
     if (recovering) {
       // Recovery clears that surface's session and reloads it at the same
@@ -863,15 +868,25 @@ exports.setCallProfileActivator = function (activate) {
 
 // Where call shortcuts (mute, leave, ...) go: the secondary window while only it
 // holds a call, otherwise the main window.
-exports.getCallWindow = function () {
+exports.getCallWindow = getCallWindow;
+
+function getCallWindow() {
   const inMain = window && callRegistry.activeIds().includes(window.webContents.id);
   return (!inMain && secondaryWindow?.windowInCall) || window;
-};
+}
 
-// Without multi-account there is one account, so what the secondary window
-// reports about its call is the main window's state to an outside observer.
-exports.stateSurface = function (webContents) {
-  return window && secondaryWindow?.owns(webContents) ? window.webContents : webContents;
+// Run after every change to callRegistry.
+function checkCallWindow() {
+  if (!secondaryWindow) return;
+  const inSecondary = getCallWindow() !== window;
+  if (inSecondary === callWasInSecondary) return;
+  callWasInSecondary = inSecondary;
+  callWindowChangedHook?.();
+}
+
+// Called after getCallWindow starts to answer another window.
+exports.setCallWindowChangedHook = function (hook) {
+  callWindowChangedHook = hook;
 };
 
 exports.performIncomingCallAction = function (action) {
@@ -1377,7 +1392,7 @@ function initSecondaryWindow() {
   secondaryWindow = new SecondaryWindow({
     config,
     createWindow: () => browserWindowManager.createSecondaryWindow(),
-    connectionManager: new ConnectionManager(),
+    createConnectionManager: () => new ConnectionManager(),
     wire: (teamsWindow) => {
       const { webContents } = teamsWindow;
       if (config.network.webRTCIPHandlingPolicy) {

@@ -41,12 +41,13 @@ describe('SecondaryWindow', () => {
 	let inCall;
 	let lostCalls;
 	let stale;
+	let pageUrl;
 	let leave;
 	let secondary;
 
 	function fakeWindow() {
 		const window = Object.assign(new EventEmitter(), {
-			webContents: Object.assign(new EventEmitter(), { id: 10 + created.length }),
+			webContents: Object.assign(new EventEmitter(), { id: 10 + created.length, getURL: () => pageUrl }),
 			calls: [],
 			loaded: [],
 			isMinimized: () => false,
@@ -68,11 +69,12 @@ describe('SecondaryWindow', () => {
 		inCall = new Set();
 		lostCalls = [];
 		stale = [];
+		pageUrl = 'https://teams.cloud.microsoft/';
 		leave = false;
 		secondary = new SecondaryWindow({
 			config: { platform: { chromeUserAgent: 'ua' } },
 			createWindow: fakeWindow,
-			connectionManager: { start: (url, options) => { started.push(url); stale.push(options.isStale); }, cleanup: () => { cleanups++; }, refresh: () => {} },
+			createConnectionManager: () => ({ start: (url, options) => { started.push(url); stale.push(options.isStale); }, cleanup: () => { cleanups++; }, refresh: () => {} }),
 			wire: () => {},
 			isInCall: (id) => inCall.has(id),
 			onCallLost: (webContents) => { lostCalls.push(webContents); inCall.delete(webContents.id); },
@@ -136,10 +138,14 @@ describe('SecondaryWindow', () => {
 	});
 
 	it('drops the first load when a newer link opened while it waited', () => {
+		pageUrl = '';
+		const newer = MEETING.replace('meeting_x', 'meeting_y');
 		secondary.openMeeting(MEETING);
 		assert.strictEqual(stale[0](), false);
-		secondary.openMeeting(MEETING.replace('meeting_x', 'meeting_y'));
+		secondary.openMeeting(newer);
+		assert.deepStrictEqual(started, [MEETING, newer]);
 		assert.strictEqual(stale[0](), true);
+		assert.strictEqual(stale[1](), false, 'the newer page keeps its network recovery');
 	});
 
 	it('names its window only while that holds a call', () => {

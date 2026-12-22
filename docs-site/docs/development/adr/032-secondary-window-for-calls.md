@@ -49,7 +49,7 @@ Out of scope, on purpose: moving a live call between instances (#2499 stands), r
 - **Closing during a call** asks first. If the user leaves, or the renderer crashes, the main process reports the end of the call, because the page cannot.
 - **Own `ConnectionManager` and menu,** so network recovery and Ctrl+R act on the secondary window alone.
 - **Swap windows is left out.** A Wayland client cannot position its own windows, and native Wayland is the default ([ADR-034](034-native-wayland-default.md)), so the action would do nothing for many users. The same goes for restoring the saved position; the size is restored everywhere.
-- **Call controls** (D-Bus, MQTT commands, global shortcuts) go to the secondary window while only it holds a call, and its call state counts as the main window's on D-Bus. With a call in both windows they act on the main one.
+- **Call controls** (D-Bus, MQTT commands, global shortcuts) go to the secondary window while only it holds a call, and D-Bus reports that window's call and microphone. With a call in both windows, both follow the main one. Presence always comes from the main window.
 - **Known limits:** an auth recovery reloads only the main window, and a deep link that needs a full load still waits for any call, in either window.
 
 ## Consequences

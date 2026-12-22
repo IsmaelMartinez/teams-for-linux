@@ -33,7 +33,8 @@ function isSecondaryWindowEnabled(config) {
 class SecondaryWindow {
   #config;
   #createWindow;
-  #connectionManager;
+  #createConnectionManager;
+  #connectionManager = null;
   #wire;
   #isInCall;
   #onCallLost;
@@ -43,13 +44,13 @@ class SecondaryWindow {
   // Every renderer this window ever had: the last events of a closed one still
   // have to be told apart from the main window's.
   #owned = new WeakSet();
-  #startSuperseded = false;
 
   /**
    * @param {object} deps
    * @param {object} deps.config
    * @param {() => Electron.BrowserWindow} deps.createWindow
-   * @param {object} deps.connectionManager - This window's own ConnectionManager
+   * @param {() => object} deps.createConnectionManager - A ConnectionManager for
+   *   this window's use alone
    * @param {(window: Electron.BrowserWindow) => void} deps.wire - Attaches the
    *   Teams handlers to a new window, before it loads anything
    * @param {(webContentsId: number) => boolean} deps.isInCall
@@ -58,10 +59,10 @@ class SecondaryWindow {
    * @param {(window: Electron.BrowserWindow) => boolean} deps.confirmLeaveCall -
    *   Asked when the page objects to unloading, which Teams does during a call
    */
-  constructor({ config, createWindow, connectionManager, wire, isInCall, onCallLost, confirmLeaveCall }) {
+  constructor({ config, createWindow, createConnectionManager, wire, isInCall, onCallLost, confirmLeaveCall }) {
     this.#config = config;
     this.#createWindow = createWindow;
-    this.#connectionManager = connectionManager;
+    this.#createConnectionManager = createConnectionManager;
     this.#wire = wire;
     this.#isInCall = isInCall;
     this.#onCallLost = onCallLost;
@@ -115,7 +116,7 @@ class SecondaryWindow {
   }
 
   reload() {
-    this.#connectionManager.refresh(true);
+    this.#connectionManager?.refresh(true);
   }
 
   #create(url) {
@@ -125,7 +126,6 @@ class SecondaryWindow {
     this.#window = window;
     this.#webContents = webContents;
     this.#owned.add(webContents);
-    this.#startSuperseded = false;
 
     // Registered before the call registry's own listener, which forgets the call.
     // A crashed renderer keeps its webContents, so it needs its own listener.
@@ -141,21 +141,34 @@ class SecondaryWindow {
     });
     window.once("closed", () => {
       this.#connectionManager.cleanup();
+      this.#connectionManager = null;
       this.#window = null;
       this.#webContents = null;
     });
 
     this.#wire(window);
-    this.#connectionManager.start(url, {
-      window,
+    this.#start(url);
+  }
+
+  // Wait for the network, load `url` and retry failures. A new manager each
+  // time: one still waiting with an older URL finds itself replaced and gives
+  // up, without taking the network recovery of the newer page with it.
+  #start(url) {
+    this.#connectionManager?.cleanup();
+    const manager = this.#createConnectionManager();
+    this.#connectionManager = manager;
+    manager.start(url, {
+      window: this.#window,
       config: this.#config,
-      // A link opened here while this first load waited for the network wins.
-      isStale: () => this.#startSuperseded,
+      isStale: () => this.#connectionManager !== manager,
     });
   }
 
   #load(url) {
-    this.#startSuperseded = true;
+    if (!this.#webContents.getURL()) {
+      this.#start(url);
+      return;
+    }
     // The page redirecting the load rejects it (ERR_ABORTED). Only the code is
     // logged: the message carries the URL.
     this.#window
