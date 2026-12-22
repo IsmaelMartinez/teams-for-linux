@@ -1237,6 +1237,17 @@ function onBeforeSendHeadersHandler(detail, callback) {
   }
 }
 
+// A Teams link clicked in `opener` opens there, except that a meeting link from
+// the main window goes to the secondary one when it takes it.
+function openTeamsLink(url, opener) {
+  if (!config.urlHandling.openMeetupJoinInApp || !navigationGuard.allowsLoad(url)) return;
+  if (opener !== window) {
+    secondaryWindow.navigate(url);
+  } else if (!secondaryWindow?.openMeeting(url)) {
+    loadInWindow(url);
+  }
+}
+
 // `opener` is the window whose page asked: the main one or the secondary one.
 function onNewWindow(details, opener) {
   // Must precede the about:blank handling below (auth breadcrumb and deny):
@@ -1264,13 +1275,7 @@ function onNewWindow(details, opener) {
   }
 
   if (new RegExp(config.urlHandling.meetupJoinRegEx).test(details.url)) {
-    if (config.urlHandling.openMeetupJoinInApp && navigationGuard.allowsLoad(details.url)) {
-      if (opener !== window) {
-        secondaryWindow.navigate(details.url);
-      } else if (!secondaryWindow?.openMeeting(details.url)) {
-        loadInWindow(details.url);
-      }
-    }
+    openTeamsLink(details.url, opener);
     return { action: "deny" };
   } else if (
     details.url === "about:blank" ||

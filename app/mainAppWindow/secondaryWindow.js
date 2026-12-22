@@ -35,6 +35,7 @@ class SecondaryWindow {
   #createWindow;
   #createConnectionManager;
   #connectionManager = null;
+  #starts = 0;
   #wire;
   #isInCall;
   #onCallLost;
@@ -155,12 +156,13 @@ class SecondaryWindow {
   // up, without taking the network recovery of the newer page with it.
   #start(url) {
     this.#connectionManager?.cleanup();
-    const manager = this.#createConnectionManager();
-    this.#connectionManager = manager;
-    manager.start(url, {
+    this.#connectionManager = this.#createConnectionManager();
+    this.#starts += 1;
+    const start = this.#starts;
+    this.#connectionManager.start(url, {
       window: this.#window,
       config: this.#config,
-      isStale: () => this.#connectionManager !== manager,
+      isStale: () => start < this.#starts,
     });
   }
 

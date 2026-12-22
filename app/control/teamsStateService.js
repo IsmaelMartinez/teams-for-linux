@@ -13,7 +13,7 @@ const PROFILE_DEFAULTS = {
 	presenceStatus: 'unknown', presenceStatusCode: -1, inCall: false,
 	cameraEnabled: false, screenSharing: false, meetingStarted: false, callParticipants: null,
 };
-const ACCOUNT_KEYS = ['presenceStatus', 'presenceStatusCode', 'meetingStarted'];
+const ACCOUNT_KEYS = new Set(['presenceStatus', 'presenceStatusCode', 'meetingStarted']);
 const { maxEntries: MAX_PARTICIPANTS, maxNameLength: MAX_NAME_LENGTH } = shared.participants;
 
 /** Main-process, transport-independent snapshot of the Teams state we observe. */
@@ -90,7 +90,7 @@ class TeamsStateService extends EventEmitter {
 			this.profileByContents.set(sender, { ...this.profileByContents.get(sender), ...changes });
 		}
 		if (this.getActiveWebContents) {
-			const ofAccount = Object.keys(changes).every((key) => ACCOUNT_KEYS.includes(key));
+			const ofAccount = Object.keys(changes).every((key) => ACCOUNT_KEYS.has(key));
 			let observed;
 			try { observed = ofAccount ? this.getAccountWebContents() : this.getActiveWebContents(); } catch { return; }
 			if (!observed || observed !== sender) return;
