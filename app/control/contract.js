@@ -16,6 +16,10 @@
  *   mqtt    how MQTT carries that model (topics, payloads, command actions).
  *   dbus    how the Linux session D-Bus service carries it (methods, signals).
  *
+ * Every command and state field is carried by both transports. An entry that
+ * belongs to one only says so with `only: 'mqtt' | 'dbus'` and `why`; the
+ * generator's lint fails otherwise.
+ *
  * Option names are given as dotted config paths. Defaults are not repeated
  * here: the generator resolves them from app/config/options.js and
  * app/mqtt/mediaTopics.js.
@@ -119,6 +123,7 @@ const shared = {
 		},
 		{
 			field: 'callParticipants', type: 'array', nullable: true, gate: 'dbusControl.callParticipants', personalData: true,
+			only: 'dbus', why: 'It names other people; on MQTT the names would go to a broker.',
 			description: 'The remote participants on the call stage, each with a name and whether they are speaking; null outside a call. Experimental, read from Teams markup.',
 		},
 	],
@@ -157,23 +162,29 @@ const shared = {
 		},
 		acceptAudio: {
 			description: 'Answer the ringing call with audio only.', args: [], effect: 'incoming-call',
+			only: 'dbus', why: 'Not on MQTT yet (#3403).',
 		},
 		acceptVideo: {
 			description: 'Answer the ringing call with video.', args: [], effect: 'incoming-call',
+			only: 'dbus', why: 'Not on MQTT yet (#3403).',
 		},
 		declineCall: {
 			description: 'Decline the ringing call.', args: [], effect: 'incoming-call',
+			only: 'dbus', why: 'Not on MQTT yet (#3403).',
 		},
 		setStatus: {
 			description: 'Set your Teams presence. offline can be set but is never observed.',
 			args: [{ name: 'status', type: 'string', required: true, values: PRESENCE_SETTABLE, description: 'The presence to set.' }],
 			effect: 'presence',
+			only: 'dbus', why: 'Not on MQTT yet (#3403).',
 		},
 		resetStatus: {
 			description: 'Clear a presence set with setStatus, so Teams shows the status it works out itself.', args: [], effect: 'presence',
+			only: 'dbus', why: 'Not on MQTT yet (#3403).',
 		},
 		getState: {
 			description: 'Return the observed state as one JSON object.', args: [], effect: 'read-state',
+			only: 'dbus', why: 'MQTT publishes the state to topics, so there is nothing to ask for.',
 		},
 		getCalendar: {
 			description: 'Publish your calendar events between two dates. Needs the Graph API integration.',
@@ -182,6 +193,7 @@ const shared = {
 				{ name: 'endDate', type: 'string', required: true, pattern: ISO_DATE_OR_DATE_TIME, description: 'End of the range, an ISO 8601 date or date-time, after the start and at most 366 days from it.' },
 			],
 			effect: 'calendar',
+			only: 'mqtt', why: 'Left out of the first D-Bus version (ADR-033); requested in #3399.',
 		},
 	},
 };
