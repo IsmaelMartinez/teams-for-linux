@@ -27,7 +27,7 @@ A new command or observed state field is offered on both MQTT and D-Bus. `app/co
 | Candidate | What it enables | What to settle first |
 |-----------|-----------------|----------------------|
 | Unread count, as state with a Home Assistant sensor | A desk light or dashboard badge for unread messages | Little: the app already receives the count for the tray badge, and it names nobody |
-| Command results on MQTT | A client learns that a command failed instead of waiting. D-Bus methods already return this | The reply topic, and that replies carry no message content |
+| Command results on MQTT | A client learns that a command could not be sent to Teams instead of waiting. D-Bus methods already return this, though not whether Teams carried it out | The reply topic, and that replies carry no message content |
 | Which account is selected, and switching it (multi-account) | Automations that know whose presence they are reading | How accounts are identified without publishing names or addresses |
 | Stop screen sharing | A privacy button on a macro pad | A spike: the app has no way to stop a share that Teams started |
 | Raised hand and background blur state | Buttons that show whether they are on | A spike: neither is observed today, so it means reading the Teams page |

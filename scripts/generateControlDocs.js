@@ -199,7 +199,6 @@ function lintDbus(violations, fields) {
   }
 }
 
-// Returns a list of completeness violations (empty when the contract is complete).
 const TRANSPORTS = { mqtt: "MQTT", dbus: "D-Bus" };
 
 // A feature is offered on both transports unless the contract says otherwise.
@@ -236,6 +235,7 @@ function lintBothTransports(violations) {
   }
 }
 
+// Returns a list of completeness violations (empty when the contract is complete).
 function lintContract() {
   const violations = [];
   const fields = lintState(violations);
