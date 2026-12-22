@@ -1,7 +1,5 @@
 # Custom Notification System
 
-Last Updated 2026-12-21 · Unreleased changes since 2.36.0
-
 Custom in-app toast notifications as an alternative to OS-level notifications.
 
 ## Components
