@@ -416,8 +416,8 @@ const callRegistry = createCallRegistry({
     if (deferredDeepLink.pending) deferredDeepLink.release();
     // Same for the screen-lock inhibition, or it would outlive the call.
     browserWindowManager?.releaseScreenLock();
-    checkCallWindow();
   },
+  onLeave: () => checkCallWindow(),
 });
 const authRecovery = createAuthRecovery({
   getConfig: () => config,
