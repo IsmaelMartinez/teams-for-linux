@@ -69,6 +69,7 @@ Phase 2 work depending on a user trigger.
 | useSystemPicker | --- | Rejected ([ADR-008](../adr/008-usesystempicker-electron-38.md)) | Reconsider when Electron improves Linux support |
 | Disable Chat Spellcheck | [#2304](https://github.com/IsmaelMartinez/teams-for-linux/issues/2304) | Not feasible | Spellcheck is controlled by Teams/Chromium, not the wrapper |
 | Formatting View on Compose | [#2318](https://github.com/IsmaelMartinez/teams-for-linux/issues/2318) | Not feasible | Teams UI internals; no injection point |
+| Built-in AI (chat summaries, meeting notes, image generation) | [#2831](https://github.com/IsmaelMartinez/teams-for-linux/issues/2831) | Not planned --- no user demand (the only AI requests asked to hide Copilot), Chrome's built-in AI (Gemini Nano) is not in Electron, and Teams Premium/Copilot already covers summaries and recaps | If requested: opt-in only, a user-configured local small model behind an OpenAI-compatible endpoint (such as Ollama), content never logged, and a reminder to ask everyone's consent before transcribing a call. Chat summaries and sticker/background image generation are the likeliest candidates. Home Assistant can already run local models and drive Teams over MQTT, so more MQTT commands are the composable route. Revisit when users ask, Electron's `localAIHandler` leaves experimental, or Electron ships the Summarizer or Translator APIs |
 
 ---
 
