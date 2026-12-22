@@ -2,6 +2,7 @@ const { shell } = require("electron");
 const buildProfilesMenu = require("./profilesMenu");
 const buildThemesMenu = require("./themesMenu");
 const themeIcon = require("./themeIcon");
+const { isSecondaryWindowEnabled } = require("../mainAppWindow/secondaryWindow");
 
 exports = module.exports = (Menus) => ({
   label: "Teams for Linux",
@@ -26,6 +27,15 @@ exports = module.exports = (Menus) => ({
             label: "Quick Chat",
             accelerator: Menus.configGroup.startupConfig.quickChat?.shortcut || undefined,
             click: () => Menus.showQuickChat(),
+          },
+        ]
+      : []),
+    ...(isSecondaryWindowEnabled(Menus.configGroup.startupConfig)
+      ? [
+          {
+            label: "Secondary Window",
+            accelerator: Menus.configGroup.startupConfig.secondaryWindow.shortcut || undefined,
+            click: () => Menus.openSecondaryWindow(),
           },
         ]
       : []),

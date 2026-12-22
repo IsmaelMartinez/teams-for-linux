@@ -39,12 +39,17 @@ Second phase, once the first has landed: **Join upcoming meeting in the secondar
 
 Out of scope, on purpose: moving a live call between instances (#2499 stands), redirecting the purple Join button (it is resolved inside the SPA and would need DOM hooks into the Teams UI), relocating a 1:1 call that was already answered (Teams web offers no transfer between instances), "Meet now" automation (no calendar event, though it can be started from the secondary window directly), and Teams' "Add shared display" (host-gated, see Context).
 
-### Implementation notes (phase 1 groundwork)
+### Implementation notes (phase 1)
 
 - **Call state** uses `app/mainAppWindow/callRegistry.js`, which arrived with multi-account auth recovery after this record was written and already keeps one entry per renderer. The screen lock inhibition is released only when the registry is empty.
 - **`WakeLockSentinel` re-acquire** happens in the renderer (`app/browser/tools/wakeLock.js`) on `visibilitychange` instead of on the window's `restore` / `show`. During a call in any profile, every Teams surface is asked for the lock and the visible one holds it, so it survives a profile switch.
 - **Window role** is `--tfl-window-role=secondary`, with a `mainOnly` flag on each preload module. `integratedTitleBar` is main-only as well: its reports recolour the main window's controls.
-- Still to come with the window itself: without multi-account, `callSender` in `app/mainAppWindow/index.js` counts every call on the root window, so it has to tell the secondary window's calls apart.
+- **The window** is `app/mainAppWindow/secondaryWindow.js`. `bindTeamsWindow` in `app/mainAppWindow/index.js` attaches the same handlers to both windows, and `callSender` counts the secondary window's calls as its own.
+- **Which links go there:** only links that join a meeting. `meetupJoinRegEx` also matches chat, channel and file links, which stay in the main window. While the secondary window is in a call, a meeting link loads in the main window as before, since loading it there would end that call.
+- **Closing during a call** asks first. If the user leaves, the main process reports the end of the call, because the renderer is gone before it can.
+- **Own `ConnectionManager` and menu,** so network recovery and Ctrl+R act on the secondary window alone.
+- **Swap windows is left out.** A Wayland client cannot position its own windows, and native Wayland is the default ([ADR-034](034-native-wayland-default.md)), so the action would do nothing for many users. The same goes for restoring the saved position; the size is restored everywhere.
+- **Known limits:** an auth recovery reloads only the main window, and a deep link that needs a full load still waits for any call, in either window.
 
 ## Consequences
 

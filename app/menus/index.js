@@ -35,6 +35,7 @@ const {
 } = require("../config/migrateFile");
 const { collectDiagnostics, formatDiagnostics } = require("../diagnostics");
 const configOptions = require("../config/options");
+const { isMeetingJoinUrl } = require("../mainAppWindow/secondaryWindow");
 
 let _Menus_onSpellCheckerLanguageChanged = new WeakMap();
 class Menus {
@@ -847,6 +848,25 @@ class Menus {
     this.quickChatManager = quickChatManager;
   }
 
+  setSecondaryWindow(secondaryWindow) {
+    this.secondaryWindow = secondaryWindow;
+  }
+
+  openSecondaryWindow() {
+    this.secondaryWindow?.open();
+  }
+
+  // The spelling and edit entries, acting on `window` instead of the main one.
+  attachContextMenu(window) {
+    window.webContents.on("context-menu", (event, params) =>
+      assignContextMenuHandler({
+        window,
+        spellCheckProvider: this.spellCheckProvider,
+        onSpellCheckerLanguageChanged: this.onSpellCheckerLanguageChanged,
+      })(event, params)
+    );
+  }
+
   showQuickChat() {
     if (this.quickChatManager?.isEnabled()) {
       this.quickChatManager.toggle();
@@ -958,6 +978,16 @@ function addTextEditMenuItems(params, menu, menus) {
         click: () => clipboard.writeText(params.linkURL),
       })
     );
+    if (menus.secondaryWindow && isMeetingJoinUrl(params.linkURL)) {
+      menu.append(
+        new MenuItem({
+          label: "Join in secondary window",
+          // Refused while a call runs there; show that window instead.
+          click: () =>
+            menus.secondaryWindow.openMeeting(params.linkURL) || menus.secondaryWindow.open(),
+        })
+      );
+    }
   }
 }
 

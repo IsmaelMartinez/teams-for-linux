@@ -120,17 +120,17 @@ describe('mainAppWindow wiring of in-app sign-in popups', () => {
   const source = readFileSync(join(__dirname, '..', '..', 'app', 'mainAppWindow', 'index.js'), 'utf8');
 
   it('secureOpenLink passes the link URL to inAppLinkWindowOptions', () => {
-    const fn = source.match(/function secureOpenLink\(details\) \{[\s\S]*?\n\}/)?.[0];
-    assert.ok(fn, 'secureOpenLink(details) not found');
-    assert.match(fn, /overrideBrowserWindowOptions: inAppLinkWindowOptions\(window, details\.url\)/);
+    const fn = source.match(/function secureOpenLink\(details, opener\) \{[\s\S]*?\n\}/)?.[0];
+    assert.ok(fn, 'secureOpenLink(details, opener) not found');
+    assert.match(fn, /overrideBrowserWindowOptions: inAppLinkWindowOptions\(opener, details\.url\)/);
   });
 
   // GHSA-6qcf: the page shares the Teams session, so the dialog has to say so.
   it('warns that an allowed link opens with the Microsoft sign-in', () => {
-    const fn = source.match(/function getLinkAction\(url\) \{[\s\S]*?\n\}/)?.[0];
-    assert.ok(fn, 'getLinkAction(url) not found');
+    const fn = source.match(/function getLinkAction\(url, opener\) \{[\s\S]*?\n\}/)?.[0];
+    assert.ok(fn, 'getLinkAction(url, opener) not found');
     assert.match(fn, /message: `Open \$\{linkOriginForDialog\(url\)\} in your browser or inside Teams for Linux\?`/);
-    assert.match(source, /const action = getLinkAction\(details\.url\);/);
+    assert.match(source, /const action = getLinkAction\(details\.url, opener\);/);
     assert.match(fn, /opens with your Microsoft sign-in/);
     assert.match(fn, /Only open links you trust there/);
     assert.match(fn, /buttons: \["Open in browser", "Open in Teams", "Deny"\],/);
@@ -139,8 +139,8 @@ describe('mainAppWindow wiring of in-app sign-in popups', () => {
   });
 
   it('maps the Ctrl+click dialog buttons to the browser, the app and nothing', () => {
-    const fn = source.match(/function getLinkAction\(url\) \{[\s\S]*?\n\}/)?.[0];
-    assert.ok(fn, 'getLinkAction(url) not found');
+    const fn = source.match(/function getLinkAction\(url, opener\) \{[\s\S]*?\n\}/)?.[0];
+    assert.ok(fn, 'getLinkAction(url, opener) not found');
     const cases = [
       { control: true, button: 0, shown: 1, action: 0 },
       { control: true, button: 1, shown: 1, action: 1 },

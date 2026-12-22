@@ -1,7 +1,7 @@
 {
   "$generatedBy": "scripts/generateConfigDocs.js",
   "source": "app/config/options.js",
-  "optionCount": 30,
+  "optionCount": 31,
   "options": [
     {
       "name": "dbusControl",
@@ -1146,6 +1146,35 @@
           "type": "boolean",
           "default": false,
           "description": "Opt-in flag for the single-window multi-account profile switcher; mutually exclusive with auth.intune.enabled."
+        }
+      ]
+    },
+    {
+      "name": "secondaryWindow",
+      "type": "object",
+      "default": {
+        "enabled": false,
+        "openOnCall": false
+      },
+      "description": "Secondary window for the same account (see ADR-032): a second Teams window, so a call can stay in one while you chat in the other. Not available with multiAccount.enabled.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "enabled",
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the secondary window: adds a menu entry that opens it, and meeting links open in it."
+        },
+        {
+          "path": "openOnCall",
+          "type": "boolean",
+          "default": false,
+          "description": "Also open the secondary window when a call connects in the main window."
+        },
+        {
+          "path": "shortcut",
+          "type": "string",
+          "description": "Keyboard shortcut that opens or focuses the secondary window from the main window (e.g. CommandOrControl+Shift+N); unset by default."
         }
       ]
     },

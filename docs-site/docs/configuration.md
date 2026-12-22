@@ -917,6 +917,28 @@ For separately launched profiles, set a different `busName` in each profile's `c
 > [!NOTE]
 > Quick Chat requires Graph API to be enabled (`graphApi.enabled: true`) for contact search and inline messaging. The modal allows you to search for contacts, click to compose a message, and send it directly without leaving your current context. The keyboard shortcut uses Electron accelerator format. No shortcut is registered by default; you must provide one explicitly.
 
+### Secondary Window
+
+A second Teams window on the same account, so a call can stay in one window while you chat in the other. Off by default.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `secondaryWindow.enabled` | `boolean` | `false` | Add a "Secondary Window" menu entry, and open meeting links in that window |
+| `secondaryWindow.openOnCall` | `boolean` | `false` | Also open the secondary window when a call connects in the main window |
+| `secondaryWindow.shortcut` | `string` | none | Keyboard shortcut that opens or focuses it from the main window (e.g., `"CommandOrControl+Shift+N"`). Needs the window menu, so it does nothing with `window.menubar: "hidden"` |
+
+```json title="Example Configuration"
+{
+  "secondaryWindow": {
+    "enabled": true,
+    "openOnCall": true
+  }
+}
+```
+
+> [!NOTE]
+> A running call cannot move between windows: it stays where you joined it. The Join button inside Teams joins in the window you press it in. Notifications, the tray icon and incoming-call alerts come from the main window only. While the secondary window is open, Teams runs twice and uses roughly twice the memory. Not available together with `multiAccount.enabled`.
+
 ### Performance & Hardware
 
 | Option | Type | Default | Description |
