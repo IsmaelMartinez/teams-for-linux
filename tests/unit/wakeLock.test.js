@@ -71,7 +71,21 @@ describe('wakeLock', () => {
 	});
 
 	it('leaves no lock behind when requests overlap', async () => {
-		await Promise.all([wakeLock.enable(), wakeLock.enable(), wakeLock.disable()]);
+		// The first request is still unanswered when the others arrive.
+		let answer;
+		const answered = new Promise((resolve) => { answer = resolve; });
+		const { request } = navigator.wakeLock;
+		navigator.wakeLock.request = async (type) => {
+			const lock = await request(type);
+			await answered;
+			return lock;
+		};
+		const first = wakeLock.enable();
+		await new Promise(setImmediate);
+		assert.strictEqual(locks.length, 1);
+		const rest = [wakeLock.enable(), wakeLock.disable()];
+		answer();
+		await Promise.all([first, ...rest]);
 		assert.strictEqual(held(), 0);
 	});
 });
