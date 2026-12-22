@@ -17,7 +17,7 @@ function originOf(url) {
  * Build the "trusted page" predicate shared by the IPC sender check and the
  * navigation guard: the static rule of `isTrustedUrl` (Teams, the Microsoft
  * sign-in hosts, the app's own local pages), plus the origins of the URLs the
- * user configured (`config.url` and the https profile URLs).
+ * user configured (`config.app.url` and the https profile URLs).
  *
  * The static rule is tried first, so the common case (a Teams or Microsoft
  * sign-in page) never calls `getConfiguredUrls`, which may read the profile

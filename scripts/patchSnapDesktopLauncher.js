@@ -135,8 +135,37 @@ const PATCHED_FONTCONFIG_BLOCK = [
   '  rm -rf "$XDG_CACHE_HOME/fontconfig"',
 ].join("\n");
 
+// #3321: the snap runs under XWayland, so the ibus client looks its daemon up
+// by X display, in <machine-id>-unix-<N>. On a Wayland login ibus writes only
+// <machine-id>-unix-<WAYLAND_DISPLAY>, so the X file can be left over from an
+// earlier session and name a daemon that is gone: ibus then fails with
+// "Connection refused" and typing stops everywhere in the app. ibus prefers
+// IBUS_ADDRESS over the file, so pass on the address from the Wayland session's
+// own file. A user's own IBUS_ADDRESS wins, and nothing changes on X11 sessions.
+// The machine id is read in the order ibus reads it.
+const IBUS_PATCH_MARKER = "teams-for-linux #3321";
+
+const ORIGINAL_IBUS_BLOCK = 'ln -sfn "$REALHOME/.config/ibus/bus" "$IBUS_CONFIG_PATH"';
+
+const PATCHED_IBUS_BLOCK = [
+  ORIGINAL_IBUS_BLOCK,
+  "# " + IBUS_PATCH_MARKER + ": under XWayland ibus reads <machine-id>-unix-<N>, which a",
+  "# Wayland login never rewrites, so it can name a daemon that is gone and typing",
+  "# stops. Take the address from the Wayland session's own file instead.",
+  'if [ -z "$IBUS_ADDRESS" ] && [ -n "$WAYLAND_DISPLAY" ] && [[ "$WAYLAND_DISPLAY" != */* ]]; then',
+  '  ibus_machine_id="$(cat /var/lib/dbus/machine-id 2> /dev/null || cat /etc/machine-id 2> /dev/null || true)"',
+  '  ibus_wayland_file="$REALHOME/.config/ibus/bus/$ibus_machine_id-unix-$WAYLAND_DISPLAY"',
+  '  if [ -n "$ibus_machine_id" ] && [ -f "$ibus_wayland_file" ]; then',
+  "    ibus_address=\"$(sed -n 's/^IBUS_ADDRESS=//p' \"$ibus_wayland_file\" 2> /dev/null | head -n 1 || true)\"",
+  '    if [ -n "$ibus_address" ]; then',
+  '      export IBUS_ADDRESS="$ibus_address"',
+  "    fi",
+  "  fi",
+  "fi",
+].join("\n");
+
 /**
- * Rewrites desktop-common.sh to fix both #2946 and #3092. Idempotent:
+ * Rewrites desktop-common.sh to fix #2946, #3092 and #3321. Idempotent:
  * sections already carrying their respective marker are left alone.
  * Throws if an expected block is absent, so upstream changes fail loudly.
  */
@@ -179,6 +208,22 @@ async function patchScript(scriptPath) {
     }
 
     source = source.slice(0, at) + PATCHED_FONTCONFIG_BLOCK + source.slice(at + ORIGINAL_FONTCONFIG_BLOCK.length);
+    modified = true;
+  }
+
+  if (!source.includes(IBUS_PATCH_MARKER)) {
+    const at = source.indexOf(ORIGINAL_IBUS_BLOCK);
+    if (at < 0) {
+      throw new Error(
+        `#3321 snap launcher patch: the expected ibus symlink line was not found in ${scriptPath}. ` +
+          "electron-builder's snap launcher changed — re-check the workaround before building.",
+      );
+    }
+    if (source.includes(ORIGINAL_IBUS_BLOCK, at + ORIGINAL_IBUS_BLOCK.length)) {
+      throw new Error(`#3321 snap launcher patch: the ibus symlink line appears more than once in ${scriptPath}.`);
+    }
+
+    source = source.slice(0, at) + PATCHED_IBUS_BLOCK + source.slice(at + ORIGINAL_IBUS_BLOCK.length);
     modified = true;
   }
 
@@ -239,7 +284,7 @@ async function patchDownloadedTemplate(templateArch) {
  * @param {number} arch electron-builder Arch enum value.
  */
 async function patchSnapDesktopLauncher(arch) {
-  console.log("🔄 Patching snap desktop launcher (#2946, #3092)...");
+  console.log("🔄 Patching snap desktop launcher (#2946, #3092, #3321)...");
 
   // Used by the no-template path (arm64, and any build with custom packages).
   await patchScript(BUNDLED_TEMPLATE_SCRIPT);
@@ -262,4 +307,7 @@ module.exports = {
   ORIGINAL_FONTCONFIG_BLOCK,
   PATCHED_FONTCONFIG_BLOCK,
   FONTCONFIG_PATCH_MARKER,
+  ORIGINAL_IBUS_BLOCK,
+  PATCHED_IBUS_BLOCK,
+  IBUS_PATCH_MARKER,
 };

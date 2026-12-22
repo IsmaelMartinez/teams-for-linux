@@ -24,8 +24,8 @@ const pkg = require("../../package.json");
 
 const config = {
   msTeamsProtocols: options.msTeamsProtocols.default,
-  meetupJoinRegEx: options.meetupJoinRegEx.default,
-  url: options.url.default,
+  urlHandling: options.urlHandling.default,
+  app: options.app.default,
 };
 
 const LAUNCHER_QUERY =
@@ -44,12 +44,12 @@ test.before(() => {
 const webLinks = [
   [
     `web+msteams:/meet/abc123?p=pass&${LAUNCHER_QUERY}`,
-    `${config.url}/meet/abc123?p=pass&${LAUNCHER_QUERY}`,
+    `${config.app.url}/meet/abc123?p=pass&${LAUNCHER_QUERY}`,
     "v1 short meet link as sent by the launcher",
   ],
   [
     "web+msteams:/l/meetup-join/19:meeting_abc/0",
-    `${config.url}/l/meetup-join/19:meeting_abc/0`,
+    `${config.app.url}/l/meetup-join/19:meeting_abc/0`,
     "v1 meetup-join link",
   ],
   [
@@ -80,17 +80,17 @@ for (const [link, expected, description] of webLinks) {
 test("resolveLaunchUrl ignores the case of the web+msteams scheme", () => {
   assert.strictEqual(
     resolveLaunchUrl(["WEB+msteams:/meet/abc123"], config),
-    `${config.url}/meet/abc123`
+    `${config.app.url}/meet/abc123`
   );
 });
 
 test("resolveLaunchUrl finds the link among other launch arguments", () => {
   const args = ["/opt/teams-for-linux/teams-for-linux", "--ozone-platform=x11", "web+msteams:/meet/abc123"];
-  assert.strictEqual(resolveLaunchUrl(args, config), `${config.url}/meet/abc123`);
+  assert.strictEqual(resolveLaunchUrl(args, config), `${config.app.url}/meet/abc123`);
 });
 
 test("resolveLaunchUrl still opens plain msteams v1 and v2 links", () => {
-  assert.strictEqual(resolveLaunchUrl(["msteams:/meet/abc123"], config), `${config.url}/meet/abc123`);
+  assert.strictEqual(resolveLaunchUrl(["msteams:/meet/abc123"], config), `${config.app.url}/meet/abc123`);
   assert.strictEqual(
     resolveLaunchUrl(["msteams://teams.microsoft.com/meet/abc123"], config),
     "https://teams.microsoft.com/meet/abc123"
@@ -116,7 +116,7 @@ test("resolveLaunchUrl returns null when no argument is a Teams link", () => {
 
 test("resolveLaunchUrl opens the first Teams link when there are several", () => {
   const args = ["web+msteams:/meet/first", "msteams:/meet/second"];
-  assert.strictEqual(resolveLaunchUrl(args, config), `${config.url}/meet/first`);
+  assert.strictEqual(resolveLaunchUrl(args, config), `${config.app.url}/meet/first`);
 });
 
 // The launch link carries the meeting or the recipient, and the shared log

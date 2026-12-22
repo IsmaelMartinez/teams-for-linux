@@ -98,63 +98,43 @@ Each option's **Apply** mode (whether a change takes effect immediately or after
 
 ### Renamed options
 
-Options are moving from flat top-level names to nested namespaces, following the
-convention in [ADR-025](development/adr/025-config-option-naming-convention.md).
-Both spellings work: pick the nested name for new configuration, and the tables
-below mark each old name as deprecated and point at its replacement. Where you
-set both, the nested name wins. Menu toggles that save a setting, such as the
-notification switches and the app icon, write the nested name and remove the old
-one.
+Starting with 2.36.0, Teams for Linux ignores the old flat names listed in the
+[ADR-025 migration table](development/adr/025-config-option-naming-convention.md).
+These settings now use their nested names only. For example, replace
+`"disableNotifications": true` with `"notifications": { "enabled": false }`.
 
-The old names keep working for now and are scheduled for removal in a coming release (tracked in [#2842](https://github.com/IsmaelMartinez/teams-for-linux/issues/2842)). Using one, in `config.json`, as a
-command-line flag or as an environment variable, shows a single Configuration
-Warning once at startup naming every option to move and where you set it. Tick
-"Don't show this again" to dismiss it; it comes back only if the list changes.
-**Show Updated Config…** (in the tray icon menu, the menu bar under Settings,
-or both, depending on your setup; with `menubar: "auto"` press Alt to show the
-bar) writes a copy of your config with the new names. The Chromium switches `--disable-gpu`, `--proxy-server` and
-`--auth-server-whitelist` stay supported permanently and never raise this
-warning.
+Use **Settings > Show Updated Config…** to generate a migrated copy of your
+user config. Review the copy and put it in place of your `config.json` before
+restarting. The app does not rewrite your original. If you also use a system-wide
+config file, command-line flags, or environment variables, migrate those separately.
+The startup warning marks names found in `/etc/teams-for-linux/config.json` as
+coming from the system-wide config file; ask whoever manages that file to rename them.
 
-:::note
-Both spellings also work on the command line and in the environment. Nested
-names use dots on the command line (`--app.partition nopersist`) and double
-underscores in environment variables (`APP__PARTITION=nopersist`). Between
-sources the usual order applies: a command-line flag beats an environment
-variable, which beats `config.json`, whichever spelling each uses; within one
-source the nested name wins.
-:::
+Use dots in CLI flags (`--app.partition nopersist`) and double underscores in
+environment variables (`APP__PARTITION=nopersist`). CLI settings override the
+environment, which overrides the file. The native Chromium switches
+`--disable-gpu`, `--proxy-server` and `--auth-server-whitelist` still work.
 
 ### Application Core
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `app.url` | `string` | `"https://teams.cloud.microsoft"` | Microsoft Teams URL |
-| `url` | `string` | `"https://teams.cloud.microsoft"` | Deprecated, use `app.url` |
 | `app.title` | `string` | `"Microsoft Teams"` | Replaces 'Microsoft Teams' in the window title (when changed from the default) and is used as the tray tooltip |
-| `appTitle` | `string` | `"Microsoft Teams"` | Deprecated, use `app.title` |
 | `app.partition` | `string` | `"persist:teams-4-linux"` | BrowserWindow webpreferences partition |
-| `partition` | `string` | `"persist:teams-4-linux"` | Deprecated, use `app.partition` |
 
 ### Window & UI Behavior
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `window.frame` | `boolean` | `true` | Specify false to create a Frameless Window |
-| `frame` | `boolean` | `true` | Deprecated, use `window.frame` |
 | `window.titleBar` | `string` | `"system"` | Title bar style. Choices: `system`, `integrated`. `integrated` hides the desktop title bar and draws the minimise, maximise and close buttons over the Teams top bar, like the official Windows client. See [Integrated title bar](#integrated-title-bar) |
 | `window.menubar` | `string` | `"auto"` | Menu bar behaviour. Choices: `auto`, `visible`, `hidden` |
-| `menubar` | `string` | `"auto"` | Deprecated, use `window.menubar` |
 | `window.minimized` | `boolean` | `false` | Start the application minimized |
-| `minimized` | `boolean` | `false` | Deprecated, use `window.minimized` |
 | `window.minimizeOnClose` | `boolean` | `false` | Minimize the window when clicking the close (X) cross instead of hiding it to the tray (ignored when `window.closeOnCross` is true) |
-| `minimizeOnClose` | `boolean` | `false` | Deprecated, use `window.minimizeOnClose` |
 | `window.closeOnCross` | `boolean` | `false` | Close the app when clicking the close (X) cross |
-| `closeAppOnCross` | `boolean` | `false` | Deprecated, use `window.closeOnCross` |
 | `window.alwaysOnTop` | `boolean` | `true` | Keep the pop-out window always on top of other windows |
-| `alwaysOnTop` | `boolean` | `true` | Deprecated, use `window.alwaysOnTop` |
 | `window.class` | `string` | `null` | Custom value for the WM_CLASS property |
-| `class` | `string` | `null` | Deprecated, use `window.class` |
 
 #### Integrated title bar
 
@@ -177,11 +157,8 @@ There is no menu bar in this mode. Electron does not create one when the title b
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `appearance.cssName` | `string` | `""` | Packaged CSS theme (`compactDark`, `compactLight`, `tweaks`, `condensedDark`, `condensedLight`) or discovered user theme (`custom:<id>`) |
-| `customCSSName` | `string` | `""` | Deprecated, use `appearance.cssName` |
 | `appearance.cssLocation` | `string` | `""` | Custom CSS styles file location |
-| `customCSSLocation` | `string` | `""` | Deprecated, use `appearance.cssLocation` |
 | `appearance.followSystemTheme` | `boolean` | `false` | Follow the operating-system dark/light theme preference. Set `true` to drive Teams's theme from the OS preference. |
-| `followSystemTheme` | `boolean` | `false` | Deprecated, use `appearance.followSystemTheme` |
 
 #### Selecting a CSS Theme
 
@@ -238,22 +215,17 @@ Invalid themes are ignored with concise warnings and never prevent startup. Buil
 
 Existing built-in names such as `compactDark` continue to work without migration. `appearance.cssName` takes precedence over `appearance.cssLocation`; a missing selected custom theme falls back to Default rather than loading a different stylesheet from `cssLocation`.
 
-Direct CSS files remain supported through `appearance.cssLocation` and its legacy alias `customCSSLocation`. When a location is configured, **Custom CSS file** in the Theme menu lets you reuse that stylesheet. Choosing a built-in or discovered theme preserves the location for reuse; choosing **Default** clears both theme settings. Legacy `customCSSName` continues to work, with the nested `appearance` values taking precedence as described in [Renamed options](#renamed-options).
+Direct CSS files remain supported through `appearance.cssLocation`. When a location is configured, **Custom CSS file** in the Theme menu lets you reuse that stylesheet. Choosing a built-in or discovered theme preserves the location for reuse; choosing **Default** clears both theme settings. The flat `customCSSName` and `customCSSLocation` names were removed in 2.36.0 and are ignored; see [Renamed options](#renamed-options).
 
 ### Tray Icon
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `tray.enabled` | `boolean` | `true` | Enable tray icon |
-| `trayIconEnabled` | `boolean` | `true` | Deprecated, use `tray.enabled` |
 | `tray.icon` | `string` | `""` | Custom app icon (PNG) for the tray, the window icon on Windows and Linux, and the dock on macOS. Also settable from the App Icon menu, which on Linux can also copy it into the user icon theme (~/.local/share/icons) so the taskbar and launcher follow; those files outlive the package and are not written under Snap or Flatpak |
-| `appIcon` | `string` | `""` | Deprecated, use `tray.icon` |
 | `tray.iconType` | `string` | `"default"` | Type of tray icon. Choices: `default`, `light`, `dark` |
-| `appIconType` | `string` | `"default"` | Deprecated, use `tray.iconType` |
 | `tray.useMutationTitleLogic` | `boolean` | `true` | Use MutationObserver to update counter from title |
-| `useMutationTitleLogic` | `boolean` | `true` | Deprecated, use `tray.useMutationTitleLogic` |
 | `notifications.badgeCountEnabled` | `boolean` | `true` | Show the badge counter on the taskbar/dock icon |
-| `disableBadgeCount` | `boolean` | `false` | Deprecated, use `notifications.badgeCountEnabled` (inverted: `true` here is `false` there) |
 
 #### Presence status on the tray icon
 
@@ -279,18 +251,12 @@ missing or show the wrong status.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `notifications.enabled` | `boolean` | `true` | Show notifications; set `false` to disable all notifications |
-| `disableNotifications` | `boolean` | `false` | Deprecated, use `notifications.enabled` (inverted: `true` here is `false` there) |
 | `notifications.sound.enabled` | `boolean` | `true` | Play the chat/meeting start notification sound |
-| `disableNotificationSound` | `boolean` | `false` | Deprecated, use `notifications.sound.enabled` (inverted) |
 | `notifications.sound.onlyWhenAvailable` | `boolean` | `false` | Play the notification sound only while status is Available |
-| `disableNotificationSoundIfNotAvailable` | `boolean` | `false` | Deprecated, use `notifications.sound.onlyWhenAvailable` |
 | `notifications.windowFlash` | `boolean` | `true` | Flash the window when there is a notification |
-| `disableNotificationWindowFlash` | `boolean` | `false` | Deprecated, use `notifications.windowFlash` (inverted) |
 | `notifications.method` | `string` | `"web"` | Notification method. Choices: `web`, `electron`, `custom` |
-| `notificationMethod` | `string` | `"web"` | Deprecated, use `notifications.method` |
 | `customNotification` | `object` | `{ toastDuration: 5000, width: 360, height: 110, position: "bottomRight", margin: 0, ... }` | Configuration for custom in-app toast notifications (used when `notifications.method` is `custom`): duration, size, screen corner, margin, colours and font sizes. See [Custom Notifications Setup](#custom-notifications-setup) |
 | `notifications.urgency` | `string` | `"normal"` | Default urgency for new notifications. Choices: `low`, `normal`, `critical` |
-| `defaultNotificationUrgency` | `string` | `"normal"` | Deprecated, use `notifications.urgency` |
 | `notifications.timeoutType` | `string` | `"default"` | How long notifications stay in the system notification center (Linux/Windows only). Choices: `default` (auto-clear per system policy) or `never` (persist until the user dismisses, useful on GNOME and other desktops that auto-remove notifications). Mirrors Electron's Notification `timeoutType`. May not be honoured by every notification daemon. |
 | `notifications.electron.clickAction` | `string` | `"show"` | What clicking a notification does to the main window (`notifications.method: "electron"` only). Choices: `show` (reveal the window, current behaviour), `restore` (also un-minimise and focus, which helps on GNOME where a plain show does not raise the window) or `none` (do nothing). On Linux whether focus is honoured depends on the window manager. |
 
@@ -299,11 +265,8 @@ missing or show the wrong status.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `incomingCalls.toast` | `boolean` | `false` | Enable incoming call toast |
-| `enableIncomingCallToast` | `boolean` | `false` | Deprecated, use `incomingCalls.toast` |
 | `incomingCalls.command` | `string` | `null` | Command or executable to run when an incoming call is detected |
-| `incomingCallCommand` | `string` | `null` | Deprecated, use `incomingCalls.command` |
 | `incomingCalls.commandArgs` | `array` | `[]` | Arguments to pass to the incoming call command |
-| `incomingCallCommandArgs` | `array` | `[]` | Deprecated, use `incomingCalls.commandArgs` |
 
 > [!NOTE]
 > See [Incoming Call Command](#incoming-call-command) for detailed usage examples.
@@ -322,13 +285,11 @@ missing or show the wrong status.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `idleDetection.setAwayOnIdle` | `boolean` | `false` | Sets user status as away when system goes idle |
-| `awayOnSystemIdle` | `boolean` | `false` | Deprecated, use `idleDetection.setAwayOnIdle` |
 | `idleDetection.timeout` | `number` | `300` | Duration in seconds before app considers system as idle |
-| `appIdleTimeout` | `number` | `300` | Deprecated, use `idleDetection.timeout` |
 | `idleDetection.checkInterval.detectIdle` | `number` | `10` | Poll interval in seconds while active, to check if the idle timeout is reached |
-| `appIdleTimeoutCheckInterval` | `number` | `10` | Deprecated, use `idleDetection.checkInterval.detectIdle` |
 | `idleDetection.checkInterval.detectActive` | `number` | `2` | Poll interval in seconds while idle, to check if the system is active again |
-| `appActiveCheckInterval` | `number` | `2` | Deprecated, use `idleDetection.checkInterval.detectActive` |
+
+On GNOME, the app also reads the session idle time from the compositor (Mutter). This covers sessions where the app runs under XWayland and Electron cannot see any idle time, which would otherwise keep you shown as active and hold back Teams notifications on your phone.
 
 #### Force Idle State (Wayland/Hyprland Workaround)
 
@@ -365,15 +326,10 @@ rm /tmp/teams-for-linux-idle-state-$USER
 
 The state file is automatically cleaned up when the app exits.
 
-:::note Requires `idleDetection.setAwayOnIdle`
-The state file only controls what the app *believes* the system idle state is. Presence is
-still only changed when `idleDetection.setAwayOnIdle` is `true`, so set both:
-
-```json
-{
-  "idleDetection": { "setAwayOnIdle": true, "forceState": true }
-}
-```
+:::note `idleDetection.setAwayOnIdle` is not needed
+`active` and `inactive` in the state file are passed on to Teams whether or not
+`idleDetection.setAwayOnIdle` is on. That option matters when the file is absent and the app
+detects a locked screen: Teams is told you are idle when it is `true`, and active when it is `false`.
 :::
 
 #### Driving the state file automatically (Wayland)
@@ -433,18 +389,14 @@ Content other than `active` or `inactive` is logged as a warning and ignored, fa
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `auth.serverWhitelist` | `string` | `"*"` | Set auth-server-whitelist value |
-| `authServerWhitelist` | `string` | `"*"` | Deprecated, use `auth.serverWhitelist` |
 | `auth.customCACertificateFingerprints` | `array` | `[]` | Array of custom CA Certs Fingerprints to allow SSL unrecognized signer or self signed certificate |
-| `customCACertsFingerprints` | `array` | `[]` | Deprecated, use `auth.customCACertificateFingerprints` |
 
 #### Basic Authentication
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `auth.basic.user` | `string` | `""` | User to use for SSO basic auth |
-| `ssoBasicAuthUser` | `string` | `""` | Deprecated, use `auth.basic.user` |
 | `auth.basic.passwordCommand` | `string` | `""` | Command to execute to retrieve password for SSO basic auth |
-| `ssoBasicAuthPasswordCommand` | `string` | `""` | Deprecated, use `auth.basic.passwordCommand` |
 | `auth.basic.hosts` | `array` | `[]` | Hostnames (or parent domains) allowed to receive these credentials or the login dialog, for example your ADFS host. Empty answers any HTTPS server that asks |
 
 The credentials answer an HTTP authentication challenge (Basic or NTLM), and any request the Teams page makes can raise one. Set `auth.basic.hosts` to the servers that should receive them, so no other server is answered:
@@ -605,9 +557,7 @@ Tested with the AppImage. The deb and rpm packages are not sandboxed either, so 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `auth.clientCertificate.path` | `string` | `""` | Custom Client Certs for corporate authentication (certificate must be in pkcs12 format) |
-| `clientCertPath` | `string` | `""` | Deprecated, use `auth.clientCertificate.path` |
 | `auth.clientCertificate.password` | `string` | `""` | Custom Client Certs password for corporate authentication |
-| `clientCertPassword` | `string` | `""` | Deprecated, use `auth.clientCertificate.password` |
 
 #### Smartcard / Client Certificate PIN (Linux)
 
@@ -685,7 +635,6 @@ Opt-in configuration for the single-window multi-tenant account switcher:
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `network.proxyServer` | `string` | `null` | Proxy Server with format address:port |
-| `proxyServer` | `string` | `null` | Deprecated, use `network.proxyServer` |
 | `network.webRTCIPHandlingPolicy` | `string` | `null` | Controls which network interfaces WebRTC uses for ICE candidate gathering. Choices: `default`, `default_public_and_private_interfaces`, `default_public_interface_only`, `disable_non_proxied_udp` |
 | `network.disableQuic` | `boolean` | `true` | Append Chromium's `--disable-quic` switch at startup. Defaults to `true` to work around issue [#2518](https://github.com/IsmaelMartinez/teams-for-linux/issues/2518) (concurrent SharePoint downloads abort with `ERR_QUIC_PROTOCOL_ERROR` on the shared QUIC session). Set to `false` to re-enable QUIC if a future Chromium release fixes the underlying transport bug. |
 
@@ -798,6 +747,7 @@ Media settings are organized under the `media` configuration object with subgrou
 | `media.camera.autoAdjustAspectRatio.enabled` | `boolean` | `false` | Fixes camera video stretching when moving Teams between monitors with different orientations by reapplying proper aspect ratio constraints |
 | `media.video.menuEnabled` | `boolean` | `false` | Enable menu entry for controlling video elements (PiP mode, video controls) |
 | `media.documentPictureInPicture` | `boolean` | `true` | Let the Teams web Call Monitor ([MC1462921](https://mc.merill.net/message/MC1462921)) show its floating call controls in an always-on-top window. Teams can open or resize it to at most 800×600; you can resize or maximize it freely, and it reopens at the size you last chose until the app restarts. Electron's own Document Picture-in-Picture window closes as soon as it opens, so this replaces the API with a popup the app allows. Set to `false` to fall back to Electron's native API, which leaves the Call Monitor broken. Wayland compositors may not keep the window on top |
+| `media.audioDeviceRecovery.enabled` | `boolean` | `false` | Linux only. Keeps audio working when devices appear or disappear while Teams is running, which Bluetooth headsets do every time PipeWire/PulseAudio switch them between the music (A2DP) and call (HFP) profiles. Checks the device list during calls and while the window has focus, and notifies Teams of changes (Chromium never does this on Linux for Bluetooth devices), waits a moment for a selected microphone or speaker that is missing mid-switch, and uses the system default if it does not come back. The poller is skipped when `media.preventDeviceSwitching` is on |
 
 **Example Media Configuration:**
 ```json
@@ -821,7 +771,7 @@ Media settings are organized under the `media` configuration object with subgrou
 | `videoMenu` | `media.video.menuEnabled` | Renamed + moved to nested structure |
 
 > [!NOTE]
-> **Camera resolution overrides:** Using camera resolution override mode can cause laggy or stuttering camera video, resolution drops, or blocking on some systems. If you experience this, try disabling auto brightness adjustment (in your teams camera settings) to reduce or fix the issue. Adjusting GPU-related options (for example `disableGpu` under [Performance & Hardware](#performance--hardware) or [Electron CLI Flags](#electron-cli-flags)) also helps if you would like to retain auto brightness.
+> **Camera resolution overrides:** Using camera resolution override mode can cause laggy or stuttering camera video, resolution drops, or blocking on some systems. If you experience this, try disabling auto brightness adjustment (in your teams camera settings) to reduce or fix the issue. Adjusting GPU-related options (for example `performance.disableGpu` under [Performance & Hardware](#performance--hardware) or [Electron CLI Flags](#electron-cli-flags)) also helps if you would like to retain auto brightness.
 
 
 ### Virtual Backgrounds
@@ -829,11 +779,8 @@ Media settings are organized under the `media` configuration object with subgrou
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `customBackground.enabled` | `boolean` | `false` | Enable custom background feature |
-| `isCustomBackgroundEnabled` | `boolean` | `false` | Deprecated, use `customBackground.enabled` |
 | `customBackground.serviceBaseUrl` | `string` | `"http://localhost"` | Base URL of the server which provides custom background images |
-| `customBGServiceBaseUrl` | `string` | `"http://localhost"` | Deprecated, use `customBackground.serviceBaseUrl` |
-| `customBackground.configFetchInterval` | `number` | `0` | Poll interval in seconds to download background service config |
-| `customBGServiceConfigFetchInterval` | `number` | `0` | Deprecated, use `customBackground.configFetchInterval` |
+| `customBackground.configFetchInterval` | `number` | `0` | No longer has any effect, `config.json` is not downloaded any more |
 
 ### Custom Stickers
 
@@ -853,12 +800,9 @@ A floating sticker panel that lists image files from a local folder and pastes t
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `urlHandling.defaultHandler` | `string` | `""` | Default application to open HTTP URLs |
-| `defaultURLHandler` | `string` | `""` | Deprecated, use `urlHandling.defaultHandler` |
 | `urlHandling.meetupJoinRegEx` | `string` | `^https://teams\\.(?:microsoft\\.com\|live\\.com\|cloud\\.microsoft)/(v2/\\?meetingjoin=\|meet/\|l/(?:app\|call\|channel\|chat\|entity\|file\|meet(?:ing\|up-join)\|message\|task\|team)/)` | Regex for Teams meetup-join and related links |
-| `meetupJoinRegEx` | `string` | `^https://teams\\.(?:microsoft\\.com\|live\\.com\|cloud\\.microsoft)/(v2/\\?meetingjoin=\|meet/\|l/(?:app\|call\|channel\|chat\|entity\|file\|meet(?:ing\|up-join)\|message\|task\|team)/)` | Deprecated, use `urlHandling.meetupJoinRegEx` |
 | `msTeamsProtocols` | `object` | `{ v1: "^msteams:/(?:meet/\|l/(?:app\|call\|channel\|chat\|entity\|file\|meet(?:ing\|up-join)\|message\|task\|team)/)", v2: "^msteams://teams\\.(?:microsoft\\.com\|live\\.com\|cloud\\.microsoft)/(?:meet/\|l/(?:app\|call\|channel\|chat\|entity\|file\|meet(?:ing\|up-join)\|message\|task\|team)/)" }` | Regular expressions for Microsoft Teams protocol links (v1 = legacy `msteams:` scheme, v2 = host-based `msteams://` scheme) |
 | `urlHandling.openMeetupJoinInApp` | `boolean` | `true` | Open `urlHandling.meetupJoinRegEx` URLs in the app instead of default browser |
-| `onNewWindowOpenMeetupJoinUrlInApp` | `boolean` | `true` | Deprecated, use `urlHandling.openMeetupJoinInApp` |
 | `urlHandling.navigationLock.enabled` | `boolean` | `false` | Block the Teams window and each profile view from navigating or being redirected to a site outside the trusted ones (Teams, the Microsoft sign-in hosts, your configured and profile URLs, `urlHandling.navigationLock.extraOrigins`, `auth.webauthn.extraOrigins` and the `auth.webLogin.extraHosts` hosts). A dialog names each blocked site. While off, the first navigation to each such site is only noted in the log |
 | `urlHandling.navigationLock.extraOrigins` | `array` | `[]` | Extra sign-in origins the navigation lock lets the window reach, such as a federated identity provider. Exact https origins (`https://sso.example.com`); wildcards, paths and http entries are ignored |
 
@@ -870,8 +814,6 @@ The navigation lock keeps the privileged Teams preload from running on a page yo
 |--------|------|---------|-------------|
 | `shortcuts.global` | `array` | `[]` | Global keyboard shortcuts that work system-wide (opt-in, disabled by default). See [Global Shortcuts](#global-shortcuts) |
 | `shortcuts.disableWhileFocused` | `array` | `[]` | Array of global shortcuts to disable while app is in focus |
-| `globalShortcuts` | `array` | `[]` | Deprecated, use `shortcuts.global` |
-| `disableGlobalShortcuts` | `array` | `[]` | Deprecated, use `shortcuts.disableWhileFocused` |
 
 ### D-Bus Integration
 
@@ -979,9 +921,7 @@ For separately launched profiles, set a different `busName` in each profile's `c
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `performance.disableGpu` | `boolean` | `false` | Disable GPU and hardware acceleration |
-| `disableGpu` | `boolean` | `false` | Deprecated, use `performance.disableGpu` |
 | `performance.electronCLIFlags` | `array` | `[]` | Electron CLI flags |
-| `electronCLIFlags` | `array` | `[]` | Deprecated, use `performance.electronCLIFlags` |
 
 ### Wayland
 
@@ -1005,7 +945,6 @@ Wayland display server settings are organized under the `wayland` configuration 
 |--------|------|---------|-------------|
 | `cacheManagement` | `object` | `{ enabled: false, maxCacheSizeMB: 600, cacheCheckIntervalMs: 3600000 }` | Cache management configuration |
 | `storage.clearData` | `boolean` \| `object` | `null` | Clear storage data on start. `true` clears everything; an object is passed through as Electron [`ClearStorageDataOptions`](https://www.electronjs.org/docs/latest/api/session#sesclearstoragedataoptions), for example `{"storages": ["cookies"]}` |
-| `clearStorageData` | `boolean` | `null` | Deprecated, use `storage.clearData` |
 
 > [!NOTE]
 > See [Cache Management](#cache-management) for detailed configuration and usage examples.
@@ -1015,23 +954,17 @@ Wayland display server settings are organized under the `wayland` configuration 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `development.webDebug` | `boolean` | `false` | Enable debug at start |
-| `webDebug` | `boolean` | `false` | Deprecated, use `development.webDebug` |
-| `logConfig` | `object` | `{ transports: { console: { level: "info" }, file: { level: false } } }` | Electron-log configuration |
+| `logConfig` | `object` | `{ transports: { console: { level: "info" }, file: { level: false }, ipc: { level: false } } }` | Electron-log configuration |
 | `development.watchConfigFile` | `boolean` | `false` | Watch for changes in config file and reload the app |
-| `watchConfigFile` | `boolean` | `false` | Deprecated, use `development.watchConfigFile` |
 
 ### Advanced Platform Options
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `platform.chromeUserAgent` | `string` | `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<version> Safari/537.36` | Google Chrome User Agent |
-| `chromeUserAgent` | `string` | `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<version> Safari/537.36` | Deprecated, use `platform.chromeUserAgent` |
 | `platform.emulateWindowsChromium` | `boolean` | `false` | Use windows platform information in chromium (helpful if MFA app doesn't support Linux) |
-| `emulateWinChromiumPlatform` | `boolean` | `false` | Deprecated, use `platform.emulateWindowsChromium` |
 | `platform.spellCheckerLanguages` | `array` | `[]` | Array of languages to use with Electron's spell checker |
-| `spellCheckerLanguages` | `array` | `[]` | Deprecated, use `platform.spellCheckerLanguages` |
 | `platform.disableTimestampOnCopy` | `boolean` | `false` | Controls whether timestamps are included when copying messages |
-| `disableTimestampOnCopy` | `boolean` | `false` | Deprecated, use `platform.disableTimestampOnCopy` |
 | `platform.disableUrlPreviews` | `boolean` | `false` | Keep pasted links as plain URLs: blocks the Teams URL preview lookup that replaces them with the page title and adds a preview card |
 
 :::note Wayland GPU Handling
@@ -1208,7 +1141,7 @@ Teams for Linux supports system-wide configuration files for enterprise and mult
 > [!NOTE]
 > User configurations take precedence over system-wide configurations. This allows administrators to set organization-wide defaults while still allowing individual users to customize their settings.
 >
-> The files merge per setting: a user file that sets one field inside an object option such as `mqtt` or `network` keeps every other field from the system file and the built-in defaults. Lists such as `electronCLIFlags` are replaced, not combined.
+> The files merge per setting: a user file that sets one field inside an object option such as `mqtt` or `network` keeps every other field from the system file and the built-in defaults. Lists such as `performance.electronCLIFlags` are replaced, not combined.
 
 #### Example System-wide Config
 
@@ -1261,7 +1194,7 @@ The configuration file can include Electron CLI flags that will be added when th
 > For options that require a value, provide them as an array where the first element is the flag and the second is its value. If no value is needed, you can use a simple string.
 
 > [!WARNING]
-> The `ozone-platform` flag **cannot** be set via `electronCLIFlags` because it must be applied before the Electron process starts (before any JavaScript executes). From the first release that includes [ADR-034](development/adr/034-native-wayland-default.md), the deb, rpm and AppImage ship no `--ozone-platform` flag and Chromium picks the backend per session (earlier releases force X11); the snap still ships `--ozone-platform=x11`. To force a backend, pass `--ozone-platform=x11` or `--ozone-platform=wayland` as a command-line argument when launching the app, or edit the `Exec=` line in your `.desktop` file. See [Troubleshooting: Wayland / Display Issues](troubleshooting.md#wayland--display-issues) for details.
+> The `ozone-platform` flag **cannot** be set via `performance.electronCLIFlags` because it must be applied before the Electron process starts (before any JavaScript executes). From the first release that includes [ADR-034](development/adr/034-native-wayland-default.md), the deb, rpm and AppImage ship no `--ozone-platform` flag and Chromium picks the backend per session (earlier releases force X11); the snap still ships `--ozone-platform=x11`. To force a backend, pass `--ozone-platform=x11` or `--ozone-platform=wayland` as a command-line argument when launching the app, or edit the `Exec=` line in your `.desktop` file. See [Troubleshooting: Wayland / Display Issues](troubleshooting.md#wayland--display-issues) for details.
 
 #### Custom Feature Flags (enable-features / disable-features)
 
@@ -1269,7 +1202,6 @@ Teams for Linux automatically sets Chromium feature flags for optimal functional
 
 **Default Settings:**
 - `--disable-features=HardwareMediaKeyHandling` - Prevents conflicts with Teams media controls. On Linux the default is `--disable-features=HardwareMediaKeyHandling,UsePortalAccentColor`, which also stops Electron from applying the XDG portal accent color (that can select a sandbox light GTK theme instead of the host theme).
-- `--enable-features=WebRTCPipeWireCapturer` - Enables PipeWire screen sharing (Wayland only)
 
 **Using Custom Feature Flags:**
 
@@ -1277,7 +1209,7 @@ If you need custom feature flags, provide them when launching the app. The appli
 
 ```bash
 # Example: Adding your own features on Wayland
-teams-for-linux --enable-features=MyCustomFeature,WebRTCPipeWireCapturer
+teams-for-linux --enable-features=MyCustomFeature
 
 # Example: Disabling features
 teams-for-linux --disable-features=HardwareMediaKeyHandling,UnwantedFeature
@@ -1287,10 +1219,9 @@ teams-for-linux --disable-features=HardwareMediaKeyHandling,UsePortalAccentColor
 ```
 
 > [!WARNING]
-> When providing custom flags, **you must include the required features** for proper functionality:
+> A custom `--disable-features` list needs the following entries.
 > - **Always include:** `HardwareMediaKeyHandling` in `--disable-features`
 > - **On Linux:** Also include `UsePortalAccentColor` in `--disable-features`
-> - **On Wayland:** Also include `WebRTCPipeWireCapturer` in `--enable-features`
 >
 > Missing required features will trigger a warning but won't prevent the app from starting.
 
@@ -1298,7 +1229,7 @@ teams-for-linux --disable-features=HardwareMediaKeyHandling,UsePortalAccentColor
 
 ```bash
 # Wayland users with custom needs
-teams-for-linux --enable-features=MyFeature,WebRTCPipeWireCapturer \
+teams-for-linux --enable-features=MyFeature \
                 --disable-features=HardwareMediaKeyHandling,UsePortalAccentColor,OtherFeature
 ```
 
@@ -1322,7 +1253,8 @@ This will execute the following on an incoming call:
 ```
 
 > [!NOTE]
-> - Only the property `incomingCallCommand` is necessary, `incomingCallCommandArgs` is completely optional
+> - Only `incomingCalls.command` is necessary, `incomingCalls.commandArgs` is completely optional
+> - The caller, subtext and image arguments come from the Teams page, so they never start with a dash and cannot be read by the command as an option
 > - This feature has no connection to the incoming call toast feature. These two features can be used separately
 
 ### Cache Management

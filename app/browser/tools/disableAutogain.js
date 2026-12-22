@@ -1,3 +1,5 @@
+"use strict";
+
 /**
  * DisableAutogain Browser Tool
  *
@@ -11,6 +13,7 @@
 const {
   setLegacyChromeConstraint,
   setConstraint,
+  modifyConstraintsSafely,
 } = require("./_micConstraintHelpers");
 
 const applyDisableAutogainPatch = function () {
@@ -51,14 +54,14 @@ const applyDisableAutogainPatch = function () {
   // Patch modern getUserMedia API
   patchFunction(navigator.mediaDevices, "getUserMedia", function (original) {
     return function getUserMedia(constraints) {
-      disableAutogain(constraints);
+      constraints = modifyConstraintsSafely(disableAutogain, constraints);
       return original.call(this, constraints);
     };
   });
 
   function patchDeprecatedGetUserMedia(original) {
     return function getUserMedia(constraints, success, error) {
-      disableAutogain(constraints);
+      constraints = modifyConstraintsSafely(disableAutogain, constraints);
       return original.call(this, constraints, success, error);
     };
   }
@@ -74,7 +77,7 @@ const applyDisableAutogainPatch = function () {
     "applyConstraints",
     function (original) {
       return function applyConstraints(constraints) {
-        disableAutogain(constraints);
+        constraints = modifyConstraintsSafely(disableAutogain, constraints);
         return original.call(this, constraints);
       };
     },

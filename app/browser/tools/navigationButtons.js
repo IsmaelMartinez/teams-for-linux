@@ -1,3 +1,5 @@
+"use strict";
+
 /**
  * Navigation Buttons Tool
  * Adds back and forward navigation buttons to the Teams interface,

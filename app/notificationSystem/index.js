@@ -61,19 +61,15 @@ class CustomNotificationManager {
 
   #handleToastClick(event) {
     try {
-      // Find and close the toast window that was clicked
       for (const toast of this.#activeToasts) {
-        if (toast.getWebContents() === event.sender) {
-          this.#activateProfile?.(this.#toastOrigins.get(toast));
-          toast.close();
-          break;
-        }
-      }
+        if (toast.getWebContents() !== event.sender) continue;
+        toast.close();
 
-      // Focus main window
-      if (this.#mainWindow && !this.#mainWindow.isDestroyed()) {
-        this.#mainWindow.show();
-        this.#mainWindow.focus();
+        const win = this.#mainWindow.getWindow();
+        if (!win || win.isDestroyed()) return;
+        this.#activateProfile?.(this.#toastOrigins.get(toast));
+        this.#mainWindow.restoreWindow();
+        return;
       }
     } catch (error) {
       console.error('[CustomNotificationManager] Error handling toast click:', error);

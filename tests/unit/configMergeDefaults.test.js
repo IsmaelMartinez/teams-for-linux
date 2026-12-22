@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { deepMerge, applyObjectDefaults, mergeConfigFiles } = require('../../app/config/mergeDefaults');
-const { applyRenamedOptions, readPath } = require('../../app/config/renames');
+const { readPath } = require('../../app/config/inputs');
 const options = require('../../app/config/options');
 
 describe('config mergeDefaults - deepMerge', () => {
@@ -89,6 +89,21 @@ describe('config mergeDefaults - applyObjectDefaults', () => {
 		assert.strictEqual(config.media.microphone.overrideConstraints.echoCancellation, false);
 	});
 
+	it('coerces storage.clearData "false" and "true", whose field type is boolean|object', () => {
+		const off = JSON.parse('{"storage":{"clearData":"false"}}');
+		applyObjectDefaults(off, options);
+		assert.strictEqual(off.storage.clearData, false);
+		const on = JSON.parse('{"storage":{"clearData":"true"}}');
+		applyObjectDefaults(on, options);
+		assert.strictEqual(on.storage.clearData, true);
+	});
+
+	it('keeps a storage.clearData options object as is', () => {
+		const config = { storage: { clearData: { storages: ['cookies'] } } };
+		applyObjectDefaults(config, options);
+		assert.deepStrictEqual(config.storage.clearData, { storages: ['cookies'] });
+	});
+
 	it('leaves a string default alone when the value is "false"', () => {
 		const config = { mqtt: { topicPrefix: 'false' } };
 		applyObjectDefaults(config, options);
@@ -111,31 +126,19 @@ describe('config mergeDefaults - applyObjectDefaults', () => {
 });
 
 describe('config mergeDefaults - mergeConfigFiles', () => {
-	// Runs the merged file through rename projection, as the loader does.
-	function resolveHandler(system, user) {
-		const configFile = mergeConfigFiles(system, user);
-		const config = { defaultURLHandler: configFile.defaultURLHandler ?? '' };
-		applyRenamedOptions(config, { file: configFile });
-		return config.defaultURLHandler;
-	}
-
-	it('keeps a user flat value over a system nested value for the same rename', () => {
-		const system = { urlHandling: { defaultHandler: 'system-browser' } };
-		const user = { defaultURLHandler: 'user-browser', urlHandling: { meetupJoinRegEx: 'x' } };
-		assert.strictEqual(resolveHandler(system, user), 'user-browser');
-	});
-
-	it('keeps a user nested value over a system flat value for the same rename', () => {
-		const system = { defaultURLHandler: 'system-browser' };
+	it('merges canonical leaves without removing unrelated system settings', () => {
+		const system = { urlHandling: { defaultHandler: 'system-browser', openMeetupJoinInApp: true } };
 		const user = { urlHandling: { defaultHandler: 'user-browser' } };
-		assert.strictEqual(resolveHandler(system, user), 'user-browser');
+		assert.deepStrictEqual(mergeConfigFiles(system, user), {
+			urlHandling: { defaultHandler: 'user-browser', openMeetupJoinInApp: true },
+		});
 	});
 
 	it('keeps a system value the user did not touch', () => {
 		const system = { urlHandling: { defaultHandler: 'system-browser' }, mqtt: { topicPrefix: 'corp' } };
 		const user = { mqtt: { enabled: true } };
 		const merged = mergeConfigFiles(system, user);
-		assert.strictEqual(resolveHandler(system, user), 'system-browser');
+		assert.strictEqual(merged.urlHandling.defaultHandler, 'system-browser');
 		assert.deepStrictEqual(merged.mqtt, { topicPrefix: 'corp', enabled: true });
 	});
 
@@ -201,69 +204,88 @@ describe('config loader - object defaults', () => {
 	const cases = [
 		{
 			file: { network: { proxyServer: 'proxy:8080' } },
-			flat: ['proxyServer', 'proxy:8080'],
+			resolved: ['network.proxyServer', 'proxy:8080'],
 			sibling: ['network.disableQuic', true],
 		},
 		{
 			file: { auth: { clientCertificate: { path: '/c.p12' } } },
-			flat: ['clientCertPath', '/c.p12'],
+			resolved: ['auth.clientCertificate.path', '/c.p12'],
 			sibling: ['auth.keepMsalCacheEncryptionCookie.enabled', true],
 		},
 		{
 			file: { auth: { clientCertificate: { path: '/c.p12' } } },
-			flat: ['clientCertPath', '/c.p12'],
+			resolved: ['auth.clientCertificate.path', '/c.p12'],
 			sibling: ['auth.clientCertificate.pinDialog.enabled', false],
 		},
 		{
 			file: { auth: { customCACertificateFingerprints: 'sha256/x' } },
-			flat: ['customCACertsFingerprints', ['sha256/x']],
+			resolved: ['auth.customCACertificateFingerprints', ['sha256/x']],
 			sibling: ['auth.keepMsalCacheEncryptionCookie.days', 400],
 		},
 		{
 			file: { notifications: { enabled: false } },
-			flat: ['disableNotifications', true],
+			resolved: ['notifications.enabled', false],
 			sibling: ['notifications.electron.clickAction', 'show'],
 		},
 		{
 			file: { notifications: { sound: { enabled: false } } },
-			flat: ['disableNotificationSound', true],
+			resolved: ['notifications.sound.enabled', false],
 			sibling: ['notifications.timeoutType', 'default'],
 		},
 		{
 			file: { idleDetection: { setAwayOnIdle: true } },
-			flat: ['awayOnSystemIdle', true],
+			resolved: ['idleDetection.setAwayOnIdle', true],
 			sibling: ['idleDetection.stateFile', options.idleDetection.default.stateFile],
 		},
 		{
 			file: { idleDetection: { checkInterval: { detectActive: 5 } } },
-			flat: ['appActiveCheckInterval', 5],
+			resolved: ['idleDetection.checkInterval.detectActive', 5],
 			sibling: ['idleDetection.forceState', false],
 		},
 	];
 
-	for (const { file, flat: [flatName, flatValue], sibling: [siblingPath, siblingValue] } of cases) {
-		it(`${JSON.stringify(file)} sets ${flatName} and keeps ${siblingPath}`, () => {
+	for (const { file, resolved: [name, value], sibling: [siblingPath, siblingValue] } of cases) {
+		it(`${JSON.stringify(file)} sets ${name} and keeps ${siblingPath}`, () => {
 			const config = load(file);
-			assert.deepStrictEqual(config[flatName], flatValue);
+			assert.deepStrictEqual(readPath(config, name), value);
 			assert.deepStrictEqual(readPath(config, siblingPath), siblingValue);
 		});
 	}
 
 	// An untouched config must behave as before the rename: the inverted
 	// defaults are the ones a naive copy would get wrong.
-	it('resolves the flat notification defaults unchanged from an unrelated config', () => {
+	it('resolves the nested notification defaults unchanged from an unrelated config', () => {
 		const config = load({ network: { disableQuic: false } });
-		assert.strictEqual(config.disableNotifications, false);
-		assert.strictEqual(config.disableNotificationSound, false);
-		assert.strictEqual(config.disableNotificationWindowFlash, false);
-		assert.strictEqual(config.disableBadgeCount, false);
 		assert.strictEqual(config.notifications.enabled, true);
-		assert.strictEqual(config.proxyServer, null);
+		assert.strictEqual(config.notifications.sound.enabled, true);
+		assert.strictEqual(config.notifications.windowFlash, true);
+		assert.strictEqual(config.notifications.badgeCountEnabled, true);
+		assert.strictEqual(config.network.proxyServer, null);
 	});
 
 	it('keeps network.disableQuic when config.json sets only another network leaf', () => {
 		const config = argv(configDir, '0.0.0');
 		assert.strictEqual(config.network.webRTCIPHandlingPolicy, 'default_public_interface_only');
 		assert.strictEqual(config.network.disableQuic, true);
+	});
+
+	// An unset or "false" storage.clearData must not clear sign-ins: the field
+	// type is a "boolean|object" union that yargs leaves as a string.
+	it('reads --storage.clearData=false and STORAGE__CLEAR_DATA=false as false', () => {
+		const savedArgv = process.argv;
+		try {
+			process.argv = [savedArgv[0], 'app', '--storage.clearData=false'];
+			assert.strictEqual(load({}).storage.clearData, false);
+		} finally {
+			process.argv = savedArgv;
+		}
+		const savedEnv = process.env.STORAGE__CLEAR_DATA;
+		try {
+			process.env.STORAGE__CLEAR_DATA = 'false';
+			assert.strictEqual(load({}).storage.clearData, false);
+		} finally {
+			if (savedEnv === undefined) delete process.env.STORAGE__CLEAR_DATA;
+			else process.env.STORAGE__CLEAR_DATA = savedEnv;
+		}
 	});
 });

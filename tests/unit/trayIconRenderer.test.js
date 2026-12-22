@@ -89,7 +89,7 @@ describe('trayIconRenderer appIcon config changes', () => {
   const initRenderer = () => {
     const renderer = require(rendererPath);
     renderer.init(
-      { appIcon: '/old/icon.png', appIconType: 'default' },
+      { tray: { icon: '/old/icon.png', iconType: 'default' } },
       { on: (channel, cb) => { if (channel === 'config-changed') handler = cb; } },
     );
     return renderer;
@@ -99,7 +99,7 @@ describe('trayIconRenderer appIcon config changes', () => {
     initRenderer();
     createdPaths.length = 0;
 
-    handler(null, { appIcon: '/new/icon.png' });
+    handler(null, { tray: { icon: '/new/icon.png' } });
 
     assert.deepStrictEqual(createdPaths, ['/new/icon.png']);
   });
@@ -108,7 +108,7 @@ describe('trayIconRenderer appIcon config changes', () => {
     initRenderer();
     createdPaths.length = 0;
 
-    handler(null, { appIcon: '/old/icon.png', someOtherToggle: true });
+    handler(null, { tray: { icon: '/old/icon.png' }, someOtherToggle: true });
 
     assert.deepStrictEqual(createdPaths, []);
   });
@@ -121,7 +121,7 @@ describe('trayIconRenderer appIcon config changes', () => {
       renderer.render(1);
       const encodedBeforeChange = dataUrlCalls;
 
-      handler(null, { appIcon: '/new/icon.png' });
+      handler(null, { tray: { icon: '/new/icon.png' } });
       renderer.render(2);
 
       assert.strictEqual(encodedBeforeChange, 1);

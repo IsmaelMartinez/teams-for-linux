@@ -41,7 +41,7 @@ function createDeepLinkOpener({
   isCallActive,
   deferDelayMs,
   getActivator = () => null,
-  getTeamsUrl = () => getConfig().url,
+  getTeamsUrl = () => getConfig().app.url,
   onTargeted = () => {},
   isMultiAccount = () => false,
 }) {
@@ -130,7 +130,7 @@ function createDeepLinkOpener({
 
     console.debug("[DEEPLINK] in-page routing unavailable, reloading");
     bringForward();
-    await target.loadURL(url, { userAgent: config.chromeUserAgent });
+    await target.loadURL(url, { userAgent: config.platform.chromeUserAgent });
   }
 
   return { open, deferred };

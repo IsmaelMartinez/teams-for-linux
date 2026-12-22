@@ -1,5 +1,6 @@
 const { ipcMain, powerMonitor } = require("electron");
 const fs = require("node:fs");
+const MutterIdleTime = require("./mutterIdleTime");
 
 class IdleMonitor {
   // State file content values (what users write in the state file)
@@ -15,10 +16,12 @@ class IdleMonitor {
   #idleTimeUserStatus = -1;
   #stateFilePath;
   #lastStateFileOverride = null;
+  #mutterIdleTime;
 
-  constructor(config, getUserStatus) {
+  constructor(config, getUserStatus, mutterIdleTime = new MutterIdleTime()) {
     this.#config = config;
     this.#getUserStatus = getUserStatus;
+    this.#mutterIdleTime = mutterIdleTime;
     // Expand $USER in the state file path
     const stateFilePath = config.idleDetection?.stateFile || "/tmp/teams-for-linux-idle-state-$USER";
     this.#stateFilePath = stateFilePath.replace('$USER', process.env.USER || process.env.USERNAME || 'unknown');
@@ -116,17 +119,31 @@ class IdleMonitor {
       // If forceState is enabled but no state file exists, fall through to powerMonitor
     }
 
-    const systemIdleState = powerMonitor.getSystemIdleState(
-      this.#config.appIdleTimeout
+    let systemIdleState = powerMonitor.getSystemIdleState(
+      this.#config.idleDetection.timeout
     );
+    let idleTime = powerMonitor.getSystemIdleTime();
+
+    // powerMonitor never leaves "active" when the X server has no idle
+    // counter (XWayland without MIT-SCREEN-SAVER), so ask GNOME's compositor
+    // before trusting it. See mutterIdleTime.js.
+    if (systemIdleState === IdleMonitor.#SYSTEM_STATE_ACTIVE) {
+      const mutterIdleSeconds = await this.#mutterIdleTime.getIdleSeconds();
+      if (mutterIdleSeconds !== null && mutterIdleSeconds > idleTime) {
+        idleTime = mutterIdleSeconds;
+        if (idleTime >= this.#config.idleDetection.timeout) {
+          systemIdleState = IdleMonitor.#SYSTEM_STATE_IDLE;
+        }
+      }
+    }
 
     const logDetails = () => `IdleTimeout: ${
-        this.#config.appIdleTimeout
+        this.#config.idleDetection.timeout
       }s, IdleTimeoutPollInterval: ${
-        this.#config.appIdleTimeoutCheckInterval
+        this.#config.idleDetection.checkInterval.detectIdle
       }s, ActiveCheckPollInterval: ${
-        this.#config.appActiveCheckInterval
-      }s, IdleTime: ${powerMonitor.getSystemIdleTime()}s, IdleState: '${systemIdleState}'`;
+        this.#config.idleDetection.checkInterval.detectActive
+      }s, IdleTime: ${idleTime}s, IdleState: '${systemIdleState}'`;
 
     if (systemIdleState === IdleMonitor.#SYSTEM_STATE_ACTIVE) {
       if (this.#idleTimeUserStatus !== -1) {

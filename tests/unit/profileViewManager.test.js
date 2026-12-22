@@ -235,7 +235,7 @@ function build(profiles, bindWindowOpenHandler) {
   const pvm = new ProfileViewManager(
     win,
     pm,
-    { url: 'https://teams.cloud.microsoft' },
+    { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
     () => {},
     bindWindowOpenHandler
   );
@@ -486,7 +486,7 @@ describe('ProfileViewManager sender attribution wiring', () => {
     const pvm = new ProfileViewManager(
       win,
       fakeProfilesManager([LEGACY, PROFILE_A]),
-      { url: 'https://teams.cloud.microsoft', media: { documentPictureInPicture: true } },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {}, media: { documentPictureInPicture: true } },
       () => {},
       (target) => bound.push(target)
     );
@@ -616,7 +616,7 @@ describe('ProfileViewManager per-view load hook (#2979)', () => {
     const pvm = new ProfileViewManager(
       fakeWindow(),
       fakeProfilesManager([LEGACY, PROFILE_A, PROFILE_B]),
-      { url: 'https://teams.cloud.microsoft' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
       () => {},
       () => {},
       (webContents) => loaded.push(webContents)
@@ -644,7 +644,7 @@ describe('ProfileViewManager per-view load hook (#2979)', () => {
     const pvm = new ProfileViewManager(
       fakeWindow(),
       fakeProfilesManager([LEGACY, PROFILE_A]),
-      { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
       () => {},
       () => {},
       (webContents) => loaded.push(webContents)
@@ -672,7 +672,7 @@ describe('ProfileViewManager ignores stored non-https profile URLs', () => {
     const pvm = new ProfileViewManager(
       fakeWindow(),
       fakeProfilesManager([LEGACY, stale, custom]),
-      { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
       () => {},
       () => {}
     );
@@ -842,7 +842,7 @@ describe('ProfileViewManager window title follows the active profile (#3068)', (
     new ProfileViewManager(
       win,
       pm,
-      { url: 'https://teams.cloud.microsoft' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
       () => {},
       () => {},
       () => {},
@@ -874,7 +874,7 @@ describe('ProfileViewManager window title follows the active profile (#3068)', (
     new ProfileViewManager(
       fakeWindow(),
       pm,
-      { url: 'https://teams.cloud.microsoft' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
       () => {},
       () => {},
       () => {},
@@ -935,7 +935,7 @@ describe('ProfileViewManager launch link', () => {
     const pvm = new ProfileViewManager(
       fakeWindow(),
       pm,
-      { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
       () => {},
       () => {},
       () => {},
@@ -1083,7 +1083,7 @@ describe('ProfileViewManager launch link', () => {
         const pvm = new ProfileViewManager(
           fakeWindow(),
           pm,
-          { url: 'https://teams.cloud.microsoft', chromeUserAgent: 'UA' },
+          { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
           () => {},
           () => {},
           () => {},
@@ -1176,5 +1176,58 @@ describe('ProfileViewManager.getStartUrl', () => {
     assert.strictEqual(pvm.getStartUrl(win.webContents), 'https://teams.cloud.microsoft');
     assert.strictEqual(pvm.getStartUrl({ id: 99999 }), 'https://teams.cloud.microsoft');
     assert.strictEqual(pvm.getStartUrl(null), 'https://teams.cloud.microsoft');
+  });
+});
+
+// Per-profile auth recovery: main wires each view in as it is created and
+// cleans its session's expired auth cookies (#2296). The first load does not
+// wait for that clean, so nothing opens a gap a deep link could fall into.
+describe('ProfileViewManager view-created hook (auth recovery)', () => {
+  function buildWithHook(profiles, onViewCreated) {
+    const pm = fakeProfilesManager(profiles);
+    pm.activeId = profiles.at(-1).id;
+    const pvm = new ProfileViewManager(
+      fakeWindow(),
+      pm,
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
+      () => {},
+      () => {},
+      () => {},
+      () => {},
+      undefined, // the default ConnectionManager
+      undefined, // no navigation guard
+      onViewCreated
+    );
+    pvm.initialize();
+    return { pm, pvm };
+  }
+
+  it('is called once per profile view, before its first load, never for the pill', () => {
+    const calls = [];
+    buildWithHook([LEGACY, PROFILE_A, PROFILE_B], (wc, id) => {
+      calls.push([wc, id, wc.loads?.length ?? 0]);
+    });
+    const [viewA, viewB] = createdViews;
+    assert.deepStrictEqual(calls, [
+      [viewA.webContents, 'profile-a', 0],
+      [viewB.webContents, 'profile-b', 0],
+    ]);
+  });
+
+  it('does not hold the first load on a pending hook', () => {
+    buildWithHook([LEGACY, PROFILE_A], () => new Promise(() => {}));
+    const [viewA] = createdViews;
+    assert.deepStrictEqual(viewA.webContents.loads, [['https://teams.cloud.microsoft', { userAgent: 'UA' }]]);
+  });
+
+  it('defaults to no hook and no connection-manager factory', () => {
+    const pvm = new ProfileViewManager(
+      fakeWindow(),
+      fakeProfilesManager([LEGACY, PROFILE_A]),
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: { chromeUserAgent: 'UA' }, storage: {} },
+      () => {}
+    );
+    pvm.initialize();
+    assert.strictEqual(createdViews[0].webContents.loads.length, 1);
   });
 });

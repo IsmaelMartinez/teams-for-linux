@@ -3,8 +3,8 @@ const { BUILTIN_THEMES } = require("../customCSS/themes");
 module.exports = function buildThemesMenu(Menus) {
   const customThemes = Menus.configGroup.customThemes ?? [];
   const selection = Menus.configGroup.themeSelection ?? {
-    cssName: Menus.configGroup.startupConfig.customCSSName ?? "",
-    cssLocation: Menus.configGroup.startupConfig.customCSSLocation ?? "",
+    cssName: Menus.configGroup.startupConfig.appearance.cssName ?? "",
+    cssLocation: Menus.configGroup.startupConfig.appearance.cssLocation ?? "",
   };
   const available = [...BUILTIN_THEMES, ...customThemes];
   const knownSelection = available.some((theme) => theme.value === selection.cssName);

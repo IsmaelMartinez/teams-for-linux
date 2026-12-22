@@ -46,7 +46,7 @@ class MeetingNavigation {
     getTarget,
     getConfig,
     getActivator = () => null,
-    getTeamsUrl = () => getConfig().url,
+    getTeamsUrl = () => getConfig().app.url,
     isMultiAccount = () => false,
     showWindow,
     showError,
@@ -121,7 +121,7 @@ class MeetingNavigation {
       const target = joined && !joinedGone ? joined : this.#getTarget();
       // The target profile's own Teams URL, which can be another host than the
       // global one; its origin is also what makes a snapshot a Teams page.
-      const teamsUrl = this.#isMultiAccount() ? this.#getTeamsUrl(target) : config.url;
+      const teamsUrl = this.#isMultiAccount() ? this.#getTeamsUrl(target) : config.app.url;
       const url =
         !joinedGone && this.#isValidTeamsUrl(this.#preJoinUrl, this.#ownHostOf(target))
           ? this.#preJoinUrl
@@ -132,7 +132,7 @@ class MeetingNavigation {
       this.#showWindow();
       if (this.#isMultiAccount()) target.focus();
       const version = this.#snapshotVersion;
-      await target.loadURL(url, { userAgent: config.chromeUserAgent });
+      await target.loadURL(url, { userAgent: config.platform.chromeUserAgent });
       // Multi-account: the snapshot has done its job. Keeping it would let a
       // later Return, after switching profile, reload this old page and pull
       // the user back to this profile. A failed load keeps it so Return can be
@@ -159,7 +159,7 @@ class MeetingNavigation {
   // judged by its path, query and fragment rebased onto a public host.
   #isMeetingUrl(url, teamsUrl) {
     if (!url || typeof url !== "string") return false;
-    const pattern = this.#getConfig().meetupJoinRegEx;
+    const pattern = this.#getConfig().urlHandling.meetupJoinRegEx;
     if (!pattern) return false;
     try {
       const regex = new RegExp(pattern);

@@ -6,14 +6,14 @@ Phase 2). Registered only when `multiAccount.enabled` is on.
 
 | Flag | Effect |
 |------|--------|
-| `disableNotifications` | No toast from this profile, whatever the `notificationMethod`. Its unread still counts toward the tray badge and the switcher pill. |
+| `disableNotifications` | No toast from this profile, whatever the `notifications.method`. Its unread still counts toward the tray badge and the switcher pill. |
 | `muted` | No notification sound from this profile, and toasts are created `silent` so the OS plays none either. The incoming-call ring is Teams' own page audio and is not covered. |
 
 Both live on the profile record in `ProfilesManager` and are toggled from
 **Profiles → Manage profiles…**.
 
-Incoming-call toasts follow `enableIncomingCallToast`, exactly as they do
-with the global `disableNotifications`: a call is not a message
+Incoming-call toasts follow `incomingCalls.toast`, exactly as they do
+with the global `notifications.enabled: false`: a call is not a message
 notification, and dropping it per profile would risk a missed call.
 
 ## Where the flags are enforced

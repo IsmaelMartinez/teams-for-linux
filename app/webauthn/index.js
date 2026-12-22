@@ -24,6 +24,7 @@ const { backendName, findBrowser } = require("./backendStatus");
 const { requestPinPreCollect, requestPinModal } = require("./pinDialog");
 const { showTouchPrompt } = require("./touchPrompt");
 const { DEFAULT_ORIGINS, buildAllowedOrigins } = require("./originAllowlist");
+const { hasAnyDomainSuffix } = require("../helpers/teamsHosts");
 const log = require("./log");
 
 // Defense-in-depth: only allow WebAuthn requests from known login origins.
@@ -41,6 +42,13 @@ let allowedOrigins = new Set(DEFAULT_ORIGINS);
 // it lines up with the sign-in step it explains. The origin itself stays in
 // memory: an IdP host identifies the tenant, and debug logs get shared.
 const skippedOrigins = new Set();
+
+// Teams loads its own frames from these Microsoft domains during and after
+// sign-in (teams.cloud.microsoft, outlook.office.com, fpt.dfp.microsoft.com and
+// others). None of them is a federated IdP page, the only kind the hint is
+// for, so they get no hint (#3312). The Microsoft sign-in hosts are in the
+// allowlist and never reach the hint.
+const QUIET_SKIPPED_DOMAINS = ["microsoft.com", "microsoft", "office.com"];
 
 // auth.webauthn.backend: "fido2" (USB keys through fido2-tools, the default) or
 // "browser" (a real Chrome/Edge/Chromium/Brave/Vivaldi answers, which reaches a phone
@@ -238,10 +246,10 @@ async function handleWebauthnRequest(operation, event, options) {
   if (backend === "browser") return handleBrowserRequest(operation, event.sender, origin, options, startedAt);
 
   try {
-    // Determine if UV is required (PIN will be needed). A get with no
-    // allowCredentials also needs the PIN: the discoverable flow lists the
-    // key's resident credentials via credential management, which is PIN-gated
-    // on most keys regardless of what userVerification asks for.
+    // UV may be required by the page without the token exposing CTAP ClientPin
+    // (e.g. cable-uhid-bridge: uv on the phone, not a USB PIN). Discoverable
+    // gets without allowCredentials still need ClientPin on most keys for
+    // credential management listing.
     const uvRequired = operation === "create"
       ? options.authenticatorSelection?.userVerification === "required"
       : options.userVerification === "required";
@@ -256,24 +264,31 @@ async function handleWebauthnRequest(operation, event, options) {
     // wait stops well before that and leaves time for the PIN and the touch.
     const insertDeadline = Date.now() + 60_000;
     let insertPrompt = null;
+    let devicePath = null;
     try {
-      while ((await fido2Backend.discoverDevices()).length === 0) {
+      let devices = await fido2Backend.discoverDevices();
+      while (devices.length === 0) {
         if (Date.now() >= insertDeadline) throw new Error(fido2Backend.NO_DEVICE_MESSAGE);
         insertPrompt ??= showTouchPrompt(() => abortController.abort(), "insert");
         await sleep(1000, undefined, { signal: abortController.signal });
+        devices = await fido2Backend.discoverDevices();
       }
       // A Cancel that lands while discovery itself is running never reaches
       // the sleep above, so check once more before asking for the PIN.
       abortController.signal.throwIfAborted();
+      devicePath = devices[0];
     } catch (err) {
       throw err.name === "AbortError" ? new Error(fido2Backend.CANCELLED_MESSAGE) : err;
     } finally {
       insertPrompt?.dismiss();
     }
 
+    const useClientPin = await fido2Backend.deviceHasClientPin(devicePath, abortController.signal);
+    const needsPin = discoverableGet || (uvRequired && useClientPin);
+
     let preCollectedPin = null;
-    if (uvRequired || discoverableGet) {
-      log.info("[WEBAUTHN] Collecting PIN upfront", { uvRequired, discoverableGet });
+    if (needsPin) {
+      log.info("[WEBAUTHN] Collecting PIN upfront", { uvRequired, discoverableGet, useClientPin });
       const pinStartedAt = Date.now();
       preCollectedPin = await collectPin(event.sender);
       pinMs = Date.now() - pinStartedAt;
@@ -283,12 +298,27 @@ async function handleWebauthnRequest(operation, event, options) {
     // From here the fido2 tool blocks on the user-presence check with no
     // output of its own, so the prompt spans the whole call and is dismissed
     // in `finally` on success, failure, cancel, or the backend's 60s timeout.
-    const prompt = showTouchPrompt(() => abortController.abort());
+    // The cable-uhid-bridge token (no ClientPin) answers on the phone instead,
+    // and its own window (the bridge QR) is the place to cancel, so the Teams
+    // prompt is skipped for it only. Other keys keep their prompt, including a
+    // UV-only key without ClientPin, which has no window of its own.
+    const bridgeAnswers = !useClientPin && await fido2Backend.isCableBridgeDevice(devicePath, abortController.signal);
+    const prompt = bridgeAnswers
+      ? { dismiss: () => {} }
+      : showTouchPrompt(() => abortController.abort());
     const backendOptions = {
       ...options,
+      // rpId (rp.id on create) is optional and defaults to the caller's
+      // effective domain. Okta omits it, and an empty relying party line makes
+      // fido2-assert fail with FIDO_ERR_INVALID_LENGTH (#3379).
+      rpId: options.rpId || new URL(origin).hostname,
       origin,
       topOrigin: senderOrigin,
       preCollectedPin,
+      useClientPin,
+      // The key whose ClientPin setting was checked above, so the backend
+      // runs the request on that same key and not on whichever is first then.
+      device: devicePath,
       abortSignal: abortController.signal,
     };
 
@@ -320,11 +350,13 @@ async function handleWebauthnRequest(operation, event, options) {
 
 /**
  * Point at auth.webauthn.extraOrigins when a subframe is left without the
- * override. Opaque origins (about:blank, data:) are not sign-in pages.
+ * override. Opaque origins (about:blank, data:) are not sign-in pages, and
+ * neither are Teams' own Microsoft frames (QUIET_SKIPPED_DOMAINS).
  * @param {string} frameOrigin
  */
 function logSkippedFrame(frameOrigin) {
   if (!frameOrigin.startsWith("https://") || skippedOrigins.has(frameOrigin)) return;
+  if (hasAnyDomainSuffix(new URL(frameOrigin).hostname, QUIET_SKIPPED_DOMAINS)) return;
   skippedOrigins.add(frameOrigin);
   log.info("[WEBAUTHN] Skipped a subframe outside the login allowlist", {
     hint: "if this is your sign-in page and the security key prompt never appears, add its origin to auth.webauthn.extraOrigins",
@@ -449,9 +481,16 @@ function injectIntoFrame(wf) {
             response: { attestationObject: r.attestationObject, clientDataJSON: r.clientDataJson } }) });
       };
 
+      // Same as the top-level override: tell the page conditional UI is unavailable.
+      if (globalThis.PublicKeyCredential?.isConditionalMediationAvailable) {
+        PublicKeyCredential.isConditionalMediationAvailable = async () => false;
+      }
+
       navigator.credentials.get = async function(opts) {
         if (!opts?.publicKey) return origGet(opts);
-        if (opts.mediation === "conditional") return origGet(opts);
+        // Backstop, same as the top-level override: a conditional probe on page load must
+        // not reach Chromium, whose passkey dialog shows the QR before a name is typed.
+        if (opts.mediation === "conditional") throw new DOMException("Conditional passkey sign-in is disabled", "NotAllowedError");
         console.info("[WEBAUTHN:frame] Intercepting credentials.get()");
         const r = await ipcInvoke("webauthn:get", serGet(opts.publicKey));
         const raw = b64urlToBuf(r.rawId);

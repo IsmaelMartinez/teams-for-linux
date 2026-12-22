@@ -8,7 +8,7 @@ const { toRendererConfig } = require('../../app/config/rendererConfig');
 // `get-config` returns, so credentials must never be in it.
 describe('toRendererConfig', () => {
 	const config = () => ({
-		url: 'https://teams.cloud.microsoft',
+		app: { url: 'https://teams.cloud.microsoft' },
 		mqtt: { enabled: true, brokerUrl: 'mqtt://broker', username: 'u', password: 'mqtt-secret' },
 		auth: {
 			clientCertificate: { path: '/c.p12', password: 'cert-secret' },
@@ -58,7 +58,7 @@ describe('toRendererConfig', () => {
 
 	it('keeps everything else, including the PiP frame name the preload needs', () => {
 		const safe = toRendererConfig(config());
-		assert.strictEqual(safe.url, 'https://teams.cloud.microsoft');
+		assert.strictEqual(safe.app.url, 'https://teams.cloud.microsoft');
 		assert.strictEqual(safe.mqtt.enabled, true);
 		assert.strictEqual(safe.documentPictureInPictureFrameName, 'teams-for-linux-document-pip-x');
 	});
@@ -112,7 +112,7 @@ describe('toRendererConfig', () => {
 	});
 
 	it('copes with missing groups', () => {
-		assert.deepStrictEqual(toRendererConfig({ url: 'x' }), { url: 'x' });
+		assert.deepStrictEqual(toRendererConfig({ app: { url: 'x' } }), { app: { url: 'x' } });
 		assert.deepStrictEqual(toRendererConfig({}), {});
 		assert.deepStrictEqual(toRendererConfig({ auth: null }), { auth: null });
 	});

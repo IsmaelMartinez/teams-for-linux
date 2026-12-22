@@ -7,7 +7,7 @@ const { createDeepLinkTarget } = require("../../app/mainAppWindow/deepLinkTarget
 
 const DELAY = 5000;
 const LINK = "https://teams.cloud.microsoft/l/chat/0/0?users=a@b.com";
-const CONFIG = { url: "https://teams.cloud.microsoft", chromeUserAgent: "UA" };
+const CONFIG = { app: { url: "https://teams.cloud.microsoft" }, platform: { chromeUserAgent: "UA" } };
 
 class FakeWebContents extends EventEmitter {
   constructor(name) {
@@ -433,7 +433,7 @@ const GOV_URL = "https://gov.teams.microsoft.us";
 test("the router is given the target profile's own Teams URL, so a profile on another host routes in page", async (t) => {
   const { targets, teamsUrls, opener } = build(t, {
     routedBy: () => true,
-    getTeamsUrl: (webContents) => (webContents.name === "gov" ? GOV_URL : CONFIG.url),
+    getTeamsUrl: (webContents) => (webContents.name === "gov" ? GOV_URL : CONFIG.app.url),
   });
   targets.set(() => new FakeWebContents("gov"));
 
@@ -468,8 +468,8 @@ test("without a per-profile lookup (multi-account off) the router gets the globa
   await opener.open(LINK);
 
   assert.deepStrictEqual(teamsUrls, [
-    ["navigate", CONFIG.url],
-    ["compose", CONFIG.url],
+    ["navigate", CONFIG.app.url],
+    ["compose", CONFIG.app.url],
   ]);
 });
 

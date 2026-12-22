@@ -4,9 +4,9 @@ const assert = require("node:assert");
 const MeetingNavigation = require("../../app/menus/meetingNavigation");
 
 const CONFIG = {
-  url: "https://teams.cloud.microsoft",
-  chromeUserAgent: "UA",
-  meetupJoinRegEx: String.raw`^https://teams\.(?:microsoft\.com|live\.com|cloud\.microsoft)/(meet/|l/meetup-join/)`,
+  app: { url: "https://teams.cloud.microsoft" },
+  platform: { chromeUserAgent: "UA" },
+  urlHandling: { meetupJoinRegEx: String.raw`^https://teams\.(?:microsoft\.com|live\.com|cloud\.microsoft)/(meet/|l/meetup-join/)` },
 };
 const MEETING = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc/0?context=%7B%7D";
 
@@ -114,11 +114,11 @@ test("Return to Teams does not apply a removed profile's snapshot to the active 
   state.target = viewB;
   await nav.returnToTeams();
 
-  assert.deepStrictEqual(viewB.loads, [{ url: CONFIG.url, options: { userAgent: "UA" } }]);
+  assert.deepStrictEqual(viewB.loads, [{ url: CONFIG.app.url, options: { userAgent: "UA" } }]);
   assert.ok(!viewB.loads.some((load) => load.url.endsWith("/a")), "A's page never reaches B");
 
   await nav.returnToTeams();
-  assert.strictEqual(viewB.loads[1].url, CONFIG.url, "the discarded snapshot stays gone");
+  assert.strictEqual(viewB.loads[1].url, CONFIG.app.url, "the discarded snapshot stays gone");
 });
 
 test("a second join from a meeting page keeps the first snapshot, as before", async (t) => {
@@ -144,7 +144,7 @@ test("joining on another surface from a meeting page does not reuse the first su
   await nav.returnToTeams();
 
   assert.deepStrictEqual(viewA.loads, []);
-  assert.strictEqual(viewB.loads[0].url, CONFIG.url, "falls back to the configured Teams URL");
+  assert.strictEqual(viewB.loads[0].url, CONFIG.app.url, "falls back to the configured Teams URL");
 });
 
 test("an invalid meeting URL reports an error and touches no surface", async (t) => {
@@ -163,7 +163,7 @@ test("Return to Teams without a snapshot loads the configured URL", async (t) =>
 
   await nav.returnToTeams();
 
-  assert.deepStrictEqual(view.loads, [{ url: CONFIG.url, options: { userAgent: "UA" } }]);
+  assert.deepStrictEqual(view.loads, [{ url: CONFIG.app.url, options: { userAgent: "UA" } }]);
 });
 
 test("Join Meeting focuses the target, since the window's own focus lands on the root behind it", async (t) => {
@@ -211,7 +211,7 @@ test("Return to Teams without an activator (multi-account off) just focuses and 
 });
 
 const GOV = "https://gov.teams.microsoft.us";
-const govUrl = (webContents) => (new URL(webContents.url).origin === GOV ? GOV : CONFIG.url);
+const govUrl = (webContents) => (new URL(webContents.url).origin === GOV ? GOV : CONFIG.app.url);
 
 test("Return to Teams without a snapshot loads the target profile's own Teams URL", async (t) => {
   const view = new FakeWebContents(`${GOV}/v2/`);
@@ -248,7 +248,7 @@ test("a snapshot from another host is not a Teams page for this profile and fall
   await nav.join(MEETING);
   await nav.returnToTeams();
 
-  assert.strictEqual(view.loads[0].url, CONFIG.url);
+  assert.strictEqual(view.loads[0].url, CONFIG.app.url);
 });
 
 test("a removed profile's Return falls back to the active profile's own URL", async (t) => {
@@ -376,7 +376,7 @@ test("flag off: the configured URL's own host is not a Teams page", async (t) =>
   await nav.returnToTeams();
 
   // As on main: a non-Teams host is no snapshot, so Return goes to config.url.
-  assert.strictEqual(view.loads[0].url, CONFIG.url);
+  assert.strictEqual(view.loads[0].url, CONFIG.app.url);
   assert.ok(!/gov\.teams/.test(view.scripts[0] ?? ""), "Join does not rewrite onto that host");
 });
 
@@ -391,7 +391,7 @@ test("flag off: a meeting page on the configured host is not recognised as a mee
 
   // main only knows the public pattern, so this page replaced the snapshot; it
   // is not a Teams page either, so Return falls back to config.url.
-  assert.strictEqual(view.loads[0].url, CONFIG.url);
+  assert.strictEqual(view.loads[0].url, CONFIG.app.url);
 });
 
 test("a Join landing while Return's load is pending keeps its newer snapshot", async (t) => {

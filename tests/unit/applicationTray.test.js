@@ -90,7 +90,7 @@ function build() {
     isFocused: () => false,
   };
   const tray = new ApplicationTray(window, [], '/base/icon.png', {
-    appTitle: 'Teams',
+    app: { title: 'Teams' },
     multiAccount: { enabled: true },
   });
   tray.initialize();
@@ -194,7 +194,7 @@ describe('ApplicationTray aggregation', () => {
 
   it('does not stash direct updates with multi-account off (flag-off path identical to main)', () => {
     const window = { flashes: [], flashFrame(f) { this.flashes.push(f); }, isFocused: () => false };
-    const tray = new ApplicationTray(window, [], '/base/icon.png', { appTitle: 'Teams' });
+    const tray = new ApplicationTray(window, [], '/base/icon.png', { app: { title: 'Teams' } });
     tray.initialize();
     trayUpdateHandler({ sender: { id: 4 } }, { icon: 'data:x', flash: false, count: 2 });
     assert.strictEqual(tray.lastDirectUpdates, undefined);

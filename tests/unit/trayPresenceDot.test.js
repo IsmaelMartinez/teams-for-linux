@@ -53,7 +53,7 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 // The renderer is handed the fully defaulted config in the app; a test that
 // omitted appIconType would fail inside TrayIconChooser instead of on an
 // assertion.
-const BASE_CONFIG = { appIcon: '', appIconType: 'default', disableBadgeCount: false };
+const BASE_CONFIG = { tray: { icon: '', iconType: 'default' }, notifications: { badgeCountEnabled: true } };
 
 function initRenderer(config) {
   listeners = new Map();
@@ -187,7 +187,7 @@ describe('tray presence status overlay', () => {
   });
 
   it('keeps the badge in its usual corner with the setting off', async () => {
-    initRenderer({ media: { showStatusOnDockIcon: false }, disableBadgeCount: false });
+    initRenderer({ media: { showStatusOnDockIcon: false }, notifications: { badgeCountEnabled: true } });
 
     dispatch('unread-count', { number: 3 });
     await tick();

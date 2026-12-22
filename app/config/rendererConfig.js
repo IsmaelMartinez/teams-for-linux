@@ -13,8 +13,6 @@ const configOptions = require("./options");
 
 const RENDERER_KEYS = [...Object.keys(configOptions), "documentPictureInPictureFrameName"];
 
-// Both spellings are listed: applyRenamedOptions copies each nested value onto
-// its deprecated flat name.
 const SECRET_PATHS = [
   ["mqtt", "password"],
   ["mqtt", "username"],
@@ -28,10 +26,6 @@ const SECRET_PATHS = [
   ["auth", "webLogin", "passwordCommand"],
   // Names the user's identity provider and no page needs it.
   ["urlHandling", "navigationLock", "extraOrigins"],
-  ["clientCertPassword"],
-  ["clientCertPath"],
-  ["ssoBasicAuthUser"],
-  ["ssoBasicAuthPasswordCommand"],
 ];
 
 const toKebab = (key) => key.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
