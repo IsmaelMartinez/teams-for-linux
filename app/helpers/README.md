@@ -7,4 +7,6 @@ This directory contains various utility functions and helper modules used across
 
 `externalUrl.js` exports `isSafeExternalUrl(url)` and `schemeOf(url)`: the list of URL schemes the app will hand to the operating system for a page (web, mail, phone, SIP and Teams links). Both the new-window link handler in `mainAppWindow/index.js` and the permission handlers in `security/permissions.js` use it, so the two paths cannot drift apart.
 
+`leavePrompt.js` exports `confirmLeave(parent)` and `promptBeforeUnload(window)`: the Leave / Stay prompt for a page whose `beforeunload` objects to a close or reload. Without a `will-prevent-unload` handler Electron cancels the close silently, so a pop-out with an unsent Outlook draft could not be closed. App tabs, their pop-outs and the in-app child windows from `urlHandling.inAppHosts` use it.
+
 `composeBox.js` exports `COMPOSE_SELECTORS` and `findCompose(doc, selectors)`: the selector cascade that locates the chat compose box, shared by the custom stickers tool (renderer) and `deepLinkRouter.focusCompose`, which serialises `findCompose` into the page. It is self-contained for that reason.

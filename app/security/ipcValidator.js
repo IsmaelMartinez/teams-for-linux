@@ -193,7 +193,14 @@ const allowedChannels = new Set([
   'aggregate-badge-rendered',
   // main → renderer only (webContents.send); not gated by this validator,
   // listed so the allowlist stays authoritative per AGENTS.md.
-  'render-aggregate-badge'
+  'render-aggregate-badge',
+
+  // App tab bar (app/appTabs): Microsoft 365 apps from the Teams app launcher
+  // open as tabs. select/close come from the bar page only; app-tabs-state is
+  // main → renderer (send direction, listed for an authoritative allowlist).
+  'app-tabs-select',
+  'app-tabs-close',
+  'app-tabs-state'
 ]);
 
 const DANGEROUS_PROPS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -306,6 +313,8 @@ const appPageOnlyChannels = new Set([
   'profile-switcher-open-add',
   'profile-switcher-open-manage',
   'profile-switcher-set-expanded',
+  'app-tabs-select',
+  'app-tabs-close',
 ]);
 
 // Class 2. Channels any page may use. A test pins this exact list, so adding to

@@ -146,6 +146,8 @@ class NotificationService {
         } else {
           this.#mainWindow.show();
         }
+        // The conversation opens in Teams, not in an app tab on top of it.
+        this.#mainWindow.showTeamsTab?.();
         // Show first, relay second: backgroundThrottling is on by default, so
         // route work Teams defers to requestAnimationFrame would sit queued
         // while the page is still hidden (issue #2768).
