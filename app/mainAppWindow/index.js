@@ -52,6 +52,7 @@ const {
 const {
   isDocumentPictureInPictureRequest,
   documentPictureInPictureWindows,
+  registerBackToCall,
   lockDocumentPictureInPictureWindow,
 } = require("./documentPictureInPicture");
 
@@ -559,6 +560,14 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   // broadcast: ScreenSharingService updates internal state, MQTTMediaStatusService
   // publishes to the broker, and this listener wires the MessagePort. Adding
   // another ipcMain.on here is the established pattern, not a duplication.
+
+  registerBackToCall({
+    ipcMain,
+    activate: (webContents) => deepLinkActivator?.(webContents),
+    restore: () => {
+      if (window && !window.isDestroyed()) restoreWindow();
+    },
+  });
 
   // Opens the screen-share preview window (if enabled) and connects the
   // Teams renderer to it with a direct MessagePort so a single capture

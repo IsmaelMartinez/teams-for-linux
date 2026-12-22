@@ -31,6 +31,8 @@
  * either path.
  */
 
+const { addNativeListener } = require("../../helpers/nativeListener");
+
 const LOG_PREFIX = "[DOCUMENT_PIP]";
 
 // Chrome's own default when requestWindow() is called without a size.
@@ -62,7 +64,7 @@ const BACK_ICON_PATH =
  * so Teams' copied stylesheets cannot restyle it, and it is built node by
  * node because Teams enforces Trusted Types, so innerHTML throws.
  * @param {Document} doc - The PiP window's current document.
- * @param {() => void} onClick
+ * @param {(event: Event) => void} onClick
  * @returns {HTMLElement} The host element to append to the body.
  */
 function createBackToCallButton(doc, onClick) {
@@ -84,7 +86,7 @@ function createBackToCallButton(doc, onClick) {
   path.setAttribute("d", BACK_ICON_PATH);
   svg.append(path);
   button.append(svg);
-  button.addEventListener("click", onClick);
+  addNativeListener(button, "click", onClick);
 
   const style = doc.createElement("style");
   style.textContent = `
@@ -105,7 +107,8 @@ function createBackToCallButton(doc, onClick) {
  * frame of its native PiP window ("back to tab"); the plain popup used here
  * has none, so the only way back to the call was closing the window. Closing
  * the PiP window is what Chrome's button does too: Teams sees `pagehide` and
- * returns the call to the main window.
+ * returns the call to the main window. A page cannot raise, restore or show a
+ * window in Electron, so the main process is asked to (`pip-back-to-call`).
  *
  * Teams rewrites the PiP window's document after it opens (document.open),
  * which removes every node and erases every event listener in it, so the
@@ -113,19 +116,20 @@ function createBackToCallButton(doc, onClick) {
  * re-appended with its listener gone.
  * @param {Window} win - The opener window.
  * @param {Window} pip - The PiP window.
+ * @param {Electron.IpcRenderer} ipcRenderer
  */
-function addBackToCallButton(win, pip) {
+function addBackToCallButton(win, pip, ipcRenderer) {
   if (typeof win.setInterval !== "function") {
     return;
   }
 
-  const backToCall = () => {
-    console.info(`${LOG_PREFIX} Back to call`);
-    try {
-      win.focus();
-    } catch {
-      // Focus is a nicety; closing the window is what returns the call.
+  const backToCall = (event) => {
+    // Unforgeable: page script cannot raise the window with a synthetic click.
+    if (!event.isTrusted) {
+      return;
     }
+    console.info(`${LOG_PREFIX} Back to call`);
+    ipcRenderer.send("pip-back-to-call");
     pip.close();
   };
 
@@ -158,8 +162,9 @@ function addBackToCallButton(win, pip) {
  * Build a `documentPictureInPicture` replacement bound to `win`.
  * @param {Window} win - The opener window (Teams' main window).
  * @param {string} frameName - The popup name the main process allows.
+ * @param {Electron.IpcRenderer} ipcRenderer
  */
-function createDocumentPictureInPicture(win, frameName) {
+function createDocumentPictureInPicture(win, frameName, ipcRenderer) {
   const events = new EventTarget();
   let current = null;
   let onenter = null;
@@ -195,7 +200,7 @@ function createDocumentPictureInPicture(win, frameName) {
       }
 
       current = pip;
-      addBackToCallButton(win, pip);
+      addBackToCallButton(win, pip, ipcRenderer);
       pip.addEventListener("pagehide", () => {
         if (current === pip) {
           current = null;
@@ -248,7 +253,7 @@ function watchMediaSessionAction(nav) {
   };
 }
 
-function init(config, win = globalThis) {
+function init(config, ipcRenderer, win = globalThis) {
   if (!config?.media?.documentPictureInPicture) {
     return;
   }
@@ -260,7 +265,7 @@ function init(config, win = globalThis) {
 
   try {
     Object.defineProperty(win, "documentPictureInPicture", {
-      value: createDocumentPictureInPicture(win, frameName),
+      value: createDocumentPictureInPicture(win, frameName, ipcRenderer),
       configurable: true,
       enumerable: true,
       writable: false,
