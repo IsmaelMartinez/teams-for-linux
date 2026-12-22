@@ -41,8 +41,8 @@ Receive action commands from your MQTT broker to control Teams, enabling scenari
 ### Command Reception Features
 - **Bidirectional Control**: Receive commands from MQTT to control Teams actions
 - **Security Validated**: Action whitelist and JSON validation
-- **Multiple Actions**: Toggle mute, mute, unmute, toggle video, toggle hand raise, leave the call, and export calendar events
-- **Reliable Execution**: Maps commands to Teams keyboard shortcuts
+- **Multiple Actions**: Toggle mute, mute, unmute, toggle video, toggle hand raise, leave the call, answer or decline a ringing call, set your presence, and export calendar events
+- **Reliable Execution**: Maps in-call commands to Teams keyboard shortcuts
 
 ### General Features
 - **Automatic Reconnection**: The client reconnects after network interruptions (see [what retained state means](#what-retained-state-means))
@@ -184,7 +184,7 @@ Status updates are published as JSON with the following structure:
 
 ## MQTT Commands
 
-Teams for Linux can receive action commands via MQTT, allowing external systems to trigger Teams actions like toggle mute, mute, unmute, toggle video, toggle hand raise and leave, and to request calendar events.
+Teams for Linux can receive action commands via MQTT, allowing external systems to trigger Teams actions like toggle mute, mute, unmute, toggle video, toggle hand raise and leave, to answer or decline a ringing call, to set your presence, and to request calendar events.
 
 The generated [automation contract reference](automation-contract-generated.md#commands) shows what each transport can ask for.
 
@@ -211,6 +211,13 @@ Send commands as JSON messages to the command topic (`teams/command` by default)
 | `toggle-hand-raise` | Ctrl+Shift+K | Toggle hand raise in meeting |
 | `leave` | Ctrl+Shift+H | Leave/hang up the active call |
 | `get-calendar` | none | Publish your calendar events to `<topicPrefix>/calendar` (see [Calendar Data Export](#calendar-data-export)) |
+| `accept-audio` | none | Answer the ringing call with audio only |
+| `accept-video` | none | Answer the ringing call with video |
+| `decline` | none | Decline the ringing call |
+| `set-status` | none | Set your presence to `status`: `available`, `busy`, `do_not_disturb`, `away`, `be_right_back` or `offline` |
+| `reset-status` | none | Clear a presence set with `set-status`, so Teams shows the status it works out itself |
+
+The call actions do nothing when no call is ringing, and `set-status` does nothing without one of the listed values. The log then says `[MQTT] Command '<action>' not dispatched`. `dispatched` means the request was handed to Teams, not that Teams confirmed it.
 
 ### State-Aware Mute and Unmute
 
@@ -242,6 +249,16 @@ mosquitto_pub -h localhost -t "teams/command" -m '{"action":"toggle-hand-raise"}
 
 # Leave call
 mosquitto_pub -h localhost -t "teams/command" -m '{"action":"leave"}' -q 1
+
+# Answer the ringing call with audio only
+mosquitto_pub -h localhost -t "teams/command" -m '{"action":"accept-audio"}' -q 1
+
+# Decline the ringing call
+mosquitto_pub -h localhost -t "teams/command" -m '{"action":"decline"}' -q 1
+
+# Set your presence, then clear it again
+mosquitto_pub -h localhost -t "teams/command" -m '{"action":"set-status","status":"do_not_disturb"}' -q 1
+mosquitto_pub -h localhost -t "teams/command" -m '{"action":"reset-status"}' -q 1
 ```
 
 #### System Keyboard Shortcuts
@@ -284,7 +301,7 @@ Commands are validated with multiple security measures:
 - **Localhost Recommended**: For maximum security, use a localhost MQTT broker
 
 :::warning Security Notice
-Most commands trigger Teams keyboard shortcuts, but `get-calendar` publishes your calendar events to the broker (see [Calendar Data Export](#calendar-data-export)) once you have turned on `mqtt.calendarExport.enabled`, with `graphApi.enabled` on and a command topic set. Anything that can publish to the command topic can send every command; there is no per-command authentication. Only use trusted MQTT brokers and protect your broker credentials. For maximum security, use `mqtt://localhost:1883` with no external network access, and see [What you expose and how to limit it](#what-you-expose-and-how-to-limit-it).
+Most commands trigger Teams keyboard shortcuts, but `get-calendar` publishes your calendar events to the broker (see [Calendar Data Export](#calendar-data-export)) once you have turned on `mqtt.calendarExport.enabled`, with `graphApi.enabled` on and a command topic set. Anything that can publish to the command topic can send every command, so it can also answer a ringing call, including with video, and change your presence; there is no per-command authentication. Only use trusted MQTT brokers and protect your broker credentials. For maximum security, use `mqtt://localhost:1883` with no external network access, and see [What you expose and how to limit it](#what-you-expose-and-how-to-limit-it).
 :::
 
 ## Calendar Data Export
@@ -767,7 +784,7 @@ What the broker's users can see and do depends on what you configure:
 | Configuration | What it exposes |
 |---------------|-----------------|
 | `mqtt.enabled` | Your presence and call state: in call, ringing, camera, microphone and screen sharing, and the meeting-started pulse when it is enabled |
-| `mqtt.commandTopic` | Anyone who can publish there can send every command: toggle or set the microphone, toggle the camera and hand raise, and leave the call |
+| `mqtt.commandTopic` | Anyone who can publish there can send every command: toggle or set the microphone, toggle the camera and hand raise, answer a ringing call (also with video) or decline it, leave the call, and change your presence |
 | `mqtt.incomingCallCaller.enabled` | The names and phone numbers of people who call you |
 | A command topic plus `graphApi.enabled` and `mqtt.calendarExport.enabled` | Your calendar events, on request, through `get-calendar` |
 
@@ -804,13 +821,13 @@ Mosquitto's [configuration reference](https://mosquitto.org/man/mosquitto-conf-5
 
 ### Multiple accounts
 
-MQTT is not profile-aware. The state topics report whichever profile's page last reported, and keyboard-shortcut commands go to the main window, not to the selected profile. The [D-Bus service](development/dbus-control.md) follows the selected profile.
+MQTT is not profile-aware. The state topics report whichever profile's page last reported, and keyboard-shortcut commands go to the main window, not to the selected profile. `set-status` and `reset-status` are the exception: they change the presence of the selected profile. `accept-audio`, `accept-video` and `decline` act on the ringing call, whichever profile it is for. The [D-Bus service](development/dbus-control.md) follows the selected profile.
 
 ## How It Works
 
 Status detection runs in the Teams page (`app/browser/tools/mqttStatusMonitor.js`). It watches the page for changes with a MutationObserver, debounced by 300ms, and also polls every `statusCheckInterval` milliseconds as a fallback. It tries several ways of reading the status (CSS selectors, the profile control, the page title). When it finds one that differs from the last, it sends it to the main process, which publishes it through the MQTT client in `app/mqtt/index.js`. When it finds none, nothing is sent. The call, camera, microphone and screen-sharing topics come from the same page, through `app/mqtt/mediaStatusService.js`.
 
-Commands travel the other way. The client subscribes to the command topic when it connects and accepts only a JSON object whose `action` is in the [supported actions](#supported-actions) list. A shortcut action is sent as a keyboard event to the main Teams window, and `get-calendar` fetches the events through the Graph API and publishes them.
+Commands travel the other way. The client subscribes to the command topic when it connects and accepts only a JSON object whose `action` is in the [supported actions](#supported-actions) list. A shortcut action is sent as a keyboard event to the main Teams window, the call and presence actions go through the same control service as D-Bus, and `get-calendar` fetches the events through the Graph API and publishes them.
 
 ## Home Assistant Automation Examples
 

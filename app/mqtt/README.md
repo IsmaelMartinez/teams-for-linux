@@ -120,8 +120,12 @@ Command messages should be sent as JSON with the following structure:
 - `toggle-hand-raise` - Toggle hand raise in meeting (Ctrl+Shift+K)
 - `leave` - Leave/hang up the active call (Ctrl+Shift+H)
 - `get-calendar` - Publish calendar events between `startDate` and `endDate` to `{topicPrefix}/calendar`; needs `graphApi.enabled`, `calendarExport.enabled` and a command topic (no shortcut). The dates are ISO 8601 strings (`2025-11-27` or `2025-11-27T10:00`, with optional seconds, fraction and `Z` or offset), the start before the end, at most 366 days apart
+- `accept-audio` and `accept-video` - Answer the ringing call with audio only or with video (no shortcut)
+- `decline` - Decline the ringing call (no shortcut)
+- `set-status` - Set your presence to `status`: `available`, `busy`, `do_not_disturb`, `away`, `be_right_back` or `offline` (no shortcut)
+- `reset-status` - Clear a presence set with `set-status` (no shortcut)
 
-Command messages are ignored when the broker delivers them as retained messages (on connect or reconnect) or when they are longer than 2048 bytes, and only the arguments declared for the command are read (`app/mqtt/index.js`, `handleMessage` and `handleCommand`). `app/mqtt/calendarCommand.js` handles `get-calendar`. A plain `mqtt://` broker that is not on this machine logs a one-time warning that the connection is not encrypted.
+Command messages are ignored when the broker delivers them as retained messages (on connect or reconnect) or when they are longer than 2048 bytes, and only the arguments declared for the command are read (`app/mqtt/index.js`, `handleMessage` and `handleCommand`). `app/mqtt/calendarCommand.js` handles `get-calendar`, and `app/mqtt/controlCommands.js` hands the call and presence actions to the control service D-Bus also uses (`app/control/teamsControlService.js`). A plain `mqtt://` broker that is not on this machine logs a one-time warning that the connection is not encrypted.
 
 The generated [automation contract reference](../../docs-site/docs/automation-contract-generated.md) lists every topic, payload and command, and the AsyncAPI document it links describes the MQTT side.
 
@@ -233,7 +237,7 @@ The MQTT module consists of:
   - Validates and processes incoming commands
   - Emits command events to main process
 - **StatusMonitor** (`app/browser/tools/mqttStatusMonitor.js`) - Browser-side status detection using MutationObserver + polling
-- **Command Execution** (`app/index.js`) - Main process command handler that maps actions to keyboard shortcuts
+- **Command Execution** (`app/index.js`) - Main process command handler that sends each action to its keyboard shortcut, the control service or the calendar export
 - **IPC Integration** - Communication between browser and main process via `user-status-changed` channel
 
 ## Implementation Notes
