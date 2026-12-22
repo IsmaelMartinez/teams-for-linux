@@ -210,11 +210,13 @@ function lintParity(violations, where, entry, on) {
     }
     return;
   }
+  // hasOwn, so that an inherited name such as "toString" is not taken as a transport.
+  const known = Object.hasOwn(TRANSPORTS, entry.only);
   report(violations, where, [
-    [!TRANSPORTS[entry.only], 'needs only to be "mqtt" or "dbus"'],
+    [!known, 'needs only to be "mqtt" or "dbus"'],
     [isBlank(entry.why), "declares only without saying why"],
     [missing.length === 0, "is on both transports, so remove only and why"],
-    [!on[entry.only], "is not bound on the transport only names"],
+    [known && !on[entry.only], "is not bound on the transport only names"],
   ]);
 }
 

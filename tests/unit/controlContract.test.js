@@ -69,6 +69,10 @@ describe('contract completeness', () => {
 			assert.deepEqual(generator.lintContract().filter((violation) => violation.includes('"probe"')), []);
 			shared.commands.probe.only = 'dbus';
 			assert.ok(generator.lintContract().includes('command "probe" is not bound on the transport only names'));
+			for (const only of ['both', 'toString', 'constructor']) {
+				shared.commands.probe.only = only;
+				assert.ok(generator.lintContract().includes('command "probe" needs only to be "mqtt" or "dbus"'), only);
+			}
 		} finally {
 			delete shared.commands.probe;
 			const index = mqtt.actions.findIndex(({ action }) => action === 'probe');
