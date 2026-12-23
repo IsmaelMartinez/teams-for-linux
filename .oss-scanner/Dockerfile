@@ -23,9 +23,9 @@ WORKDIR /src
 RUN set -eu; \
     base="https://nodejs.org/dist/latest-v$(tr -d 'v[:space:]' < .nvmrc | cut -d. -f1).x"; \
     cd /tmp; \
-    curl -fsSL "$base/SHASUMS256.txt" | grep -E ' node-v[0-9.]+-linux-x64\.tar\.xz$' > node.sha256; \
+    curl --proto '=https' --tlsv1.2 -fsSL "$base/SHASUMS256.txt" | grep -E ' node-v[0-9.]+-linux-x64\.tar\.xz$' > node.sha256; \
     archive="$(awk '{print $2}' node.sha256)"; \
-    curl -fsSLO "$base/$archive"; \
+    curl --proto '=https' --tlsv1.2 -fsSLO "$base/$archive"; \
     sha256sum -c node.sha256; \
     tar -xJf "$archive" -C /usr/local --strip-components=1 --no-same-owner; \
     rm "$archive" node.sha256; \
@@ -34,11 +34,18 @@ RUN set -eu; \
 RUN npm ci --ignore-scripts
 
 # Electron's own extraction has been unreliable in CI, so, as there, download the checksum-verified zip with Electron's
-# installer and unpack it with the system unzip.
+# installer and unpack it with the system unzip. The download sometimes drops, so it is tried up to five times.
 RUN set -eu; \
     rm -rf node_modules/electron/dist node_modules/electron/path.txt "$HOME/.cache/electron"; \
-    force_no_cache=true node node_modules/electron/install.js || true; \
-    zip="$(find "$HOME/.cache/electron" -name 'electron-*.zip' | head -1)"; \
+    zip=""; \
+    for attempt in 1 2 3 4 5; do \
+      force_no_cache=true node node_modules/electron/install.js || true; \
+      mkdir -p "$HOME/.cache/electron"; \
+      zip="$(find "$HOME/.cache/electron" -name 'electron-*.zip' | head -1)"; \
+      if [ -n "$zip" ]; then break; fi; \
+      echo "Electron download attempt $attempt failed"; \
+      sleep 3; \
+    done; \
     test -n "$zip"; \
     rm -rf node_modules/electron/dist; \
     mkdir -p node_modules/electron/dist; \
