@@ -41,8 +41,8 @@ Out of scope, on purpose: moving a live call between instances (#2499 stands), r
 
 ### Implementation notes (phase 1 groundwork)
 
-- **Call state** uses `app/mainAppWindow/callRegistry.js`, which arrived with multi-account auth recovery after this record was written and already keeps one entry per renderer. The Electron `powerSaveBlocker` is released only when the registry is empty.
-- **`WakeLockSentinel` re-acquire** happens in the renderer (`app/browser/tools/wakeLock.js`) on `visibilitychange` instead of on the window's `restore` / `show`. It covers a profile switch too, which hides the view without any window event, and a secondary window needs no wiring of its own.
+- **Call state** uses `app/mainAppWindow/callRegistry.js`, which arrived with multi-account auth recovery after this record was written and already keeps one entry per renderer. The screen lock inhibition is released only when the registry is empty.
+- **`WakeLockSentinel` re-acquire** happens in the renderer (`app/browser/tools/wakeLock.js`) on `visibilitychange` instead of on the window's `restore` / `show`. During a call in any profile, every Teams surface is asked for the lock and the visible one holds it, so it survives a profile switch.
 - **Window role** is `--tfl-window-role=secondary`, with a `mainOnly` flag on each preload module. `integratedTitleBar` is main-only as well: its reports recolour the main window's controls.
 - Still to come with the window itself: without multi-account, `callSender` in `app/mainAppWindow/index.js` counts every call on the root window, so it has to tell the secondary window's calls apart.
 

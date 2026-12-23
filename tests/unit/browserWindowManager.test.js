@@ -117,17 +117,44 @@ describe('BrowserWindowManager screen lock', () => {
 		});
 	}
 
-	it('sends the wake lock messages to the renderer that has the call', async () => {
+	function wakeLockManager() {
 		const manager = managerWithRegistry({ screenSharing: { lockInhibitionMethod: 'WakeLockSentinel' } });
 		const root = renderer(1);
-		const other = renderer(2);
-		manager.window = { isDestroyed: () => false, webContents: root };
-		await manager.assignOnCallConnectedHandler()({ sender: root });
-		await manager.assignOnCallConnectedHandler()({ sender: other });
-		await manager.assignOnCallDisconnectedHandler()({ sender: other });
-		assert.deepEqual(other.sent, ['enable-wakelock', 'disable-wakelock']);
-		assert.deepEqual(root.sent, ['enable-wakelock']);
+		const profile = renderer(2);
+		manager.addWakeLockHolder(root);
+		manager.addWakeLockHolder(profile);
+		return { manager, root, profile };
+	}
+
+	// Whichever is on screen holds the lock, so a profile switch keeps it.
+	it('asks every Teams surface for the wake lock while any has a call', async () => {
+		const { manager, root, profile } = wakeLockManager();
+		await manager.assignOnCallConnectedHandler()({ sender: profile });
+		for (const { sent } of [root, profile]) assert.deepEqual(sent, ['enable-wakelock']);
+		await manager.assignOnCallDisconnectedHandler()({ sender: profile });
+		for (const { sent } of [root, profile]) assert.deepEqual(sent, ['enable-wakelock', 'disable-wakelock']);
 	});
+
+	it('keeps the wake lock until the last of two calls ends', async () => {
+		const { manager, root, profile } = wakeLockManager();
+		await manager.assignOnCallConnectedHandler()({ sender: root });
+		await manager.assignOnCallConnectedHandler()({ sender: profile });
+		await manager.assignOnCallDisconnectedHandler()({ sender: root });
+		assert.ok(!profile.sent.includes('disable-wakelock'));
+		await manager.assignOnCallDisconnectedHandler()({ sender: profile });
+		assert.equal(profile.sent.at(-1), 'disable-wakelock');
+	});
+
+	it('asks again after a surface loads a new document during a call', async () => {
+		const { manager, root, profile } = wakeLockManager();
+		root.emit('did-finish-load');
+		assert.deepEqual(root.sent, []);
+		await manager.assignOnCallConnectedHandler()({ sender: profile });
+		root.emit('did-finish-load');
+		assert.deepEqual(root.sent, ['enable-wakelock', 'enable-wakelock']);
+	});
+
+
 });
 
 describe('BrowserWindowManager screen lock with the call registry', () => {

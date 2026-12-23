@@ -1,12 +1,14 @@
 "use strict";
 
 /**
- * Screen wake lock for the document that holds the call
- * (`screenSharing.lockInhibitionMethod: "WakeLockSentinel"`).
+ * Screen wake lock during calls
+ * (`screenSharing.lockInhibitionMethod: "WakeLockSentinel"`). The main process
+ * asks for it in every Teams document while any of them has a call
+ * (mainAppWindow/browserWindowManager.js).
  *
- * The browser releases the lock whenever the document becomes hidden: minimise,
- * hide to tray, or switching to another profile's view. So the wish is kept
- * apart from the lock, and the lock is requested again each time the document
+ * Only a visible document can hold the lock, and the browser releases it on a
+ * minimise, a hide to tray or a switch to another profile's view. So the wish is
+ * kept apart from the lock, and the lock is requested each time the document
  * becomes visible while the call lasts.
  */
 class WakeLock {
