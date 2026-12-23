@@ -205,7 +205,9 @@ describe('MQTT binding', () => {
 			'toggle-hand-raise': 'Ctrl+Shift+K',
 			'leave': 'Ctrl+Shift+H',
 		});
-		assert.deepEqual(client.nonShortcutActions, ['get-calendar']);
+		assert.deepEqual(client.nonShortcutActions, [
+			'get-calendar', 'accept-audio', 'accept-video', 'decline', 'set-status', 'reset-status',
+		]);
 	});
 
 	it('keeps the presence map it always had', () => {

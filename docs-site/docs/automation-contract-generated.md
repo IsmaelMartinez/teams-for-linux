@@ -38,11 +38,11 @@ A command is an action another program can ask for. The MQTT action and D-Bus me
 | `toggleVideo`: Toggle the camera. | none | Sends a keyboard shortcut to Teams | `toggle-video` | `ToggleVideo() -> b` |
 | `toggleHandRaise`: Raise or lower your hand. | none | Sends a keyboard shortcut to Teams | `toggle-hand-raise` | `ToggleHandRaise() -> b` |
 | `leaveCall`: Leave the current call. | none | Sends a keyboard shortcut to Teams | `leave` | `LeaveCall() -> b` |
-| `acceptAudio`: Answer the ringing call with audio only. | none | Answers or declines a ringing call | not available | `AcceptAudio() -> b` |
-| `acceptVideo`: Answer the ringing call with video. | none | Answers or declines a ringing call | not available | `AcceptVideo() -> b` |
-| `declineCall`: Decline the ringing call. | none | Answers or declines a ringing call | not available | `DeclineCall() -> b` |
-| `setStatus`: Set your Teams presence. offline can be set but is never observed. | `status` (string, required) | Changes your presence | not available | `SetStatus(s status) -> b` |
-| `resetStatus`: Clear a presence set with setStatus, so Teams shows the status it works out itself. | none | Changes your presence | not available | `ResetStatus() -> b` |
+| `acceptAudio`: Answer the ringing call with audio only. | none | Answers or declines a ringing call | `accept-audio` | `AcceptAudio() -> b` |
+| `acceptVideo`: Answer the ringing call with video. | none | Answers or declines a ringing call | `accept-video` | `AcceptVideo() -> b` |
+| `declineCall`: Decline the ringing call. | none | Answers or declines a ringing call | `decline` | `DeclineCall() -> b` |
+| `setStatus`: Set your Teams presence. offline can be set but is never observed. | `status` (string, required) | Changes your presence | `set-status` | `SetStatus(s status) -> b` |
+| `resetStatus`: Clear a presence set with setStatus, so Teams shows the status it works out itself. | none | Changes your presence | `reset-status` | `ResetStatus() -> b` |
 | `getState`: Return the observed state as one JSON object. | none | Returns observed state | not available | `GetState() -> s` |
 | `getCalendar`: Publish your calendar events between two dates. Needs the Graph API integration and mqtt.calendarExport.enabled. | `startDate` (string, required), `endDate` (string, required) | Exports calendar events | `get-calendar` | not available |
 
@@ -86,6 +86,11 @@ Commands are read from `<topicPrefix>/<mqtt.commandTopic>` as a JSON object with
 | `toggle-hand-raise` | `toggleHandRaise` | none | `{"action":"toggle-hand-raise"}` |
 | `leave` | `leaveCall` | none | `{"action":"leave"}` |
 | `get-calendar` | `getCalendar` | `startDate` (string, required), `endDate` (string, required) | `{"action":"get-calendar","startDate":"2026-01-05T00:00:00Z","endDate":"2026-01-09T23:59:59Z"}` |
+| `accept-audio` | `acceptAudio` | none | `{"action":"accept-audio"}` |
+| `accept-video` | `acceptVideo` | none | `{"action":"accept-video"}` |
+| `decline` | `declineCall` | none | `{"action":"decline"}` |
+| `set-status` | `setStatus` | `status` (string, required) | `{"action":"set-status","status":"available"}` |
+| `reset-status` | `resetStatus` | none | `{"action":"reset-status"}` |
 
 ### Home Assistant entities
 

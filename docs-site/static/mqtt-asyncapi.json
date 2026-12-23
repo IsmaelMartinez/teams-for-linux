@@ -743,6 +743,84 @@
                   "pattern": "^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,9})?)?(?:Z|[+-]\\d{2}:\\d{2})?)?$"
                 }
               }
+            },
+            {
+              "title": "accept-audio",
+              "description": "Answer the ringing call with audio only.",
+              "type": "object",
+              "required": [
+                "action"
+              ],
+              "properties": {
+                "action": {
+                  "const": "accept-audio"
+                }
+              }
+            },
+            {
+              "title": "accept-video",
+              "description": "Answer the ringing call with video.",
+              "type": "object",
+              "required": [
+                "action"
+              ],
+              "properties": {
+                "action": {
+                  "const": "accept-video"
+                }
+              }
+            },
+            {
+              "title": "decline",
+              "description": "Decline the ringing call.",
+              "type": "object",
+              "required": [
+                "action"
+              ],
+              "properties": {
+                "action": {
+                  "const": "decline"
+                }
+              }
+            },
+            {
+              "title": "set-status",
+              "description": "Set your Teams presence. offline can be set but is never observed.",
+              "type": "object",
+              "required": [
+                "action",
+                "status"
+              ],
+              "properties": {
+                "action": {
+                  "const": "set-status"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "The presence to set.",
+                  "enum": [
+                    "available",
+                    "busy",
+                    "do_not_disturb",
+                    "away",
+                    "be_right_back",
+                    "offline"
+                  ]
+                }
+              }
+            },
+            {
+              "title": "reset-status",
+              "description": "Clear a presence set with setStatus, so Teams shows the status it works out itself.",
+              "type": "object",
+              "required": [
+                "action"
+              ],
+              "properties": {
+                "action": {
+                  "const": "reset-status"
+                }
+              }
             }
           ]
         }

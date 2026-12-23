@@ -295,6 +295,11 @@ const mqtt = {
 		{ action: 'toggle-hand-raise', command: 'toggleHandRaise' },
 		{ action: 'leave', command: 'leaveCall' },
 		{ action: 'get-calendar', command: 'getCalendar' },
+		{ action: 'accept-audio', command: 'acceptAudio' },
+		{ action: 'accept-video', command: 'acceptVideo' },
+		{ action: 'decline', command: 'declineCall' },
+		{ action: 'set-status', command: 'setStatus' },
+		{ action: 'reset-status', command: 'resetStatus' },
 	],
 };
 
