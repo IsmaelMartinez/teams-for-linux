@@ -180,6 +180,10 @@ const allowedChannels = new Set([
   // badges (ADR-020 Phase 2). Own channel so badge ticks never re-read the
   // settings store the full state push needs.
   'profile-switcher-unread',
+  // main → renderer: per-profile auth state for the pill's sign-in marker
+  // (ADR-020; auth recovery #3263 follow-up). Push-only, like the unread
+  // channel; non-'ok' entries only.
+  'profile-switcher-auth-state',
 
   // Per-profile notification flags (ADR-020 Phase 2). A Teams renderer pulls
   // its own profile's { disableNotifications, muted } (resolved from the

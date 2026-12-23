@@ -828,6 +828,11 @@ async function handleAppReady() {
           getProfileName: (profileId) =>
             profilesManager.list().find((p) => p.id === profileId)?.name ?? null,
         });
+        // Auth state feeds the pill's sign-in marker; set before initialize()
+        // creates the views, so their first navigations are observed.
+        mainAppWindow.setAuthRecoveryAuthStateListener((profileId, authState) =>
+          profileViewManager.updateSwitcherAuthState(profileId, authState)
+        );
         // A link the app was launched with belongs to the active profile:
         // hand it over as that view's first load (before initialize creates
         // the views), and aim external links and Join Meeting at the active

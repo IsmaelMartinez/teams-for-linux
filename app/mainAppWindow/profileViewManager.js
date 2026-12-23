@@ -134,6 +134,9 @@ class ProfileViewManager {
   #viewGoneListeners = new Set();
   // Last per-profile unread snapshot, replayed when the pill (re)loads.
   #switcherUnread = {};
+  // Per-profile auth state (only non-'ok' entries), pushed to the pill the
+  // same way unread is: authRecovery notifies through updateSwitcherAuthState.
+  #switcherAuthState = {};
 
   /**
    * @param {Electron.BrowserWindow} window  Main app window
@@ -543,7 +546,10 @@ class ProfileViewManager {
       this.#raiseChrome();
       this.#setTitleOverride(null);
     }
+    // The removed profile's auth state goes with it: no row to mark anymore.
+    delete this.#switcherAuthState[removedId];
     this.#pushSwitcherState();
+    this.#pushSwitcherAuthState();
   }
 
   // --- View lifecycle --------------------------------------------------
@@ -1020,11 +1026,12 @@ class ProfileViewManager {
     // Push the initial profile state once the renderer is ready. The renderer
     // also pulls state itself on load (via profile-list / profile-get-active),
     // so this is belt-and-suspenders against push/load ordering.
-    // Every load, not just the first: unread is push-only (the pill never
-    // pulls it), so a reloaded pill would otherwise lose its dots.
+    // Every load, not just the first: unread and auth state are push-only (the
+    // pill never pulls them), so a reloaded pill would otherwise lose them.
     view.webContents.on("did-finish-load", () => {
       this.#pushSwitcherState();
       this.#pushSwitcherUnread();
+      this.#pushSwitcherAuthState();
     });
   }
 
@@ -1070,12 +1077,38 @@ class ProfileViewManager {
     this.#pushSwitcherUnread();
   }
 
+  /**
+   * Records a profile's auth state from authRecovery and pushes it to the
+   * pill (ADR-020). 'ok' clears the entry, so the payload only ever carries
+   * profiles that need attention; anything else is passed through as-is.
+   * @param {string} profileId
+   * @param {string} authState
+   */
+  updateSwitcherAuthState(profileId, authState) {
+    if (!profileId) return;
+    if (!authState || authState === "ok") {
+      delete this.#switcherAuthState[profileId];
+    } else {
+      this.#switcherAuthState[profileId] = authState;
+    }
+    this.#pushSwitcherAuthState();
+  }
+
   #pushSwitcherUnread() {
     if (!this.#chromeView || this.#chromeView.webContents.isDestroyed()) {
       return;
     }
     this.#chromeView.webContents.send("profile-switcher-unread", {
       unreadByProfileId: this.#switcherUnread,
+    });
+  }
+
+  #pushSwitcherAuthState() {
+    if (!this.#chromeView || this.#chromeView.webContents.isDestroyed()) {
+      return;
+    }
+    this.#chromeView.webContents.send("profile-switcher-auth-state", {
+      authStateByProfileId: this.#switcherAuthState,
     });
   }
 

@@ -76,6 +76,24 @@ body {
   display: none;
 }
 
+/* Sign-in needed in another profile (auth recovery state). Sits opposite the
+   unread dot so both can show at once: unread top-right, sign-in bottom-right. */
+.signin-dot {
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #0078d4;
+  border: 2px solid #fff;
+  pointer-events: none;
+}
+
+.signin-dot[hidden] {
+  display: none;
+}
+
 .pill:focus-visible {
   outline: 2px solid #6264a7;
   outline-offset: 2px;
@@ -94,11 +112,14 @@ body {
 }
 
 /* --- Dropdown (opens upward from the pill) --- */
+/* 320px: roomy enough that a pinned row with unread, a sign-in badge and a
+   shortcut hint still leaves the profile name visible (not just an ellipsis). */
 .dropdown {
   position: fixed;
   left: 8px;
   bottom: 56px;
-  width: 260px;
+  width: 320px;
+  max-width: calc(100vw - 16px);
   max-height: calc(100vh - 72px);
   overflow-y: auto;
   background: #fff;
@@ -166,6 +187,21 @@ body {
   text-align: center;
 }
 
+/* A profile that landed on the sign-in page (auth recovery state): the row
+   needs the user's attention even though it has no unread. */
+.profile-row .signin-badge {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 8px;
+  border-radius: 9px;
+  background: #0078d4;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
 .profile-row .shortcut-hint {
   flex: 0 0 auto;
   margin-left: auto;
@@ -231,6 +267,10 @@ body {
   }
 
   .unread-dot {
+    border-color: #2d2d2d;
+  }
+
+  .signin-dot {
     border-color: #2d2d2d;
   }
 

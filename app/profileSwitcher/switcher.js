@@ -1,6 +1,7 @@
 const pill = document.getElementById("pill");
 const pillAvatar = document.getElementById("pill-avatar");
 const pillUnread = document.getElementById("pill-unread");
+const pillSignIn = document.getElementById("pill-signin");
 const scrim = document.getElementById("scrim");
 const dropdown = document.getElementById("dropdown");
 const listEl = document.getElementById("profile-list");
@@ -18,6 +19,9 @@ let open = false; // dropdown open
 let shortcutsAvailable = false;
 /** @type {Record<string, number>} profile id → unread count, pushed by main */
 let unreadByProfileId = {};
+/** @type {Record<string, string>} profile id → auth state, pushed by main
+    (only non-'ok' entries; 'needs-sign-in' drives the markers) */
+let authStateByProfileId = {};
 
 function activeProfile() {
   return profiles.find((p) => p.id === activeId) || null;
@@ -42,17 +46,49 @@ function unreadFor(profileId) {
   return Number.isFinite(count) && count > 0 ? count : 0;
 }
 
+function needsSignIn(profileId) {
+  return authStateByProfileId[profileId] === "needs-sign-in";
+}
+
+// Sign-in and unread status badges, appended after the name. Kept out of
+// renderList to hold its cognitive complexity under SonarCloud's threshold.
+function appendStatusBadges(row, profile) {
+  // Marked even when active: the sign-in page is on screen, and the badge
+  // explains why that profile looks broken.
+  if (needsSignIn(profile.id)) {
+    const badge = document.createElement("span");
+    badge.className = "signin-badge";
+    badge.textContent = "Sign-in needed";
+    row.append(badge);
+  }
+  const unread = unreadFor(profile.id);
+  if (unread > 0) {
+    const badge = document.createElement("span");
+    badge.className = "unread-badge";
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.setAttribute("aria-label", `${unread} unread`);
+    row.append(badge);
+  }
+}
+
 function renderPill() {
   const active = activeProfile();
   paintAvatar(pillAvatar, active);
-  // Only OTHER profiles light the dot: the active one's unread is already
-  // on screen in Teams itself.
+  // Only OTHER profiles light the dots: the active one's unread is already
+  // on screen in Teams itself, and its sign-in page is visible in the window.
   const elsewhere = profiles.some(
     (p) => p.id !== activeId && unreadFor(p.id) > 0
   );
+  const signInElsewhere = profiles.some(
+    (p) => p.id !== activeId && needsSignIn(p.id)
+  );
   pillUnread.hidden = !elsewhere;
+  pillSignIn.hidden = !signInElsewhere;
   const label = active ? `${active.name} — switch profile` : "Switch profile";
-  pill.title = elsewhere ? `${label} (unread in other profiles)` : label;
+  const hints = [];
+  if (elsewhere) hints.push("unread in other profiles");
+  if (signInElsewhere) hints.push("sign-in needed");
+  pill.title = hints.length ? `${label} (${hints.join(", ")})` : label;
 }
 
 function renderList() {
@@ -80,14 +116,7 @@ function renderList() {
     name.textContent = profile.name;
 
     row.append(avatar, name);
-    const unread = unreadFor(profile.id);
-    if (unread > 0) {
-      const badge = document.createElement("span");
-      badge.className = "unread-badge";
-      badge.textContent = unread > 99 ? "99+" : String(unread);
-      badge.setAttribute("aria-label", `${unread} unread`);
-      row.append(badge);
-    }
+    appendStatusBadges(row, profile);
     // Matches the accelerator scheme in app/menus/profilesMenu.js: pinned
     // profiles get Ctrl+Alt+<slot>, slotted by list order. Only advertised
     // when the chord can actually fire (per-window menus don't exist on
@@ -190,6 +219,13 @@ api.onState((state) => {
 api.onUnread((payload) => {
   const next = payload?.unreadByProfileId;
   unreadByProfileId = next && typeof next === "object" ? next : {};
+  renderPill();
+  if (open) renderList();
+});
+
+api.onAuthState((payload) => {
+  const next = payload?.authStateByProfileId;
+  authStateByProfileId = next && typeof next === "object" ? next : {};
   renderPill();
   if (open) renderList();
 });

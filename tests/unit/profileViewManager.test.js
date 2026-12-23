@@ -807,6 +807,7 @@ describe('ProfileViewManager switcher unread push (ADR-020 Phase 2)', () => {
     const { pvm } = build([LEGACY, PROFILE_A]);
     const chrome = createdViews.at(-1);
     pvm.updateSwitcherUnread({ 'profile-a': 2 });
+    pvm.updateSwitcherAuthState('profile-a', 'needs-sign-in');
     const sent = recordSends(chrome.webContents);
     chrome.webContents.emit('did-finish-load');
     chrome.webContents.emit('did-finish-load'); // a reload must not lose the dots
@@ -815,12 +816,17 @@ describe('ProfileViewManager switcher unread push (ADR-020 Phase 2)', () => {
       [
         'profile-switcher-state',
         'profile-switcher-unread',
+        'profile-switcher-auth-state',
         'profile-switcher-state',
         'profile-switcher-unread',
+        'profile-switcher-auth-state',
       ]
     );
-    assert.deepStrictEqual(sent[3].payload, {
+    assert.deepStrictEqual(sent[4].payload, {
       unreadByProfileId: { 'profile-a': 2 },
+    });
+    assert.deepStrictEqual(sent[5].payload, {
+      authStateByProfileId: { 'profile-a': 'needs-sign-in' },
     });
   });
 
@@ -830,6 +836,71 @@ describe('ProfileViewManager switcher unread push (ADR-020 Phase 2)', () => {
     const sent = recordSends(chrome.webContents);
     chrome.webContents._destroyed = true;
     pvm.updateSwitcherUnread({ 'profile-a': 1 });
+    assert.deepStrictEqual(sent, []);
+  });
+});
+
+// Auth recovery (app/mainAppWindow/authRecovery.js) exposes per-surface auth
+// state; ProfileViewManager keeps the snapshot and pushes it to the pill on
+// its own channel, mirroring the unread push (#3263 follow-up). Only the
+// entries that are not 'ok' are kept, so the payload stays minimal.
+describe('ProfileViewManager switcher auth-state push (ADR-020)', () => {
+  function recordSends(wc) {
+    const sent = [];
+    wc.send = (channel, payload) => sent.push({ channel, payload });
+    return sent;
+  }
+
+  it('pushes per-profile auth state to the pill on its own channel', () => {
+    const { pvm } = build([LEGACY, PROFILE_A]);
+    const chrome = createdViews.at(-1);
+    const sent = recordSends(chrome.webContents);
+    pvm.updateSwitcherAuthState('profile-a', 'needs-sign-in');
+    assert.deepStrictEqual(sent, [
+      {
+        channel: 'profile-switcher-auth-state',
+        payload: { authStateByProfileId: { 'profile-a': 'needs-sign-in' } },
+      },
+    ]);
+  });
+
+  it('clears the entry when the state returns to ok', () => {
+    const { pvm } = build([LEGACY, PROFILE_A]);
+    const chrome = createdViews.at(-1);
+    pvm.updateSwitcherAuthState('profile-a', 'needs-sign-in');
+    const sent = recordSends(chrome.webContents);
+    pvm.updateSwitcherAuthState('profile-a', 'ok');
+    assert.deepStrictEqual(sent, [
+      {
+        channel: 'profile-switcher-auth-state',
+        payload: { authStateByProfileId: {} },
+      },
+    ]);
+  });
+
+  it('prunes the entry when the profile is removed', () => {
+    const { pm, pvm } = build([LEGACY, PROFILE_A]);
+    const chrome = createdViews.at(-1);
+    pvm.updateSwitcherAuthState('profile-a', 'needs-sign-in');
+    const sent = recordSends(chrome.webContents);
+    pm.emit('remove', { removedId: 'profile-a', activeId: 'profile-0' });
+    assert.deepStrictEqual(
+      sent.filter((m) => m.channel === 'profile-switcher-auth-state'),
+      [
+        {
+          channel: 'profile-switcher-auth-state',
+          payload: { authStateByProfileId: {} },
+        },
+      ]
+    );
+  });
+
+  it('skips the push once the pill is destroyed', () => {
+    const { pvm } = build([LEGACY, PROFILE_A]);
+    const chrome = createdViews.at(-1);
+    const sent = recordSends(chrome.webContents);
+    chrome.webContents._destroyed = true;
+    pvm.updateSwitcherAuthState('profile-a', 'needs-sign-in');
     assert.deepStrictEqual(sent, []);
   });
 });

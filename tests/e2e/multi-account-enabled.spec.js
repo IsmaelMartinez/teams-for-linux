@@ -257,9 +257,14 @@ function readPill(electronApp) {
       renderList();
       return {
         dotHidden: document.getElementById('pill-unread').hidden,
+        signinDotHidden: document.getElementById('pill-signin').hidden,
         badges: [...document.querySelectorAll('.profile-row')].map((row) => ({
           name: row.querySelector('.name').textContent,
           badge: row.querySelector('.unread-badge')?.textContent ?? null,
+        })),
+        signinBadges: [...document.querySelectorAll('.profile-row')].map((row) => ({
+          name: row.querySelector('.name').textContent,
+          signin: row.querySelector('.signin-badge')?.textContent ?? null,
         })),
       };
     })()`);
@@ -317,6 +322,58 @@ test('unread in a background profile lights the pill dot and its row badge', asy
     await expect
       .poll(async () => (await readPill(ctx.electronApp)).dotHidden)
       .toBe(true);
+  } finally {
+    await closeAndCleanup(ctx);
+  }
+});
+
+// Auth recovery follow-up: with auth.reauthRecovery.enabled on, a background
+// profile whose view lands on the Microsoft sign-in page is flagged in the
+// switcher — dot on the pill, badge on the row. The unauthenticated e2e
+// profiles reach the login page for real; the Teams navigation that clears
+// the state is synthesised on the view's webContents (a real one needs
+// credentials).
+function emitAuthNavigation(electronApp, url) {
+  return electronApp.evaluate(async ({ BrowserWindow }, { url }) => {
+    const win = BrowserWindow.getAllWindows().find(
+      (w) => w.contentView.children.length === 3
+    );
+    const background = win?.contentView.children.find((c) => !c.getVisible());
+    if (!background) return { error: 'missing background view' };
+    background.webContents.emit('did-navigate', {}, url);
+    return { ok: true };
+  }, { url });
+}
+
+test('a background profile on the sign-in page lights the pill dot and its row badge', async () => {
+  const { ctx, a } = await startWithTwoProfiles('teams-e2e-authstate-', {
+    auth: { reauthRecovery: { enabled: true } },
+  });
+
+  try {
+    // Profile A's view is hidden; its first load lands on the login page.
+    await expect
+      .poll(async () => (await readPill(ctx.electronApp)).signinDotHidden)
+      .toBe(false);
+    const marked = await readPill(ctx.electronApp);
+    expect(marked.signinBadges[0]).toEqual({
+      name: a.result.name,
+      signin: 'Sign-in needed',
+    });
+
+    // A Teams navigation in that profile clears its marker again (the active
+    // profile keeps its own; only other profiles drive the dot).
+    expect(
+      await emitAuthNavigation(ctx.electronApp, TEAMS_PAGE_URL)
+    ).toEqual({ ok: true });
+    await expect
+      .poll(async () => (await readPill(ctx.electronApp)).signinDotHidden)
+      .toBe(true);
+    const cleared = await readPill(ctx.electronApp);
+    expect(cleared.signinBadges[0]).toEqual({
+      name: a.result.name,
+      signin: null,
+    });
   } finally {
     await closeAndCleanup(ctx);
   }
