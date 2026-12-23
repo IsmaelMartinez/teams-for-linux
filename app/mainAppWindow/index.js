@@ -1405,13 +1405,14 @@ function initSecondaryWindow() {
       }
       webContents.setUserAgent(config.platform.chromeUserAgent);
       bindTeamsWindow(teamsWindow);
+      browserWindowManager.addWakeLockHolder(webContents);
       attachSecondaryWindowMenu(teamsWindow, secondaryWindow, config);
       menus?.attachContextMenu(teamsWindow);
     },
     isInCall: (id) => callRegistry.activeIds().includes(id),
     onCallLost: (webContents) => {
       app.emit("teams-call-disconnected", webContents);
-      browserWindowManager.releaseScreenLock(webContents);
+      browserWindowManager.releaseScreenLock();
     },
     confirmLeaveCall: (teamsWindow) =>
       dialog.showMessageBoxSync(teamsWindow, {
