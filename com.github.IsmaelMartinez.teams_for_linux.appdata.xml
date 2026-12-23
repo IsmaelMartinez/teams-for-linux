@@ -14,6 +14,38 @@
   <url type="bugtracker">https://github.com/IsmaelMartinez/teams-for-linux/issues</url>
   <launchable type="desktop-id">com.github.IsmaelMartinez.teams_for_linux.desktop</launchable>
   <releases>
+    <release version="2.37.0" date="2026-12-23">
+      <description>
+        <ul>
+          <li>dbus: return calendar events with GetCalendar (#3408)</li>
+          <li>mainAppWindow: keep screen lock per call and add a window role to the preload (#3400)</li>
+          <li>mqtt: add commands to answer or decline a call and set your status (#3405) (62740e2), closes #3403</li>
+          <li>multi-account: flag profiles that need sign-in in the switcher pill (#3393) (4fe6614), closes #2495</li>
+          <li>pip: add a back to call button to the Call Monitor window (#3342)</li>
+          <li>calls: send toast clicks to the account that is ringing (#3416)</li>
+          <li>config: show configuration dialogs attached to main window (#3417)</li>
+          <li>downloads: keep downloaded filenames out of the log (#3413)</li>
+          <li>downloads: open finished files when notifications are off (#3414)</li>
+          <li>media: read the mute state from Teams itself (#3398) (3f4eba8), closes #2465</li>
+          <li>media: recover Bluetooth headsets that switch profile around calls (#3371)</li>
+          <li>multi-account: clear the sign-in marker when extraHosts also covers Teams (#3409)</li>
+          <li>notifications: restore Teams when clicking a custom notification (#3390)</li>
+          <li>profiles: keep custom initials when a profile is renamed (#3412)</li>
+          <li>remove obsolete Wayland screen capture flag (#3350)</li>
+          <li>templates: bug report form command now turns on debug logs (#3411)</li>
+          <li>idle: correct the forceState note about setAwayOnIdle (#3396)</li>
+          <li>screen-sharing: correct when Wayland skips the in-app picker (#3397)</li>
+          <li>do not persist the checkout token in build, snap and docs jobs (#3391)</li>
+          <li>control: keep MQTT and D-Bus in step, and plan the next automation work (#3404)</li>
+          <li>deps-dev: bump typescript (#3395)</li>
+          <li>deps: bump es-toolkit from 1.46.1 to 1.54.0 in /docs-site (#3406)</li>
+          <li>deps: bump postcss-selector-parser in /docs-site (#3407)</li>
+          <li>deps: bump the minor-and-patch group with 4 updates (#3394)</li>
+          <li>deps: override parse5 to ^8.1.1 in /docs-site (#3410)</li>
+          <li>security: add OSS Scanner build image and threat model (#3402)</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.36.0" date="2026-12-20">
       <description>
         <ul>

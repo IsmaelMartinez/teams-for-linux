@@ -48,6 +48,10 @@
 * **deps:** override parse5 to ^8.1.1 in /docs-site ([#3410](https://github.com/IsmaelMartinez/teams-for-linux/issues/3410)) ([c070e7e](https://github.com/IsmaelMartinez/teams-for-linux/commit/c070e7e91460c5a55872871a23039e6584e18b59))
 * **security:** add OSS Scanner build image and threat model ([#3402](https://github.com/IsmaelMartinez/teams-for-linux/issues/3402)) ([ee547e1](https://github.com/IsmaelMartinez/teams-for-linux/commit/ee547e1084376706a4b37916e9a8da136a2982b0))
 
+### Thanks
+
+Big thanks to @10ax, @AdolfoCarneiro, @app/dependabot, @betrion, @frederycomiguel, @jh-cmd-project, @nitin88, @Prachi-Sharnagat, @schummar, @SomSamantray, @Totara-thib for contributing to this release.
+
 ## [2.36.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.35.1...v2.36.0) (2026-12-20)
 
 
