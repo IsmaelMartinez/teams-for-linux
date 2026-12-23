@@ -789,6 +789,22 @@ describe('DownloadManager', () => {
 		return item;
 	}
 
+	for (const state of ['completed', 'cancelled', 'interrupted']) {
+		it(`logs a ${state} download without its filename`, () => {
+			const lines = [];
+			const capture = (...args) => lines.push(JSON.stringify(args));
+			// afterEach restores the originals.
+			console.debug = capture;
+			console.warn = capture;
+			console.error = capture;
+
+			runFailedDownload({ filename: 'secret-merger.docx', url: '', state });
+
+			assert.ok(lines.some((line) => line.includes(`Download ${state}`)));
+			assert.deepStrictEqual(lines.filter((line) => line.includes('secret-merger')), []);
+		});
+	}
+
 	it('shows a policy-block message when an M365 download interrupts with no bytes', () => {
 		runFailedDownload({
 			filename: 'restricted.docx',
