@@ -4,6 +4,7 @@ const {
   app,
   nativeTheme,
   dialog,
+  webContents,
   webFrameMain,
   nativeImage,
   ipcMain,
@@ -169,7 +170,11 @@ function showBlockedNavigationDialog(origin) {
 // fires only for the session it is bound to, so multi-account profile views (running against
 // their own partition session) need their own binding. See #2529.
 function bindDisplayMediaHandler(targetSession) {
-  targetSession.setDisplayMediaRequestHandler((_request, callback) => {
+  targetSession.setDisplayMediaRequestHandler((request, callback) => {
+    // The secondary window shares the root session, and the main window may be
+    // hidden while it asks.
+    const requester = request.frame && webContents.fromFrame(request.frame);
+    const parent = secondaryWindow?.owns(requester) ? BrowserWindow.fromWebContents(requester) : window;
     streamSelector.show((source) => {
       if (source) {
         handleScreenSourceSelection(source, callback);
@@ -183,7 +188,7 @@ function bindDisplayMediaHandler(targetSession) {
           }
         });
       }
-    });
+    }, parent);
   });
 }
 

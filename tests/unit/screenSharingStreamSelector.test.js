@@ -104,6 +104,23 @@ describe('StreamSelector bounds and teardown (#2947)', () => {
 		return { parent, result: () => result };
 	}
 
+	it('opens in the window that asked, and in its own again next time', () => {
+		const { StreamSelector } = require(selectorPath);
+		const added = [];
+		const [own, other] = ['own', 'other'].map((name) => {
+			const parent = fakeParent();
+			parent.contentView.addChildView = () => added.push(name);
+			return parent;
+		});
+		const selector = new StreamSelector(own);
+		selector.show(() => {}, other);
+		ipcOnce['close-view']();
+		assert.strictEqual(other.contentView.removed.length, 1);
+		selector.show(() => {});
+		ipcOnce['close-view']();
+		assert.deepStrictEqual(added, ['other', 'own']);
+	});
+
 	it('re-fits the picker on resize', async () => {
 		const { parent } = await shown();
 		parent.bounds = { width: 1500, height: 900 };
