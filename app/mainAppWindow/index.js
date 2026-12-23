@@ -1243,7 +1243,12 @@ function onBeforeSendHeadersHandler(detail, callback) {
 function openTeamsLink(url, opener) {
   if (!config.urlHandling.openMeetupJoinInApp || !navigationGuard.allowsLoad(url)) return;
   if (opener !== window) {
-    secondaryWindow.navigate(url);
+    // A full load would end the call there: route in the page, or wait for its end.
+    if (secondaryWindow.windowInCall) {
+      openDeepLink(url, opener.webContents).catch(() => console.debug("[SECONDARY_WINDOW] Link not opened"));
+    } else {
+      secondaryWindow.navigate(url);
+    }
   } else if (!secondaryWindow?.openMeeting(url)) {
     loadInWindow(url);
   }

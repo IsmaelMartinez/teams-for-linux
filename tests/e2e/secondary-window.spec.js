@@ -56,3 +56,46 @@ for (const how of ['close', 'crash']) test(`the secondary window shares the sess
     await closeAndCleanup(ctx);
   }
 });
+
+test('a link opened from the secondary window waits for its call to end', async () => {
+  const ctx = await startApp({
+    prefix: 'teams-e2e-secondary-link-',
+    config: { secondaryWindow: { enabled: true } },
+    allowEval: true,
+  });
+
+  try {
+    const mainPage = findMainTeamsWindow(ctx.electronApp);
+    await waitForLoginRedirect(mainPage);
+    const opened = ctx.electronApp.waitForEvent('window');
+    await mainPage.evaluate(() => {
+      globalThis.open('https://teams.microsoft.com/l/meetup-join/19%3ameeting_e2e%40thread.v2/0');
+    });
+    const secondaryPage = await opened;
+    await waitForLoginRedirect(secondaryPage);
+
+    const windowId = await (await ctx.electronApp.browserWindow(secondaryPage)).evaluate((w) => w.id);
+    const emit = (event) => ctx.electronApp.evaluate(({ BrowserWindow, app }, { event, windowId }) => {
+      app.emit(event, BrowserWindow.fromId(windowId).webContents);
+    }, { event, windowId });
+    await ctx.electronApp.evaluate(({ BrowserWindow }, windowId) => {
+      globalThis.__loads = 0;
+      BrowserWindow.fromId(windowId).webContents.on('did-start-navigation', (details) => {
+        if (details.isMainFrame && !details.isSameDocument) globalThis.__loads += 1;
+      });
+    }, windowId);
+    const loads = () => ctx.electronApp.evaluate(() => globalThis.__loads);
+
+    await emit('teams-call-connected');
+    await secondaryPage.evaluate(() => {
+      globalThis.open('https://teams.microsoft.com/l/chat/0/0?users=someone@example.com');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    expect(await loads()).toBe(0);
+
+    await emit('teams-call-disconnected');
+    await expect.poll(loads, { timeout: 15000 }).toBeGreaterThan(0);
+  } finally {
+    await closeAndCleanup(ctx);
+  }
+});
