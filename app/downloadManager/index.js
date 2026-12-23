@@ -193,7 +193,8 @@ class DownloadManager {
     const showProgress = this.#shouldShowProgress();
     if (!notify && !showProgress) return;
 
-    console.debug(`[DownloadManager] Download started: ${item.getFilename()}`);
+    // Filenames stay out of the log: users attach it to public issues.
+    console.debug("[DownloadManager] Download started");
 
     // Capture the source URL now: after `done` Electron may have torn down the
     // item's request state, and we need the host to tailor a policy-block
@@ -243,13 +244,13 @@ class DownloadManager {
           this.#maybeOpenWhenDone(savePath);
           break;
         case "cancelled":
-          console.debug(`[DownloadManager] Download cancelled: ${filename}`);
+          console.debug("[DownloadManager] Download cancelled");
           // A cancel is a user action (e.g. dismissing the Save As dialog),
           // never a policy block — keep the plain wording.
           this.#notifyFailed(filename, "Download cancelled", sourceUrl, receivedBytes, false);
           break;
         case "interrupted":
-          console.warn(`[DownloadManager] Download interrupted: ${filename}`);
+          console.warn("[DownloadManager] Download interrupted");
           this.#notifyFailed(filename, "Download interrupted", sourceUrl, receivedBytes, true);
           break;
         default:
@@ -531,7 +532,7 @@ class DownloadManager {
   }
 
   #notifyCompleted(filename, savePath) {
-    console.debug(`[DownloadManager] Download completed: ${filename}`);
+    console.debug("[DownloadManager] Download completed");
     try {
       const notification = new Notification({
         title: "Download complete",
