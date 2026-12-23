@@ -8,7 +8,7 @@ const { EventEmitter } = require('node:events');
 const options = require('../../app/config/options');
 
 it('defines D-Bus as disabled by default and requiring restart', () => {
-	assert.deepEqual(options.dbusControl.default, { enabled: false, busName: '', callParticipants: false });
+	assert.deepEqual(options.dbusControl.default, { enabled: false, busName: '', callParticipants: false, calendarExport: { enabled: false } });
 	assert.equal(options.dbusControl.fields.enabled.type, 'boolean');
 	assert.equal(options.dbusControl.fields.busName.type, 'string');
 	assert.equal(options.dbusControl.applyMode, 'restart');
@@ -47,6 +47,7 @@ it('starts D-Bus and its state observers only for explicit Linux opt-in', () => 
 		['linux', { dbusControl: { enabled: 'true' } }, 0],
 		['linux', { dbusControl: { enabled: true } }, 1],
 		['linux', { dbusControl: { enabled: true, busName: 'org.example.Teams.Work' } }, 1],
+		['linux', { dbusControl: { enabled: true, calendarExport: { enabled: true } } }, 1],
 		['darwin', { dbusControl: { enabled: true } }, 0],
 		['win32', { dbusControl: { enabled: true } }, 0],
 	]) {
@@ -60,6 +61,7 @@ it('starts D-Bus and its state observers only for explicit Linux opt-in', () => 
 				constructor(control, settings) {
 					assert.equal(control, context.teamsControlService);
 					assert.equal(settings.busName, config.dbusControl.busName);
+					assert.equal(settings.calendarExport, config.dbusControl.calendarExport?.enabled);
 				}
 				start() { started.bus++; }
 			}, console,

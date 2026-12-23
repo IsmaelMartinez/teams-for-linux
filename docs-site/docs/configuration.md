@@ -824,6 +824,7 @@ The optional Linux session-bus interface exposes Teams controls and observed pre
 | `dbusControl.enabled` | `boolean` | `false` | Enable the local D-Bus interface |
 | `dbusControl.busName` | `string` | `""` | Service name for this instance. Empty uses the Flatpak app ID or `com.github.IsmaelMartinez.teams_for_linux`. Invalid names disable the service. |
 | `dbusControl.callParticipants` | `boolean` | `false` | Also publish the names of remote call participants and who is speaking (`CallParticipantsChanged`). Names are visible to every process on your session bus. Experimental: it reads Teams call markup, which can change without notice |
+| `dbusControl.calendarExport.enabled` | `boolean` | `false` | Let the [`GetCalendar` method](development/dbus-control.md#calendar-events) return your calendar events. Off by default, because every process on your session bus can then read your calendar; also needs `dbusControl.enabled` and `graphApi.enabled` |
 
 For separately launched profiles, set a different `busName` in each profile's `config.json`, such as `com.github.IsmaelMartinez.teams_for_linux.Work` and `com.github.IsmaelMartinez.teams_for_linux.Personal`. The object path and interface remain the same. See the [D-Bus control guide](development/dbus-control.md) for examples, name requirements, and sandbox limitations.
 
@@ -881,7 +882,7 @@ For separately launched profiles, set a different `busName` in each profile's `c
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `graphApi.enabled` | `boolean` | `false` | Enable the Microsoft Graph API integration, used by Quick Chat and by the MQTT `get-calendar` command, which publishes your calendar events to the broker once `mqtt.calendarExport.enabled` is on |
+| `graphApi.enabled` | `boolean` | `false` | Enable the Microsoft Graph API integration, used by Quick Chat, by the MQTT `get-calendar` command (once `mqtt.calendarExport.enabled` is on) and by the D-Bus `GetCalendar` method (once `dbusControl.calendarExport.enabled` is on) |
 
 ```json title="Example Configuration"
 {

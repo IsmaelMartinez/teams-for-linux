@@ -12,7 +12,6 @@ Everything here is opt-in. Both interfaces are off by default, and anything that
 
 | Work | Transport to add | Status |
 |------|------------------|--------|
-| Calendar events between two dates | D-Bus | Accepted, a pull request is welcome ([#3399](https://github.com/IsmaelMartinez/teams-for-linux/issues/3399)). It gets its own switch, `dbusControl.calendarExport.enabled`, off by default like the MQTT one |
 | Call participants and who is speaking | MQTT | Only if asked. It names other people, so it would need its own opt-in |
 
 `GetState` stays on D-Bus only, because MQTT publishes the state to topics.

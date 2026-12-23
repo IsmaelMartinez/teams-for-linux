@@ -5,3 +5,5 @@
 Set `dbusControl.busName` to a distinct well-known name for each separately launched instance. Empty or unset uses the Flatpak app ID or the native default; invalid names disable the service. The object path and interface remain fixed. See the [D-Bus control guide](../../docs-site/docs/development/dbus-control.md#separate-application-instances) for configuration and client examples.
 
 With `dbusControl.callParticipants` also enabled, the snapshot's `callParticipants` (names and speaking flags from the meeting stage) is published as `CallParticipantsChanged`. Names never reach logs or MQTT.
+
+With `dbusControl.calendarExport.enabled` and `graphApi.enabled`, `GetCalendar` returns calendar events to the caller. It is the one method that answers asynchronously and fails with a named D-Bus error.

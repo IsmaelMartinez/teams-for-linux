@@ -41,7 +41,8 @@ renderer-facing IPC responses, which carry only `{ success, data }`.
 All seven channels below are the complete Graph API allowlist entries in
 `app/security/ipcValidator.js`, and each is listed in `appPageOnlyChannels`, so only the app's own
 pages can call them. Nothing in the app currently invokes the first five over IPC; the MQTT
-`get-calendar` command uses `GraphApiClient` directly in the main process.
+`get-calendar` command and the D-Bus `GetCalendar` method use `GraphApiClient` directly in the main
+process.
 
 | Channel | Type | Purpose |
 |---------|------|---------|
@@ -124,6 +125,8 @@ has an IPC channel wired up in `ipcHandlers.js` (see IPC Channels above).
   [ADR-015](../../docs-site/docs/development/adr/015-quick-chat-inline-messaging.md))
 - MQTT `get-calendar` command, which publishes `getCalendarView()` results to the `teams/calendar`
   topic once `mqtt.calendarExport.enabled` is on (see [MQTT integration](../../docs-site/docs/mqtt-integration.md))
+- D-Bus `GetCalendar` method, which returns the same events to its caller once
+  `dbusControl.calendarExport.enabled` is on (see [D-Bus control](../../docs-site/docs/development/dbus-control.md#calendar-events))
 
 ## Related
 

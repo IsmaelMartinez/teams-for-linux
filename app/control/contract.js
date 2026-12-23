@@ -182,13 +182,12 @@ const shared = {
 			only: 'dbus', why: 'MQTT publishes the state to topics, so there is nothing to ask for.',
 		},
 		getCalendar: {
-			description: 'Publish your calendar events between two dates. Needs the Graph API integration and mqtt.calendarExport.enabled.',
+			description: 'Export your calendar events between two dates: MQTT publishes them to a topic, D-Bus returns them to the caller. Needs graphApi.enabled and the calendarExport.enabled option of the transport.',
 			args: [
 				{ name: 'startDate', type: 'string', required: true, pattern: ISO_DATE_OR_DATE_TIME, description: 'Start of the range, an ISO 8601 date or date-time.' },
 				{ name: 'endDate', type: 'string', required: true, pattern: ISO_DATE_OR_DATE_TIME, description: 'End of the range, an ISO 8601 date or date-time, after the start and at most 366 days from it.' },
 			],
 			effect: 'calendar',
-			only: 'mqtt', why: 'Left out of the first D-Bus version (ADR-033); requested in #3399.',
 		},
 	},
 };
@@ -320,6 +319,7 @@ const dbus = {
 		SetStatus: { in: 's', out: 'b', command: 'setStatus' },
 		ResetStatus: { in: '', out: 'b', command: 'resetStatus' },
 		GetState: { in: '', out: 's', command: 'getState' },
+		GetCalendar: { in: 'ss', out: 's', command: 'getCalendar' },
 	},
 
 	// `signature` is the D-Bus type signature, `args` the argument names, `state` the field(s) carried.

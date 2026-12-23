@@ -8,7 +8,7 @@ id: 033-dbus-control-api
 
 ✅ Implemented (v2.25.0 onwards)
 
-The first version shipped in v2.25.0 ([PR #3059](https://github.com/IsmaelMartinez/teams-for-linux/pull/3059)), per-instance bus names in v2.26.0 ([PR #3094](https://github.com/IsmaelMartinez/teams-for-linux/pull/3094)), the device-bridge guide in v2.29.0 ([PR #3153](https://github.com/IsmaelMartinez/teams-for-linux/pull/3153)) and `SetStatus` in v2.31.0 ([PR #3178](https://github.com/IsmaelMartinez/teams-for-linux/pull/3178)).
+The first version shipped in v2.25.0 ([PR #3059](https://github.com/IsmaelMartinez/teams-for-linux/pull/3059)), per-instance bus names in v2.26.0 ([PR #3094](https://github.com/IsmaelMartinez/teams-for-linux/pull/3094)), the device-bridge guide in v2.29.0 ([PR #3153](https://github.com/IsmaelMartinez/teams-for-linux/pull/3153)) and `SetStatus` in v2.31.0 ([PR #3178](https://github.com/IsmaelMartinez/teams-for-linux/pull/3178)). `GetCalendar` was added later ([#3399](https://github.com/IsmaelMartinez/teams-for-linux/issues/3399)).
 
 ## Context
 
@@ -24,10 +24,12 @@ Expose Teams actions and observed state on the user session bus, behind `dbusCon
 
 The implementation is split so the transport is replaceable:
 
-- `app/control/teamsControlService.js` and `teamsStateService.js` are transport-neutral. They own the fixed shortcut mappings, incoming-call action dispatch, the authenticated presence request and the state snapshot. Arbitrary shortcut input and Graph or calendar access are deliberately outside this service.
+- `app/control/teamsControlService.js` and `teamsStateService.js` are transport-neutral. They own the fixed shortcut mappings, incoming-call action dispatch, the authenticated presence request and the state snapshot. Arbitrary shortcut input is deliberately outside this service. Its only Graph access is reading the calendar, through `app/control/calendarExport.js`, which the MQTT `get-calendar` command uses too.
 - `app/dbus/controlService.js` adapts that service to D-Bus: it owns the well-known name, exports the fixed `com.github.IsmaelMartinez.teams_for_linux.Control` interface at `/com/github/IsmaelMartinez/teams_for_linux`, publishes `StateChanged` plus typed change signals, and releases everything on stop. It uses `@homebridge/dbus-native`.
 
-The interface carries named methods only: `AcceptAudio`, `AcceptVideo`, `DeclineCall`, `ToggleMute`, `ToggleVideo`, `ToggleHandRaise`, `LeaveCall`, `Mute` and `Unmute` with a `force` flag, `SetStatus`, `ResetStatus`, and `GetState`. A `CallParticipantsChanged` signal, behind the opt-in `dbusControl.callParticipants`, carries the names of the remote participants and who is speaking. There is no arbitrary shortcut method. A `true` return means the action was dispatched, not that Teams acknowledged it. Incoming-call actions target the latest ringing renderer; shortcuts, `SetStatus`, and `ResetStatus` target the selected profile and fail closed when its renderer is unavailable. No D-Bus properties are exported, because the installed dbus-native version would expose them read/write; state is read through `GetState` and the signals.
+The interface carries named methods only: `AcceptAudio`, `AcceptVideo`, `DeclineCall`, `ToggleMute`, `ToggleVideo`, `ToggleHandRaise`, `LeaveCall`, `Mute` and `Unmute` with a `force` flag, `SetStatus`, `ResetStatus`, `GetState`, and `GetCalendar`. A `CallParticipantsChanged` signal, behind the opt-in `dbusControl.callParticipants`, carries the names of the remote participants and who is speaking. There is no arbitrary shortcut method. A `true` return means the action was dispatched, not that Teams acknowledged it. Incoming-call actions target the latest ringing renderer; shortcuts, `SetStatus`, and `ResetStatus` target the selected profile and fail closed when its renderer is unavailable. No D-Bus properties are exported, because the installed dbus-native version would expose them read/write; state is read through `GetState` and the signals.
+
+`GetCalendar` returns the calendar events between two dates, and is refused unless `dbusControl.calendarExport.enabled` (default `false`) is on. It also needs `graphApi.enabled`. The switch is the whole access model: the method does not check who calls, like the rest of the interface, so turning it on lets every process on the session bus read the calendar. Events are returned to the caller only and never sent as a signal, and a failure is a D-Bus error with a general reason and no calendar data.
 
 State is observation, not server-confirmed Teams state: presence, call and media values are scoped to the selected profile, unobserved values are false or unknown rather than stale data from another profile, and caller identity appears only with the existing `mqtt.incomingCallCaller.enabled` opt-in, which governs both transports.
 
@@ -55,9 +57,13 @@ One service per process. The built-in multi-account switcher exposes the selecte
 
 Not pursued. D-Bus covers the same local, dependency-free case without opening a TCP port that every local process and every page in a browser could reach, and session-bus scoping comes for free. An HTTP listener would also have needed its own token scheme and discovery story.
 
-### Arbitrary `SendShortcut` and `GetCalendar` methods
+### Arbitrary `SendShortcut` method
 
-Dropped in review of #3059. A method that injects any accelerator lets any bus client type into the Teams window, and calendar data belongs to the Graph work tracked under [ADR-030](030-graph-api-teams-session-token.md). Fixed named actions keep the surface auditable and keep the first version small.
+Dropped in review of #3059. A method that injects any accelerator lets any bus client type into the Teams window. Fixed named actions keep the surface auditable.
+
+### An allowlist of callers for `GetCalendar`
+
+The draft in #3059 allowed only the bus names listed in an environment variable. A client gets a new unique name each time it connects, so Teams would have had to be restarted whenever the client reconnected. `GetCalendar` was left out of the first version for that reason, and [#3399](https://github.com/IsmaelMartinez/teams-for-linux/issues/3399) settled on a separate switch without a per-caller check.
 
 ### Always-on service
 
