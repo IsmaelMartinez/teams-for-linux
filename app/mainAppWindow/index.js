@@ -846,6 +846,10 @@ exports.getWindow = function () {
   return window;
 };
 
+exports.setCallProfileActivator = function (activate) {
+  browserWindowManager?.setProfileActivator(activate, restoreWindow);
+};
+
 exports.performIncomingCallAction = function (action) {
   return browserWindowManager?.performIncomingCallAction(action) === true;
 };

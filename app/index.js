@@ -862,6 +862,7 @@ async function handleAppReady() {
           profilesManager,
         });
         mainAppWindow.setDeepLinkActivator(activateProfile);
+        mainAppWindow.setCallProfileActivator(activateProfile);
         mainAppWindow.setDeepLinkTargetedHook((wc) => profileViewManager.noteDeepLink(wc));
         mainAppWindow.setDeepLinkUrlResolver((wc) => profileViewManager.getStartUrl(wc));
         notificationService.setProfileActivator(activateProfile);

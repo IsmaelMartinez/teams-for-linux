@@ -9,19 +9,19 @@
  * @param {object} deps
  * @param {{ resolveProfileId: (webContents: object) => string|null }} deps.viewManager
  * @param {{ getActive: () => {id:string}|null, switch: (id: string) => object }} deps.profilesManager
- * @returns {(webContents: object) => boolean} activates the sender's profile;
+ * @returns {(webContents: object, options?: {focus?: boolean}) => boolean} activates the sender's profile;
  *   true when a switch happened. Never throws: it runs inside notification
  *   and IPC callbacks, where a throw would skip the window show that follows.
  */
 function createProfileActivator({ viewManager, profilesManager }) {
-  return (webContents) => {
+  return (webContents, options) => {
     try {
       if (!webContents || webContents.isDestroyed()) return false;
       const profileId = viewManager.resolveProfileId(webContents);
       if (!profileId || profilesManager.getActive()?.id === profileId) {
         return false;
       }
-      profilesManager.switch(profileId);
+      profilesManager.switch(profileId, options);
       return true;
     } catch (error) {
       console.warn("[ProfileActivation] switch on notification click failed", {
