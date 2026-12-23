@@ -1,38 +1,60 @@
 "use strict";
 
-let _WakeLock_lock = new WeakMap();
+/**
+ * Screen wake lock during calls
+ * (`screenSharing.lockInhibitionMethod: "WakeLockSentinel"`). The main process
+ * asks for it in every Teams document while any of them has a call
+ * (mainAppWindow/browserWindowManager.js).
+ *
+ * Only a visible document can hold the lock, and the browser releases it on a
+ * minimise, a hide to tray or a switch to another profile's view. So the wish is
+ * kept apart from the lock, and the lock is requested each time the document
+ * becomes visible while the call lasts.
+ */
 class WakeLock {
-  constructor() {
-    _WakeLock_lock.set(this, null);
+  #wanted = false;
+  #lock = null;
+  #listening = false;
+  // One change at a time: two overlapping requests would leave the first lock
+  // held with nothing left to release it.
+  #pending = Promise.resolve();
+
+  enable() {
+    this.#wanted = true;
+    if (!this.#listening) {
+      this.#listening = true;
+      document.addEventListener("visibilitychange", () => this.#update());
+    }
+    return this.#update();
   }
 
-  async enable() {
+  disable() {
+    this.#wanted = false;
+    return this.#update();
+  }
+
+  #update() {
+    this.#pending = this.#pending.then(() => this.#apply());
+    return this.#pending;
+  }
+
+  async #apply() {
     try {
-      let lock = await navigator.wakeLock.request("screen");
-      lock.addEventListener("release", () => {
-        console.debug("Wake Lock was released");
-      });
+      if (!this.#wanted) {
+        const lock = this.#lock;
+        this.#lock = null;
+        await lock?.release();
+        return;
+      }
+      // A hidden document cannot hold a lock; visibilitychange asks again.
+      if (document.visibilityState !== "visible") return;
+      if (this.#lock && !this.#lock.released) return;
+      this.#lock = await navigator.wakeLock.request("screen");
       console.debug("Wake Lock is active");
-      _WakeLock_lock.set(this, lock);
     } catch (err) {
-      console.error(`wakelog enable error ${err.name}, ${err.message}`);
-    }
-  }
-
-  async disable() {
-    let lock = _WakeLock_lock.get(this);
-    if (!lock) {
-      return;
-    }
-    try {
-      await lock.release();
-      lock = null;
-      _WakeLock_lock.set(this, lock);
-    } catch (err) {
-      console.error(`wakelog disable error ${err.name}, ${err.message}`);
+      console.error(`Wake Lock error ${err.name}, ${err.message}`);
     }
   }
 }
 
-const wakeLock = new WakeLock();
-module.exports = wakeLock;
+module.exports = new WakeLock();

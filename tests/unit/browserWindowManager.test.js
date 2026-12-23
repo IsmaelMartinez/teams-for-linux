@@ -1,6 +1,6 @@
 'use strict';
 
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before, after, afterEach } = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
 
@@ -11,6 +11,7 @@ const toastPath = require.resolve('../../app/incomingCallToast');
 let createdOptions;
 let BrowserWindowManager;
 let appEvents;
+let onAppEvent = null;
 const blockerCalls = [];
 const toastCalls = [];
 const powerSaveBlockerMock = {
@@ -36,7 +37,7 @@ before(() => {
 		filename: electronPath,
 		loaded: true,
 		exports: {
-			app: { emit: (...args) => appEvents.push(args) },
+			app: { emit: (...args) => { appEvents.push(args); onAppEvent?.(...args); } },
 			BrowserWindow: MockBrowserWindow,
 			ipcMain: {},
 			nativeImage: {},
@@ -76,8 +77,84 @@ describe('BrowserWindowManager screen lock', () => {
 		assert.deepEqual(blockerCalls, [['start', 'prevent-display-sleep']]);
 		manager.releaseScreenLock();
 		assert.deepEqual(blockerCalls.at(-1), ['stop', 7]);
-		assert.equal(manager.isOnCall, false);
 	});
+
+	// Same wiring as app/mainAppWindow/index.js: the app events feed the registry.
+	function managerWithRegistry(config = {}) {
+		const { createCallRegistry } = require('../../app/mainAppWindow/callRegistry');
+		let manager;
+		const registry = createCallRegistry({ onIdle: () => manager.releaseScreenLock() });
+		manager = new BrowserWindowManager({ config, isAnyCallActive: () => registry.active });
+		onAppEvent = (name, sender) => {
+			if (name === 'teams-call-connected') registry.connected(sender);
+			if (name === 'teams-call-disconnected') registry.disconnected(sender);
+		};
+		return manager;
+	}
+
+	function renderer(id) {
+		const sent = [];
+		return Object.assign(new EventEmitter(), { id, sent, isDestroyed: () => false, send: (channel) => sent.push(channel) });
+	}
+
+	afterEach(() => { onAppEvent = null; });
+
+	for (const [how, end] of [
+		['hangs up', (manager, sender) => manager.assignOnCallDisconnectedHandler()({ sender })],
+		['reloads', (_manager, sender) => sender.emit('did-navigate')],
+	]) {
+		it(`keeps the Electron blocker when one of two calls ${how}`, async () => {
+			blockerCalls.length = 0;
+			const manager = managerWithRegistry();
+			const a = renderer(1);
+			const b = renderer(2);
+			await manager.assignOnCallConnectedHandler()({ sender: a });
+			await manager.assignOnCallConnectedHandler()({ sender: b });
+			await end(manager, a);
+			assert.deepEqual(blockerCalls, [['start', 'prevent-display-sleep']]);
+			await end(manager, b);
+			assert.deepEqual(blockerCalls, [['start', 'prevent-display-sleep'], ['stop', 7]]);
+		});
+	}
+
+	function wakeLockManager() {
+		const manager = managerWithRegistry({ screenSharing: { lockInhibitionMethod: 'WakeLockSentinel' } });
+		const root = renderer(1);
+		const profile = renderer(2);
+		manager.addWakeLockHolder(root);
+		manager.addWakeLockHolder(profile);
+		return { manager, root, profile };
+	}
+
+	// Whichever is on screen holds the lock, so a profile switch keeps it.
+	it('asks every Teams surface for the wake lock while any has a call', async () => {
+		const { manager, root, profile } = wakeLockManager();
+		await manager.assignOnCallConnectedHandler()({ sender: profile });
+		for (const { sent } of [root, profile]) assert.deepEqual(sent, ['enable-wakelock']);
+		await manager.assignOnCallDisconnectedHandler()({ sender: profile });
+		for (const { sent } of [root, profile]) assert.deepEqual(sent, ['enable-wakelock', 'disable-wakelock']);
+	});
+
+	it('keeps the wake lock until the last of two calls ends', async () => {
+		const { manager, root, profile } = wakeLockManager();
+		await manager.assignOnCallConnectedHandler()({ sender: root });
+		await manager.assignOnCallConnectedHandler()({ sender: profile });
+		await manager.assignOnCallDisconnectedHandler()({ sender: root });
+		assert.ok(!profile.sent.includes('disable-wakelock'));
+		await manager.assignOnCallDisconnectedHandler()({ sender: profile });
+		assert.equal(profile.sent.at(-1), 'disable-wakelock');
+	});
+
+	it('asks again after a surface loads a new document during a call', async () => {
+		const { manager, root, profile } = wakeLockManager();
+		root.emit('did-finish-load');
+		assert.deepEqual(root.sent, []);
+		await manager.assignOnCallConnectedHandler()({ sender: profile });
+		root.emit('did-finish-load');
+		assert.deepEqual(root.sent, ['enable-wakelock', 'enable-wakelock']);
+	});
+
+
 });
 
 describe('BrowserWindowManager screen lock with the call registry', () => {
@@ -100,7 +177,6 @@ describe('BrowserWindowManager screen lock with the call registry', () => {
 			assert.deepEqual(blockerCalls, [['start', 'prevent-display-sleep']]);
 			listeners[eventName]();
 			assert.deepEqual(blockerCalls.at(-1), ['stop', 7]);
-			assert.equal(manager.isOnCall, false);
 		});
 	}
 });

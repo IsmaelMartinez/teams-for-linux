@@ -33,6 +33,7 @@ class BrowserWindowManager {
   // accounts open, every profile view reports, so only the visible account's
   // report is applied, and switching accounts applies the new one's.
   #overlayReports = new Map();
+  #wakeLockHolders = new Set();
   #incomingCall = null;
 
   constructor(properties) {
@@ -40,7 +41,8 @@ class BrowserWindowManager {
     this.iconChooser = properties.iconChooser;
     // Optional: only the startup clear reads it.
     this.profilesManager = properties.profilesManager ?? null;
-    this.isOnCall = false;
+    // Whether any renderer is in a call (callRegistry.js, wired in index.js).
+    this.isAnyCallActive = properties.isAnyCallActive ?? (() => false);
     this.blockerId = null;
     this.window = null;
     this.incomingCallCommandProcess = null;
@@ -153,13 +155,7 @@ class BrowserWindowManager {
   assignEventHandlers() {
     // Handle screen sharing source selection from user
     ipcMain.on("select-source", this.assignSelectSourceHandler());
-    if (this.screenLockInhibitionMethod === "WakeLockSentinel") {
-      // Wake Lock auto-releases when document.visibilityState becomes 'hidden',
-      // which happens on both minimise and tray-hide. Re-acquire on both events.
-      const reAcquireWakeLock = this.enableWakeLockOnWindowRestore.bind(this);
-      this.window.on("restore", reAcquireWakeLock);
-      this.window.on("show", reAcquireWakeLock);
-    }
+    this.addWakeLockHolder(this.window.webContents);
     // Handle incoming call notification created
     ipcMain.handle(
       "incoming-call-created",
@@ -256,8 +252,30 @@ class BrowserWindowManager {
     return false;
   }
 
+  /**
+   * Let a Teams surface (the root window, a profile's view) hold the wake lock.
+   * Only a visible document can, and the call's own may be hidden behind another
+   * profile. So during a call every surface is asked, and the one on screen holds
+   * the lock (browser/tools/wakeLock.js).
+   */
+  addWakeLockHolder(webContents) {
+    if (this.screenLockInhibitionMethod !== "WakeLockSentinel") return;
+    this.#wakeLockHolders.add(webContents);
+    webContents.once("destroyed", () => this.#wakeLockHolders.delete(webContents));
+    // A new document knows nothing of a call that is already running.
+    webContents.on("did-finish-load", () => {
+      if (this.isAnyCallActive()) webContents.send("enable-wakelock");
+    });
+  }
+
+  #sendToWakeLockHolders(channel) {
+    for (const webContents of this.#wakeLockHolders) {
+      if (!webContents.isDestroyed()) webContents.send(channel);
+    }
+  }
+
   disableScreenLockWakeLockSentinel() {
-    this.window.webContents.send("enable-wakelock");
+    this.#sendToWakeLockHolders("enable-wakelock");
     console.debug(
       `Power save is disabled using ${this.screenLockInhibitionMethod} API.`
     );
@@ -277,17 +295,11 @@ class BrowserWindowManager {
   }
 
   enableScreenLockWakeLockSentinel() {
-    this.window.webContents.send("disable-wakelock");
+    this.#sendToWakeLockHolders("disable-wakelock");
     console.debug(
       `Power save is restored using ${this.screenLockInhibitionMethod} API`
     );
     return true;
-  }
-
-  enableWakeLockOnWindowRestore() {
-    if (this.isOnCall) {
-      this.window.webContents.send("enable-wakelock");
-    }
   }
 
   /**
@@ -413,7 +425,6 @@ class BrowserWindowManager {
   assignOnCallConnectedHandler() {
     return async (event) => {
       this.#endIncomingCall(event?.sender);
-      this.isOnCall = true;
       const result = this.screenLockInhibitionMethod === "Electron"
         ? this.disableScreenLockElectron()
         : this.disableScreenLockWakeLockSentinel();
@@ -423,24 +434,31 @@ class BrowserWindowManager {
     };
   }
 
-  // Release the screen-lock inhibition without a disconnect event: a reload or
-  // a destroyed renderer ends the call silently, and the blocker would
-  // otherwise stay until the app quits.
+  /**
+   * Release the screen-lock inhibition of a call that ended. Also called
+   * without a disconnect event, when the last call left by a reload or a
+   * destroyed renderer: the blocker would otherwise stay until the app quits.
+   *
+   * There is one inhibition for the whole app, so it stays while any other
+   * renderer is still in a call.
+   */
   releaseScreenLock() {
-    this.isOnCall = false;
+    if (this.isAnyCallActive()) return false;
     if (this.screenLockInhibitionMethod === "Electron") {
       return this.enableScreenLockElectron();
     }
-    if (this.window.isDestroyed() || this.window.webContents.isDestroyed()) return false;
     return this.enableScreenLockWakeLockSentinel();
   }
 
   assignOnCallDisconnectedHandler() {
     return async (event) => {
-      const result = this.releaseScreenLock();
-
-      app.emit('teams-call-disconnected', event?.sender ?? null);
-      return result;
+      // Announce first: a listener drops this call from the registry that
+      // releaseScreenLock asks whether another call is still active.
+      try {
+        app.emit('teams-call-disconnected', event?.sender ?? null);
+      } finally {
+        this.releaseScreenLock();
+      }
     };
   }
 }

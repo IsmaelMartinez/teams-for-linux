@@ -535,6 +535,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
     iconChooser: iconChooser,
     // Lets the startup clear reach every profile partition (#2866).
     profilesManager: profilesManagerRef,
+    isAnyCallActive: () => callRegistry.active,
   });
 
   window = await browserWindowManager.createWindow();
@@ -814,7 +815,7 @@ exports.setAuthRecoveryAuthStateListener = authRecovery.setAuthStateListener;
 
 /**
  * Multi-account: ProfileViewManager calls this for every profile view it
- * creates. Wires the view into auth recovery and returns the cleaning of its
+ * creates. Wires the view into the wake lock and auth recovery, and returns the cleaning of its
  * session's expired auth cookies (never rejects; nothing waits for it).
  *
  * @param {Electron.WebContents} webContents
@@ -822,6 +823,7 @@ exports.setAuthRecoveryAuthStateListener = authRecovery.setAuthStateListener;
  * @returns {Promise<object>}
  */
 exports.onProfileViewCreated = function (webContents, profileId) {
+  browserWindowManager.addWakeLockHolder(webContents);
   return authRecovery.addProfileView(profileId, webContents);
 };
 
