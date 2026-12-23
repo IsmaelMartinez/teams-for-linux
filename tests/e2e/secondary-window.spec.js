@@ -124,3 +124,41 @@ test('the screen picker opens in the window that shares', () => withSecondaryWin
   expect(await pickersAfterShare(secondaryPage)).toEqual({ main: false, secondary: true });
   expect(await pickersAfterShare(mainPage)).toEqual({ main: true, secondary: false });
 }));
+
+test('openOnCall opens the window once per call', async () => {
+  const ctx = await startApp({
+    prefix: 'teams-e2e-secondary-oncall-',
+    config: { secondaryWindow: { enabled: true, openOnCall: true } },
+    allowEval: true,
+  });
+  try {
+    const mainPage = findMainTeamsWindow(ctx.electronApp);
+    await waitForLoginRedirect(mainPage);
+    const main = await ctx.electronApp.browserWindow(mainPage);
+    const mainId = await main.evaluate((w) => w.id);
+    const emit = (event) => ctx.electronApp.evaluate(({ BrowserWindow, app }, { event, mainId }) => {
+      app.emit(event, BrowserWindow.fromId(mainId).webContents);
+    }, { event, mainId });
+    const others = () => ctx.electronApp.evaluate(({ BrowserWindow }, mainId) =>
+      BrowserWindow.getAllWindows().filter((w) => w.id !== mainId && w.isVisible()).length, mainId);
+    const before = await others();
+
+    await emit('teams-call-connected');
+    await expect.poll(others).toBe(before + 1);
+    await ctx.electronApp.evaluate(({ BrowserWindow }, mainId) => {
+      BrowserWindow.getAllWindows().find((w) => w.id !== mainId && w.isVisible()).close();
+    }, mainId);
+    await expect.poll(others).toBe(before);
+
+    // Teams can report the same call as connected more than once.
+    await emit('teams-call-connected');
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    expect(await others()).toBe(before);
+
+    await emit('teams-call-disconnected');
+    await emit('teams-call-connected');
+    await expect.poll(others).toBe(before + 1);
+  } finally {
+    await closeAndCleanup(ctx);
+  }
+});

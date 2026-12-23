@@ -661,10 +661,13 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
       : window.webContents;
   app.on('teams-call-connected', (sender) => {
     const caller = callSender(sender);
+    const alreadyInCall = callRegistry.activeIds().includes(caller.id);
     callRegistry.connected(caller);
     checkCallWindow();
     authRecovery.onCallConnected(caller);
-    if (config.secondaryWindow?.openOnCall && caller === window.webContents) {
+    // Teams reports the call again whenever its screen renders: once per call, or
+    // a window the user closed would come back.
+    if (config.secondaryWindow?.openOnCall && caller === window.webContents && !alreadyInCall) {
       secondaryWindow?.open({ focus: false });
     }
   });
