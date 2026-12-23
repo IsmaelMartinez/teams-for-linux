@@ -187,7 +187,7 @@ const shared = {
 			only: 'dbus', why: 'MQTT publishes the state to topics, so there is nothing to ask for.',
 		},
 		getCalendar: {
-			description: 'Publish your calendar events between two dates. Needs the Graph API integration.',
+			description: 'Publish your calendar events between two dates. Needs the Graph API integration and mqtt.calendarExport.enabled.',
 			args: [
 				{ name: 'startDate', type: 'string', required: true, pattern: ISO_DATE_OR_DATE_TIME, description: 'Start of the range, an ISO 8601 date or date-time.' },
 				{ name: 'endDate', type: 'string', required: true, pattern: ISO_DATE_OR_DATE_TIME, description: 'End of the range, an ISO 8601 date or date-time, after the start and at most 366 days from it.' },

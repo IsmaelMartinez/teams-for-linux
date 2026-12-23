@@ -44,10 +44,8 @@ function createCalendarCommandHandler({ getGraphApiClient, mqttClient, config })
 	return async function handleGetCalendarCommand({ startDate, endDate } = {}) {
 		console.info('[MQTT] get-calendar command received');
 
-		// The merged defaults supply `true` when the option is unset, so anything
-		// else (`calendarExport: false`, `enabled: 0`, a typo) means do not export.
 		if (config.mqtt?.calendarExport?.enabled !== true) {
-			console.warn('[MQTT] get-calendar refused: mqtt.calendarExport.enabled is off');
+			console.warn('[MQTT] get-calendar refused: set mqtt.calendarExport.enabled to true to allow it');
 			return;
 		}
 

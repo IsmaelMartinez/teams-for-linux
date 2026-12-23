@@ -123,7 +123,7 @@ has an IPC channel wired up in `ipcHandlers.js` (see IPC Channels above).
   ([ADR-014](../../docs-site/docs/development/adr/014-quick-chat-deep-link-approach.md),
   [ADR-015](../../docs-site/docs/development/adr/015-quick-chat-inline-messaging.md))
 - MQTT `get-calendar` command, which publishes `getCalendarView()` results to the `teams/calendar`
-  topic (see [MQTT integration](../../docs-site/docs/mqtt-integration.md))
+  topic once `mqtt.calendarExport.enabled` is on (see [MQTT integration](../../docs-site/docs/mqtt-integration.md))
 
 ## Related
 

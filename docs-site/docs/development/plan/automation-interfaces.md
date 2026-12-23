@@ -6,12 +6,14 @@
 
 A new command or observed state field is offered on both MQTT and D-Bus. `app/control/contract.js` declares it, and the unit tests fail when one side is missing without a stated reason ([ADR-037](../adr/037-automation-contract.md)).
 
+Everything here is opt-in. Both interfaces are off by default, and anything that sends out more personal data, such as the calendar or other people's names, gets its own switch, also off by default.
+
 ## Closing Today's Gaps
 
 | Work | Transport to add | Status |
 |------|------------------|--------|
 | Answer, answer with video, decline, set status, reset status | MQTT | Ready, good first issue ([#3403](https://github.com/IsmaelMartinez/teams-for-linux/issues/3403)) |
-| Calendar events between two dates | D-Bus | Requested, with an offer of a pull request ([#3399](https://github.com/IsmaelMartinez/teams-for-linux/issues/3399)). To decide: whether to accept it, and its default. The request proposes off, while MQTT export is on once its prerequisites are |
+| Calendar events between two dates | D-Bus | Requested, with an offer of a pull request ([#3399](https://github.com/IsmaelMartinez/teams-for-linux/issues/3399)). To decide: whether to accept it. It proposes its own switch, off by default like the MQTT one |
 | Call participants and who is speaking | MQTT | Only if asked. It names other people, so it would need its own opt-in |
 
 `GetState` stays on D-Bus only, because MQTT publishes the state to topics.

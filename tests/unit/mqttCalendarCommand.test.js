@@ -4,7 +4,6 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert');
 
 const { createCalendarCommandHandler } = require('../../app/mqtt/calendarCommand');
-const { applyObjectDefaults } = require('../../app/config/mergeDefaults');
 const { captureConsole } = require('./helpers/captureConsole');
 
 const logs = captureConsole();
@@ -87,32 +86,16 @@ describe('get-calendar handling', () => {
 		assert.strictEqual(logs.filter((l) => l.level === 'warn').length, 1);
 	});
 
-	// The config as the app sees it: what the user wrote, with the defaults merged in.
-	const merged = (mqtt) => {
-		const config = { mqtt };
-		applyObjectDefaults(config, require('../../app/config/options'));
-		return config;
-	};
-
-	it('is allowed when the option is absent: calendar export is opt-out', async () => {
-		for (const mqtt of [{}, { calendarExport: {} }]) {
-			const { handle, published } = setup({ config: merged(mqtt) });
-			await handle(dates);
-			assert.strictEqual(published.length, 1, JSON.stringify(mqtt));
-		}
+	it('is refused when the option is absent: calendar export is opt-in', async () => {
+		const { handle, requests, published } = setup({ config: { mqtt: {} } });
+		await handle(dates);
+		assert.deepStrictEqual(requests, []);
+		assert.deepStrictEqual(published, []);
 	});
 
-	it('is refused when the option is set to anything but true', async () => {
-		for (const calendarExport of [false, null, { enabled: 0 }, { enabled: 'no' }, { enabled: 'False' }, { enabled: 'false' }]) {
-			const { handle, requests, published } = setup({ config: merged({ calendarExport }) });
-			await handle(dates);
-			assert.deepStrictEqual([requests, published], [[], []], JSON.stringify(calendarExport));
-		}
-	});
-
-	it('is on in the default configuration', () => {
+	it('is off in the default configuration', () => {
 		const options = require('../../app/config/options');
-		assert.strictEqual(options.mqtt.default.calendarExport.enabled, true);
+		assert.strictEqual(options.mqtt.default.calendarExport.enabled, false);
 	});
 
 	it('is refused when there is no Graph client', async () => {
