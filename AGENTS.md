@@ -70,6 +70,16 @@ Teams for Linux is an Electron-based desktop application that wraps the Microsof
 - Run `npm run generate-ipc-docs` after adding/modifying IPC channels
 - All IPC channels must be added to the allowlist in `app/security/ipcValidator.js`
 
+### MQTT and D-Bus Parity
+
+A new command or observed state field is offered on **both** MQTT and D-Bus:
+
+1. Declare it in `app/control/contract.js` and bind it on both (an MQTT action or topic, a D-Bus method or signal).
+2. Implement the action once in `app/control/`, so the two adapters share it.
+3. Run `npm run generate-control-docs`.
+
+The unit tests fail when one side is missing. If it belongs on one side only, put `only: 'mqtt' | 'dbus'` and a `why` on the entry. Planned work: `docs-site/docs/development/plan/automation-interfaces.md`.
+
 ### Error Handling
 - Robust error handling with try-catch in async functions
 - Graceful degradation with clear user feedback

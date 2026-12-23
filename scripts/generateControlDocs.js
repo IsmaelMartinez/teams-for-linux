@@ -199,6 +199,44 @@ function lintDbus(violations, fields) {
   }
 }
 
+const TRANSPORTS = { mqtt: "MQTT", dbus: "D-Bus" };
+
+// A feature is offered on both transports unless the contract says otherwise.
+function lintParity(violations, where, entry, on) {
+  const missing = Object.keys(TRANSPORTS).filter((transport) => !on[transport]);
+  if (entry.only === undefined) {
+    for (const transport of missing) {
+      violations.push(`${where} is not on ${TRANSPORTS[transport]}: add it there, or declare only and why`);
+    }
+    return;
+  }
+  // hasOwn, so that an inherited name such as "toString" is not taken as a transport.
+  const known = Object.hasOwn(TRANSPORTS, entry.only);
+  report(violations, where, [
+    [!known, 'needs only to be "mqtt" or "dbus"'],
+    [isBlank(entry.why), "declares only without saying why"],
+    [missing.length === 0, "is on both transports, so remove only and why"],
+    [known && !on[entry.only], "is not bound on the transport only names"],
+  ]);
+}
+
+function lintBothTransports(violations) {
+  const signals = Object.values(dbus.signals);
+  const methods = Object.values(dbus.methods);
+  for (const [id, command] of Object.entries(shared.commands)) {
+    lintParity(violations, `command "${id}"`, command, {
+      mqtt: mqtt.actions.some((action) => action.command === id),
+      dbus: methods.some((method) => method.command === id),
+    });
+  }
+  for (const entry of shared.state) {
+    lintParity(violations, `state "${entry.field}"`, entry, {
+      mqtt: mqtt.topics.some((topic) => topic.state?.includes(entry.field)),
+      dbus: signals.some((signal) => signal.state?.includes(entry.field)),
+    });
+  }
+}
+
 // Returns a list of completeness violations (empty when the contract is complete).
 function lintContract() {
   const violations = [];
@@ -206,6 +244,7 @@ function lintContract() {
   lintCommands(violations);
   lintMqtt(violations, fields);
   lintDbus(violations, fields);
+  lintBothTransports(violations);
   return violations;
 }
 

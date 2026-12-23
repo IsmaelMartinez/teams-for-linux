@@ -57,6 +57,40 @@ describe('contract completeness', () => {
 		assert.ok(lintWith(dbus.signals.InCallChanged, 'state', []).includes('D-Bus signal "InCallChanged" carries no state field'));
 	});
 
+	it('reports a feature that is on one transport without saying so', () => {
+		shared.commands.probe = { description: 'Probe.', args: [], effect: 'presence' };
+		try {
+			assert.ok(generator.lintContract().includes('command "probe" is not on MQTT: add it there, or declare only and why'));
+			assert.ok(generator.lintContract().includes('command "probe" is not on D-Bus: add it there, or declare only and why'));
+			mqtt.actions.push({ action: 'probe', command: 'probe' });
+			shared.commands.probe.only = 'mqtt';
+			assert.ok(generator.lintContract().includes('command "probe" declares only without saying why'));
+			shared.commands.probe.why = 'Only for this test.';
+			assert.deepEqual(generator.lintContract().filter((violation) => violation.includes('"probe"')), []);
+			shared.commands.probe.only = 'dbus';
+			assert.ok(generator.lintContract().includes('command "probe" is not bound on the transport only names'));
+			for (const only of ['both', 'toString', 'constructor']) {
+				shared.commands.probe.only = only;
+				assert.ok(generator.lintContract().includes('command "probe" needs only to be "mqtt" or "dbus"'), only);
+			}
+		} finally {
+			delete shared.commands.probe;
+			const index = mqtt.actions.findIndex(({ action }) => action === 'probe');
+			if (index >= 0) mqtt.actions.splice(index, 1);
+		}
+	});
+
+	it('reports an exemption that is no longer needed', () => {
+		const command = shared.commands.toggleMute;
+		Object.assign(command, { only: 'mqtt', why: 'Stale.' });
+		try {
+			assert.ok(generator.lintContract().includes('command "toggleMute" is on both transports, so remove only and why'));
+		} finally {
+			delete command.only;
+			delete command.why;
+		}
+	});
+
 	it('declares the state fields in the order of the snapshot', () => {
 		const service = new TeamsStateService({});
 		assert.deepEqual(shared.state.map(({ field }) => field), Object.keys(service.getState()));

@@ -24,6 +24,8 @@ The code reads it where it used to carry copies: the state and control services,
 
 The D-Bus interface descriptor in `app/dbus/controlService.js` stays hand-written and is pinned to the contract by a test instead of being derived from it. The descriptor is the wire format the bus clients depend on, and a derived one would let an edit to the contract change it without a reviewer reading the diff of the adapter.
 
+Both transports carry every command and state field (added 2026-12-22). An entry that belongs to one transport says so with `only` and `why`, and the generator's lint fails on an undeclared gap or a stale exemption. The gaps that existed when the rule was added are declared this way, so the list in the contract is the to-do list; see the [automation interfaces plan](../plan/automation-interfaces.md).
+
 ## Consequences
 
 ### Positive
