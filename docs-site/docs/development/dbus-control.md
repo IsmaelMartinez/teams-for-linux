@@ -68,7 +68,9 @@ There is no per-caller check. Once this is on, any program in your session can c
 
 Both dates are ISO 8601 dates or date-times, such as `2026-01-05` or `2026-01-05T00:00:00Z`, with the start before the end and at most 366 days between them, as for the MQTT [`get-calendar` command](../mqtt-integration.md#calendar-export-command).
 
-The reply is a JSON object with the events in its `value` array, the same [Graph data](../mqtt-integration.md#calendar-response-format) that MQTT publishes under `data`. It goes to the caller only, never out as a signal. There is no change notification, so call the method again when you need fresh data. The app waits up to 30 seconds for each page Microsoft Graph returns, which can be longer than your D-Bus client's own timeout.
+The reply is a JSON object with the events in its `value` array, the same [Graph data](../mqtt-integration.md#calendar-response-format) that MQTT publishes under `data`. It goes to the caller only, never out as a signal. There is no change notification, so call the method again when you need fresh data. If the range has more events than the app collects (50 pages), the reply keeps an `@odata.nextLink` to show it is incomplete. The app waits up to 30 seconds for each page Microsoft Graph returns, which can be longer than your D-Bus client's own timeout.
+
+With the built-in multi-account switcher, `GetCalendar` always reads the calendar of the first account (the one from before you added others), even while another profile is selected.
 
 A request that fails returns a D-Bus error with a general reason and no calendar data:
 
@@ -76,8 +78,9 @@ A request that fails returns a D-Bus error with a general reason and no calendar
 | --- | --- |
 | `org.freedesktop.DBus.Error.AccessDenied` | `dbusControl.calendarExport.enabled` is off |
 | `org.freedesktop.DBus.Error.InvalidArgs` | The dates are not valid, are in the wrong order or are too far apart |
-| `com.github.IsmaelMartinez.teams_for_linux.Control.Error.GraphUnavailable` | `graphApi.enabled` is off, Teams has not finished starting or signing in, or Microsoft Graph did not answer. Try again later |
+| `com.github.IsmaelMartinez.teams_for_linux.Control.Error.GraphUnavailable` | `graphApi.enabled` is off, Teams has not finished starting or signing in, or Microsoft Graph did not answer. Unless `graphApi.enabled` is off, try again later |
 | `com.github.IsmaelMartinez.teams_for_linux.Control.Error.GraphFailed` | Microsoft Graph refused the request; the message carries its error code or HTTP status |
+| `org.freedesktop.DBus.Error.Failed` | Unexpected error, or the service is stopping |
 
 ## Examples
 

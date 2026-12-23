@@ -6,6 +6,7 @@ const { EventEmitter } = require('node:events');
 
 const DBusControlService = require('../../app/dbus/controlService');
 const { CalendarExportError } = require('../../app/control/calendarExport');
+const TeamsControlService = require('../../app/control/teamsControlService');
 
 const DEFAULT_NAME = 'com.github.IsmaelMartinez.teams_for_linux';
 const OBJECT_PATH = '/com/github/IsmaelMartinez/teams_for_linux';
@@ -262,6 +263,18 @@ describe('DBusControlService', () => {
 		assert.equal(logs.warn.length, 4);
 		assert.ok(!JSON.stringify(logs).includes('SECRET'));
 		assert.ok(!JSON.stringify(logs).includes('2026-01'));
+	});
+
+	it('names the errors of the real control service', async () => {
+		const { bus, service } = fixture({ calendarExport: true });
+		let client = null;
+		service.control = new TeamsControlService({ getGraphApiClient: () => client });
+		service.start();
+		const { GetCalendar } = bus.exports[0].implementation;
+		await assert.rejects(GetCalendar('2026-02-30', '2026-03-05'), { dbusName: 'org.freedesktop.DBus.Error.InvalidArgs' });
+		await assert.rejects(GetCalendar('2026-01-05', '2026-01-06'), { dbusName: `${INTERFACE_NAME}.Error.GraphUnavailable` });
+		client = { getCalendarView: async () => ({ success: false, status: 403 }) };
+		await assert.rejects(GetCalendar('2026-01-05', '2026-01-06'), { dbusName: `${INTERFACE_NAME}.Error.GraphFailed` });
 	});
 
 	it('refuses GetCalendar after stop', async () => {

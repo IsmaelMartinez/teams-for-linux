@@ -30,6 +30,7 @@ describe('readCalendar', () => {
 			[{ getCalendarView: async () => { throw Object.assign(new Error(secret), { code: 'ECONNRESET' }); } }, 'unavailable', 'ECONNRESET'],
 			[graph({ success: false, status: 403, error: secret, data: { error: { code: 'ErrorAccessDenied', message: secret } } }), 'failed', 'ErrorAccessDenied'],
 			[graph({ success: false, status: 500, error: secret }), 'failed', 500],
+			[graph({ success: false, status: 400, data: { error: { code: `${secret}\nwith text` } } }), 'failed', 400],
 		]) {
 			await assert.rejects(readCalendar(client, range), (error) => {
 				assert.deepEqual([error.reason, error.code], [reason, code]);

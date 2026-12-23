@@ -57,6 +57,9 @@ function checkRange(startDate, endDate) {
 	}
 }
 
+// Graph's codes are short identifiers; any other text is not passed on.
+const GRAPH_CODE = /^[\w.-]{1,64}$/;
+
 const noAnswer = (code) => new CalendarExportError(
 	'unavailable', 'Microsoft Graph did not answer; Teams may still be signing in', code
 );
@@ -85,7 +88,7 @@ async function readCalendar(graphApiClient, { startDate, endDate }) {
 	if (result.success) return result;
 
 	const graphCode = result.data?.error?.code;
-	const code = typeof graphCode === 'string' ? graphCode : result.status;
+	const code = typeof graphCode === 'string' && GRAPH_CODE.test(graphCode) ? graphCode : result.status;
 	if (code === undefined) throw noAnswer('unknown');
 	throw new CalendarExportError('failed', `Microsoft Graph refused the request (${code})`, code);
 }

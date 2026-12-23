@@ -54,9 +54,9 @@ it('starts D-Bus and its state observers only for explicit Linux opt-in', () => 
 		const started = { state: 0, control: 0, bus: 0 };
 		const context = {
 			process: { platform }, config, teamsStateService: null, teamsControlService: null, dbusControlService: null,
-			getControlWebContents() {}, mainAppWindow: { performIncomingCallAction() {} },
+			graphApiClient: null, getControlWebContents() {}, mainAppWindow: { performIncomingCallAction() {} },
 			TeamsStateService: class { initialize() { started.state++; } },
-			TeamsControlService: class { constructor() { started.control++; } },
+			TeamsControlService: class { constructor(settings) { started.control++; this.settings = settings; } },
 			require: () => class {
 				constructor(control, settings) {
 					assert.equal(control, context.teamsControlService);
@@ -68,5 +68,10 @@ it('starts D-Bus and its state observers only for explicit Linux opt-in', () => 
 		};
 		vm.runInNewContext(`${source.slice(helperStart, helperEnd)}\ninitializeDbusControl();`, context);
 		assert.deepEqual(started, { state: expected, control: expected, bus: expected }, `${platform}: ${JSON.stringify(config)}`);
+		if (expected) {
+			// The Graph client is created after the service.
+			context.graphApiClient = {};
+			assert.equal(context.teamsControlService.settings.getGraphApiClient(), context.graphApiClient);
+		}
 	}
 });
