@@ -821,7 +821,7 @@ Mosquitto's [configuration reference](https://mosquitto.org/man/mosquitto-conf-5
 
 ### Multiple accounts
 
-MQTT is not profile-aware. The state topics report whichever profile's page last reported, and keyboard-shortcut commands go to the main window, not to the selected profile. `set-status` and `reset-status` are the exception: they change the presence of the selected profile. `accept-audio`, `accept-video` and `decline` act on the ringing call, whichever profile it is for. The [D-Bus service](development/dbus-control.md) follows the selected profile, except for `GetCalendar`, which always reads the calendar of the first account, as `get-calendar` does.
+MQTT is not profile-aware. The state topics report whichever profile's page last reported, and keyboard-shortcut commands go to the main window, not to the selected profile. `set-status` and `reset-status` are the exception: they change the presence of the selected profile. `accept-audio`, `accept-video` and `decline` act on the ringing call, whichever profile it is for, and accepting also makes that profile the selected one, without bringing the window forward. The [D-Bus service](development/dbus-control.md) follows the selected profile, except for `GetCalendar`, which always reads the calendar of the first account, as `get-calendar` does.
 
 ## How It Works
 

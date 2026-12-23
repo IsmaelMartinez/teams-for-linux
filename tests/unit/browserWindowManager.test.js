@@ -386,9 +386,7 @@ describe('BrowserWindowManager incoming call toast window', () => {
 
 	it('builds the toast, shows it on a ring and hides it when the ring ends', async () => {
 		toastCalls.length = 0;
-		const sent = [];
 		const manager = new BrowserWindowManager({ config: { incomingCalls: { toast: true } } });
-		manager.window = { webContents: { send: (...args) => sent.push(args) } };
 		manager.incomingCallToast = manager.createIncomingCallToast();
 		assert.ok(manager.incomingCallToast);
 
@@ -396,9 +394,38 @@ describe('BrowserWindowManager incoming call toast window', () => {
 		await manager.assignOnIncomingCallCreatedHandler()({ sender: {} }, data);
 		manager.handleOnIncomingCallEnded();
 		assert.deepEqual(toastCalls, [['show', data], ['hide']]);
+	});
+
+	it('sends a toast click to the account that is ringing, not to the root window', async () => {
+		const profileSent = [];
+		const rootSent = [];
+		const manager = new BrowserWindowManager({ config: { incomingCalls: { toast: true } } });
+		manager.window = { webContents: { isDestroyed: () => false, send: (...args) => rootSent.push(args) } };
+		manager.incomingCallToast = manager.createIncomingCallToast();
+
+		const sender = { isDestroyed: () => false, send: (...args) => profileSent.push(args) };
+		await manager.assignOnIncomingCallCreatedHandler()({ sender }, {});
+		manager.incomingCallToast.actionListener('DECLINE');
+		assert.deepEqual(profileSent, [['incoming-call-action', 'DECLINE']]);
+		assert.deepEqual(rootSent, []);
+	});
+
+	it('brings the ringing account to the front before it accepts, and not when it declines', async () => {
+		const steps = [];
+		const manager = new BrowserWindowManager({ config: { incomingCalls: { toast: true } } });
+		manager.incomingCallToast = manager.createIncomingCallToast();
+		manager.setProfileActivator?.((target, { focus }) => steps.push(['activate', target, focus]), () => steps.push(['show']));
+		const sender = { isDestroyed: () => false, send: (_channel, action) => steps.push([action]) };
+		await manager.assignOnIncomingCallCreatedHandler()({ sender }, {});
 
 		manager.incomingCallToast.actionListener('DECLINE');
-		assert.deepEqual(sent, [['incoming-call-action', 'DECLINE']]);
+		manager.incomingCallToast.actionListener('ACCEPT_AUDIO');
+		assert.deepEqual(steps, [['DECLINE'], ['activate', sender, true], ['show'], ['ACCEPT_AUDIO']]);
+
+		// A headset answering over D-Bus switches the account but does not raise the window.
+		steps.length = 0;
+		manager.performIncomingCallAction('ACCEPT_AUDIO');
+		assert.deepEqual(steps, [['activate', sender, false], ['ACCEPT_AUDIO']]);
 	});
 });
 

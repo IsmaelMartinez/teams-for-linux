@@ -216,7 +216,7 @@ class ProfileViewManager {
     this.#handlers = {
       add: (profile) => this.#onAdd(profile),
       update: () => this.#pushSwitcherState(),
-      switch: (profile) => this.#onSwitch(profile),
+      switch: (profile, options) => this.#onSwitch(profile, options),
       remove: (result) => this.#onRemove(result),
     };
     this.#profilesManager.on("add", this.#handlers.add);
@@ -523,8 +523,8 @@ class ProfileViewManager {
     this.#pushSwitcherState();
   }
 
-  #onSwitch(profile) {
-    this.#showActive(profile);
+  #onSwitch(profile, options) {
+    this.#showActive(profile, options);
     this.#pushSwitcherState();
   }
 
@@ -938,13 +938,16 @@ class ProfileViewManager {
     }
   }
 
-  #showActive(profile) {
+  #showActive(profile, { focus = true } = {}) {
+    // Focusing a webContents also raises a background or minimised window on
+    // X11. Without it the window's own focus event focuses the active view.
+    const takeFocus = focus || this.#window.isFocused();
     if (profile.partition === LEGACY_PARTITION) {
       // Profile 0 is the root window; just hide all overlays. The pill
       // stays put (it's not in #views) and is re-raised below.
       this.#hideAllOverlays();
       this.#raiseChrome();
-      this.#window.webContents.focus();
+      if (takeFocus) this.#window.webContents.focus();
       this.#setTitleOverride(null);
       return;
     }
@@ -965,7 +968,7 @@ class ProfileViewManager {
     this.#window.contentView.addChildView(view);
     // Re-raise the pill so it stays above the active content.
     this.#raiseChrome();
-    view.webContents.focus();
+    if (takeFocus) view.webContents.focus();
     this.#setTitleOverride(view.webContents.getTitle());
   }
 

@@ -81,7 +81,7 @@ class ProfilesManager {
 
   // In-process subscription for main-side consumers (ProfileViewManager,
   // menu builder). Events: "add" (Profile), "update" (Profile),
-  // "switch" (Profile), "remove" ({ removedId, activeId }).
+  // "switch" (Profile, { focus }), "remove" ({ removedId, activeId }).
   on(event, handler) {
     this.#emitter.on(event, handler);
   }
@@ -130,7 +130,8 @@ class ProfilesManager {
     );
   }
 
-  switch(id) {
+  /** `focus: false` changes the profile without bringing the window forward. */
+  switch(id, { focus = true } = {}) {
     const state = this.#read();
     const profile = state.list.find((p) => p.id === id);
     if (!profile) {
@@ -138,7 +139,7 @@ class ProfilesManager {
     }
     state.activeId = id;
     this.#write(state);
-    this.#emitter.emit("switch", profile);
+    this.#emitter.emit("switch", profile, { focus });
     return profile;
   }
 

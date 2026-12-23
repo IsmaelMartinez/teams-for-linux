@@ -18,9 +18,10 @@ function setup({ owners = {}, activeId = 'p-0', switchThrows = false } = {}) {
   const switches = [];
   const profilesManager = {
     getActive: () => ({ id: activeId }),
-    switch(id) {
+    switch(id, options) {
       if (switchThrows) throw new Error('profile vanished');
       switches.push(id);
+      if (options) switches.push(options);
       activeId = id;
       return { id };
     },
@@ -34,6 +35,12 @@ describe('createProfileActivator', () => {
     const { activate, switches } = setup({ owners: { 5: 'p-work' } });
     assert.strictEqual(activate(wc(5)), true);
     assert.deepStrictEqual(switches, ['p-work']);
+  });
+
+  it('passes on that the switch must not take focus', () => {
+    const { activate, switches } = setup({ owners: { 5: 'p-work' } });
+    assert.strictEqual(activate(wc(5), { focus: false }), true);
+    assert.deepStrictEqual(switches, ['p-work', { focus: false }]);
   });
 
   it('does nothing when that profile is already active', () => {

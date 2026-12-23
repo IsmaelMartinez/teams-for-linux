@@ -151,6 +151,18 @@ describe('ProfilesManager pin cap', () => {
 
 // Phase 2 foundation: SenderProfileMap resolves the root window through this
 // accessor, so it must be null before bootstrap and the Profile 0 record after.
+describe('ProfilesManager switch', () => {
+  it('tells its listeners whether the switch may take focus, which it does by default', () => {
+    const pm = new ProfilesManager(makeStore());
+    const p = pm.add({ name: 'Work' });
+    const seen = [];
+    pm.on('switch', (profile, options) => seen.push([profile.id, options]));
+    pm.switch(p.id);
+    pm.switch(p.id, { focus: false });
+    assert.deepStrictEqual(seen, [[p.id, { focus: true }], [p.id, { focus: false }]]);
+  });
+});
+
 describe('ProfilesManager getLegacyProfile', () => {
   it('returns null before the legacy profile is bootstrapped', () => {
     const pm = new ProfilesManager(makeStore());

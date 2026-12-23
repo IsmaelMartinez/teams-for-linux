@@ -34,6 +34,8 @@ class BrowserWindowManager {
   // report is applied, and switching accounts applies the new one's.
   #overlayReports = new Map();
   #wakeLockHolders = new Set();
+  #activateProfile = null;
+  #restoreWindow = null;
   #incomingCall = null;
 
   constructor(properties) {
@@ -99,7 +101,7 @@ class BrowserWindowManager {
   createIncomingCallToast() {
     if (!this.config.incomingCalls?.toast) return null;
     return new IncomingCallToast((action) => {
-      this.window.webContents.send("incoming-call-action", action);
+      this.performIncomingCallAction(action, { showWindow: true });
     });
   }
 
@@ -401,11 +403,29 @@ class BrowserWindowManager {
     return async (e) => this.#endIncomingCall(e?.sender);
   }
 
-  performIncomingCallAction(action) {
+  /**
+   * Multi-account: how to bring the ringing profile to the front when its call
+   * is accepted. Must not throw (see `createProfileActivator`).
+   * @param {(webContents: Electron.WebContents, options: {focus: boolean}) => boolean} activate
+   * @param {() => void} restoreWindow shows the window when it is minimised or
+   *   in the tray. Only for a click on the toast: a headset or an automation
+   *   that answers over D-Bus or MQTT has not asked for a window.
+   */
+  setProfileActivator(activate, restoreWindow) {
+    this.#activateProfile = activate;
+    this.#restoreWindow = restoreWindow;
+  }
+
+  performIncomingCallAction(action, { showWindow = false } = {}) {
     if (!["ACCEPT_AUDIO", "ACCEPT_VIDEO", "DECLINE"].includes(action) || !this.#incomingCall) return false;
     try {
       const target = this.#incomingCall.sender ?? this.window?.webContents;
       if (!target || target.isDestroyed()) return false;
+      // The call opens in the view that rings, which may be hidden behind another profile.
+      if (action !== "DECLINE") {
+        this.#activateProfile?.(target, { focus: showWindow });
+        if (showWindow) this.#restoreWindow?.();
+      }
       target.send("incoming-call-action", action);
       return true;
     } catch (error) {

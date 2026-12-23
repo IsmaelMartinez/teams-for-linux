@@ -193,17 +193,17 @@ function fakeProfilesManager(profiles) {
       (handlers[event] ||= []).push(handler);
     },
     off() {},
-    emit(event, payload) {
-      for (const h of handlers[event] || []) h(payload);
+    emit(event, ...args) {
+      for (const h of handlers[event] || []) h(...args);
     },
     list: () => profiles,
     activeId: profiles[0]?.id ?? null,
     getActive() {
       return profiles.find((p) => p.id === this.activeId) ?? null;
     },
-    switch(id) {
+    switch(id, options) {
       this.activeId = id;
-      this.emit('switch', profiles.find((p) => p.id === id));
+      this.emit('switch', profiles.find((p) => p.id === id), options);
     },
     getLegacyProfile: () =>
       profiles.find((p) => p.partition === LEGACY.partition) ?? null,
@@ -718,6 +718,24 @@ describe('ProfileViewManager keeps profile views attached (#3057)', () => {
     pm.switch('profile-a');
     assert.strictEqual(viewA.visible, true);
     assert.deepStrictEqual(win.contentView.removed, []);
+  });
+
+  it('switches without taking focus when asked to, unless the window already has it', () => {
+    const { win, pm } = build([LEGACY, PROFILE_A, PROFILE_B]);
+    const viewB = createdViews[1];
+    const focused = () => (viewB.webContents.focusCalls || 0) + (win.webContents.focusCalls || 0);
+
+    win.focused = false;
+    const before = focused();
+    pm.switch('profile-b', { focus: false });
+    assert.strictEqual(viewB.visible, true);
+    pm.switch('profile-0', { focus: false });
+    assert.strictEqual(viewB.visible, false);
+    assert.strictEqual(focused(), before);
+
+    win.focused = true;
+    pm.switch('profile-b', { focus: false });
+    assert.strictEqual(focused(), before + 1);
   });
 
   it('focuses the active view when its page loads, but not a background one', () => {
