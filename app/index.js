@@ -743,11 +743,14 @@ function initializeDbusControl() {
     getShortcutWebContents: getControlWebContents,
     performIncomingCallAction: (action) => mainAppWindow.performIncomingCallAction(action),
     stateService: teamsStateService,
+    // Created after this service, so it is looked up per call.
+    getGraphApiClient: () => graphApiClient,
   });
   try {
     const DBusControlService = require("./dbus/controlService");
     dbusControlService = new DBusControlService(teamsControlService, {
       busName: config.dbusControl.busName,
+      calendarExport: config.dbusControl.calendarExport?.enabled,
     });
     dbusControlService.start();
   } catch (error) {

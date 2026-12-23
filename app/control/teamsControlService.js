@@ -1,6 +1,7 @@
 const { sendKeyboardEventToWindow } = require("../globalShortcuts");
 const { EventEmitter } = require("node:events");
 const { shared } = require("./contract");
+const { readCalendar } = require("./calendarExport");
 
 const SHORTCUTS = shared.shortcuts;
 
@@ -19,11 +20,12 @@ const PRESENCE_RESOURCE = "https://presence.teams.microsoft.com";
 const FORCE_AVAILABILITY_URL = `${PRESENCE_RESOURCE}/v1/me/forceavailability/`;
 
 class TeamsControlService extends EventEmitter {
-  constructor({ getShortcutWebContents, performIncomingCallAction, stateService = null }) {
+  constructor({ getShortcutWebContents, performIncomingCallAction, stateService = null, getGraphApiClient = () => null }) {
     super();
     this.getShortcutWebContents = getShortcutWebContents;
     this.performIncomingCallAction = performIncomingCallAction;
     this.stateService = stateService;
+    this.getGraphApiClient = getGraphApiClient;
     this.onStateChanged = () => this.emit("state-changed", this.getState());
     this.stateService?.on("state-changed", this.onStateChanged);
   }
@@ -114,6 +116,18 @@ class TeamsControlService extends EventEmitter {
    */
   resetStatus() {
     return this.#putForceAvailability(null);
+  }
+
+  /**
+   * Read the calendar events between two dates from Microsoft Graph. The
+   * adapter checks its own opt-in before calling this.
+   *
+   * @returns {Promise<object>} The Graph calendarView response.
+   * @throws {CalendarExportError}
+   */
+  async getCalendar(startDate, endDate) {
+    const { data } = await readCalendar(this.getGraphApiClient(), { startDate, endDate });
+    return data;
   }
 
   #putForceAvailability(presence) {

@@ -44,7 +44,7 @@ A command is an action another program can ask for. The MQTT action and D-Bus me
 | `setStatus`: Set your Teams presence. offline can be set but is never observed. | `status` (string, required) | Changes your presence | `set-status` | `SetStatus(s status) -> b` |
 | `resetStatus`: Clear a presence set with setStatus, so Teams shows the status it works out itself. | none | Changes your presence | `reset-status` | `ResetStatus() -> b` |
 | `getState`: Return the observed state as one JSON object. | none | Returns observed state | not available | `GetState() -> s` |
-| `getCalendar`: Publish your calendar events between two dates. Needs the Graph API integration and mqtt.calendarExport.enabled. | `startDate` (string, required), `endDate` (string, required) | Exports calendar events | `get-calendar` | not available |
+| `getCalendar`: Export your calendar events between two dates: MQTT publishes them to a topic, D-Bus returns them to the caller. Needs graphApi.enabled and the calendarExport.enabled option of the transport. | `startDate` (string, required), `endDate` (string, required) | Exports calendar events | `get-calendar` | `GetCalendar(s startDate, s endDate) -> s` |
 
 Neither transport reports whether Teams carried an action out: D-Bus methods return whether it was dispatched, and MQTT sends no reply.
 
@@ -138,6 +138,7 @@ Signatures are D-Bus type signatures (`b` boolean, `s` string, `i` int32). A met
 | `SetStatus` | `SetStatus(s status) -> b` | `setStatus` |
 | `ResetStatus` | `ResetStatus() -> b` | `resetStatus` |
 | `GetState` | `GetState() -> s` | `getState` |
+| `GetCalendar` | `GetCalendar(s startDate, s endDate) -> s` | `getCalendar` |
 
 ### Signals
 

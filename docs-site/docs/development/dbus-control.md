@@ -21,8 +21,9 @@ The generated [automation contract reference](../automation-contract-generated.m
 | `SetStatus` | `(s status) -> b` | Set the selected profile's Teams status. Accepted values are `available`, `busy`, `do_not_disturb`, `away`, `be_right_back`, and `offline`. |
 | `ResetStatus` | `() -> b` | Clear a forced status on the selected profile. |
 | `GetState` | `() -> s` | Current JSON state snapshot |
+| `GetCalendar` | `(s startDate, s endDate) -> s` | Your calendar events between two dates, as JSON. Needs its own opt-in, see [Calendar events](#calendar-events) |
 
-`true` means dispatch, not acknowledgement from Teams. Incoming-call actions target the latest ringing renderer; shortcuts, `SetStatus`, and `ResetStatus` target the selected profile and fail closed if its renderer is unavailable. `SetStatus` and `ResetStatus` obtain an in-memory token for Teams' own presence service in the selected renderer, then use its `forceavailability` endpoint; the token is never returned by D-Bus or persisted by Teams for Linux. `ResetStatus` sends that request with an empty body, which is how the Teams web client clears a forced status. That endpoint is undocumented and not part of Microsoft Graph: the current Teams web client still uses it, but it is region-routed and Microsoft may change or restrict it without notice. There is intentionally no arbitrary shortcut method or calendar/Graph API in this first version. Thus only named commands can request fixed actions.
+A `true` reply means dispatch, not acknowledgement from Teams. Incoming-call actions target the latest ringing renderer; shortcuts, `SetStatus`, and `ResetStatus` target the selected profile and fail closed if its renderer is unavailable. `SetStatus` and `ResetStatus` obtain an in-memory token for Teams' own presence service in the selected renderer, then use its `forceavailability` endpoint; the token is never returned by D-Bus or persisted by Teams for Linux. `ResetStatus` sends that request with an empty body, which is how the Teams web client clears a forced status. That endpoint is undocumented and not part of Microsoft Graph: the current Teams web client still uses it, but it is region-routed and Microsoft may change or restrict it without notice. There is intentionally no arbitrary shortcut method, so only named commands can request fixed actions.
 
 ## Signals and state
 
@@ -57,6 +58,30 @@ What it covers, and what it does not:
 
 Names are personal data. They are never logged, and every client on your session bus can read them, so only enable this for local tools you trust, such as a meeting note taker that labels transcript lines with the speaker.
 
+## Calendar events
+
+`GetCalendar` returns your calendar events between two dates. It is off by default: set `dbusControl.calendarExport.enabled` to `true`, together with `dbusControl.enabled` and `graphApi.enabled`, and restart.
+
+:::warning Every process on your session bus can read your calendar
+There is no per-caller check. Once this is on, any program in your session can call the method. The events include subjects, organiser and attendee names and addresses, body previews and meeting join links.
+:::
+
+Both dates are ISO 8601 dates or date-times, such as `2026-01-05` or `2026-01-05T00:00:00Z`, with the start before the end and at most 366 days between them, as for the MQTT [`get-calendar` command](../mqtt-integration.md#calendar-export-command).
+
+The reply is a JSON object with the events in its `value` array, the same [Graph data](../mqtt-integration.md#calendar-response-format) that MQTT publishes under `data`. It goes to the caller only, never out as a signal. There is no change notification, so call the method again when you need fresh data. If the range has more events than the app collects (50 pages), the reply keeps an `@odata.nextLink` to show it is incomplete. The app waits up to 30 seconds for each page Microsoft Graph returns, which can be longer than your D-Bus client's own timeout.
+
+With the built-in multi-account switcher, `GetCalendar` always reads the calendar of the first account (the one from before you added others), even while another profile is selected.
+
+A request that fails returns a D-Bus error with a general reason and no calendar data:
+
+| Error | Meaning |
+| --- | --- |
+| `org.freedesktop.DBus.Error.AccessDenied` | `dbusControl.calendarExport.enabled` is off |
+| `org.freedesktop.DBus.Error.InvalidArgs` | The dates are not valid, are in the wrong order or are too far apart |
+| `com.github.IsmaelMartinez.teams_for_linux.Control.Error.GraphUnavailable` | `graphApi.enabled` is off, Teams has not finished starting or signing in, or Microsoft Graph did not answer. Unless `graphApi.enabled` is off, try again later |
+| `com.github.IsmaelMartinez.teams_for_linux.Control.Error.GraphFailed` | Microsoft Graph refused the request; the message carries its error code or HTTP status |
+| `org.freedesktop.DBus.Error.Failed` | Unexpected error, or the service is stopping |
+
 ## Examples
 
 Run in the same logged-in user session (no `sudo`):
@@ -73,6 +98,8 @@ busctl --user call "$BUS" "$OBJ_PATH" "$IFACE" SetStatus s busy
 busctl --user call "$BUS" "$OBJ_PATH" "$IFACE" ResetStatus
 busctl --user call "$BUS" "$OBJ_PATH" "$IFACE" Mute b false
 busctl --user call "$BUS" "$OBJ_PATH" "$IFACE" Unmute b false
+# with dbusControl.calendarExport.enabled and graphApi.enabled
+busctl --user call "$BUS" "$OBJ_PATH" "$IFACE" GetCalendar ss 2026-01-05 2026-01-10
 busctl --user monitor "$BUS"
 # with dbusControl.callParticipants: names and speaking flags as they change
 dbus-monitor --session "type='signal',interface='$IFACE',member='CallParticipantsChanged'"

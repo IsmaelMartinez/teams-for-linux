@@ -721,7 +721,7 @@
             },
             {
               "title": "get-calendar",
-              "description": "Publish your calendar events between two dates. Needs the Graph API integration and mqtt.calendarExport.enabled.",
+              "description": "Export your calendar events between two dates: MQTT publishes them to a topic, D-Bus returns them to the caller. Needs graphApi.enabled and the calendarExport.enabled option of the transport.",
               "type": "object",
               "required": [
                 "action",

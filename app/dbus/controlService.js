@@ -24,6 +24,7 @@ const INTERFACE = {
     SetStatus: ["s", "b"],
     ResetStatus: ["", "b"],
     GetState: ["", "s"],
+    GetCalendar: ["ss", "s"],
   },
   signals: {
     StateChanged: ["s", "stateJson"],
@@ -44,6 +45,18 @@ const INTERFACE = {
   properties: {},
 };
 
+// CalendarExportError reason to D-Bus error name.
+const CALENDAR_ERRORS = {
+  "invalid-range": "org.freedesktop.DBus.Error.InvalidArgs",
+  unavailable: `${INTERFACE_NAME}.Error.GraphUnavailable`,
+  failed: `${INTERFACE_NAME}.Error.GraphFailed`,
+};
+
+// dbus-native answers a rejected method call with an error of this name.
+function dbusError(dbusName, message) {
+  return Object.assign(new Error(message), { dbusName });
+}
+
 const STATE_SIGNALS = [
   ["inCall", "InCallChanged"],
   ["incomingCall", "IncomingCallChanged"],
@@ -58,6 +71,7 @@ class DBusControlService {
   constructor(control, {
     dbus,
     busName,
+    calendarExport = false,
     env = process.env,
     platform = process.platform,
     logger = console,
@@ -68,6 +82,7 @@ class DBusControlService {
     this.busName = busName == null || busName === ""
       ? env.FLATPAK_ID || DEFAULT_BUS_NAME
       : busName;
+    this.calendarExport = calendarExport === true;
     this.platform = platform;
     this.logger = logger;
     this.startupTimeout = startupTimeout;
@@ -133,6 +148,7 @@ class DBusControlService {
             SetStatus: (status) => this.dispatch(bus, "setStatus", status),
             ResetStatus: () => this.dispatch(bus, "resetStatus"),
             GetState: () => this.getState(bus),
+            GetCalendar: (startDate, endDate) => this.getCalendar(bus, startDate, endDate),
           }));
           bus.exportInterface(implementation, OBJECT_PATH, INTERFACE);
           this.active = true;
@@ -166,6 +182,28 @@ class DBusControlService {
       return JSON.stringify(this.control.getState());
     } catch {
       return JSON.stringify({ error: "State unavailable" });
+    }
+  }
+
+  // Unlike the other methods this one fails with a D-Bus error, so the caller
+  // learns why. Neither the dates nor any calendar data are logged.
+  async getCalendar(bus, startDate, endDate) {
+    if (this.bus !== bus || !this.active) {
+      throw dbusError("org.freedesktop.DBus.Error.Failed", "Service stopped");
+    }
+    if (!this.calendarExport) {
+      this.logger.warn("[DBUS_CONTROL] GetCalendar refused: set dbusControl.calendarExport.enabled to true to allow it");
+      throw dbusError("org.freedesktop.DBus.Error.AccessDenied", "dbusControl.calendarExport.enabled is off");
+    }
+    try {
+      return JSON.stringify(await this.control.getCalendar(startDate, endDate));
+    } catch (error) {
+      this.logger.warn("[DBUS_CONTROL] GetCalendar failed", { reason: error.reason ?? "unknown", code: error.code });
+      const known = Object.hasOwn(CALENDAR_ERRORS, error.reason);
+      throw dbusError(
+        known ? CALENDAR_ERRORS[error.reason] : "org.freedesktop.DBus.Error.Failed",
+        known ? error.message : "Calendar request failed",
+      );
     }
   }
 

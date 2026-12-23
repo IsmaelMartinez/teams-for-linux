@@ -155,7 +155,7 @@ describe('D-Bus binding', () => {
 		}
 	});
 
-	it('dispatches every method to the command the contract names', () => {
+	it('dispatches every method to the command the contract names', async () => {
 		const calls = [];
 		const control = new EventEmitter();
 		control.getState = () => ({ presenceStatus: 'busy' });
@@ -169,17 +169,17 @@ describe('D-Bus binding', () => {
 			exportInterface: (exported) => { implementation = exported; },
 		};
 		const logger = { info() {}, warn() {} };
-		const service = new DBusControlService(control, { dbus: { sessionBus: () => bus }, platform: 'linux', env: {}, logger });
+		const service = new DBusControlService(control, { dbus: { sessionBus: () => bus }, platform: 'linux', env: {}, logger, calendarExport: true });
 		service.start();
 		try {
 			for (const [name, method] of Object.entries(dbus.methods)) {
 				calls.length = 0;
 				const args = [...method.in].map((type) => (type === 'b' ? true : 'busy'));
-				const result = implementation[name](...args);
+				const result = await implementation[name](...args);
 				if (method.command === 'getState') {
 					assert.equal(result, JSON.stringify({ presenceStatus: 'busy' }), name);
 				} else {
-					assert.equal(result, true, name);
+					assert.equal(result, method.out === 's' ? 'true' : true, name);
 					assert.deepEqual(calls, [[method.command, ...args]], name);
 				}
 			}

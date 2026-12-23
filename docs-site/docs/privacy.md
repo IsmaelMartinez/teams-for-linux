@@ -70,6 +70,8 @@ The following features are **optional and disabled by default**. When you enable
   - If you also enable [`mqtt.incomingCallCaller`](mqtt-integration.md#incoming-call-caller) (off by default), the name, phone number and call queue of whoever is calling you are published to that broker while the call rings, and are available on the D-Bus service if you enable it.
 - **[Custom call backgrounds](custom-backgrounds.md)** — loads background images from a URL that **you** provide.
 
+The optional [D-Bus service](development/dbus-control.md) (Linux, off by default) answers programs in your own desktop session, not over the network. With the Graph API integration and `dbusControl.calendarExport.enabled` also turned on, any program in that session can ask it for your calendar events, which the application then reads from Microsoft Graph and returns to that program only.
+
 The application does **not** transmit information to any infrastructure managed by the maintainer.
 
 ## 6. Local data storage

@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 
 const DBusControlService = require('../../app/dbus/controlService');
+const { CalendarExportError } = require('../../app/control/calendarExport');
+const TeamsControlService = require('../../app/control/teamsControlService');
 
 const DEFAULT_NAME = 'com.github.IsmaelMartinez.teams_for_linux';
 const OBJECT_PATH = '/com/github/IsmaelMartinez/teams_for_linux';
@@ -57,7 +59,7 @@ function fixture(options = {}) {
 	const logs = { info: [], warn: [] };
 	const logger = {
 		info: (message) => logs.info.push(message),
-		warn: (message) => logs.warn.push(message),
+		warn: (...args) => logs.warn.push(args.length === 1 ? args[0] : args),
 	};
 	const calls = [];
 	const control = new EventEmitter();
@@ -77,6 +79,7 @@ function fixture(options = {}) {
 	const service = new DBusControlService(control, {
 		dbus,
 		busName: options.busName,
+		calendarExport: options.calendarExport,
 		env: options.env || {},
 		platform: options.platform || 'linux',
 		logger,
@@ -104,6 +107,7 @@ describe('DBusControlService', () => {
 				SetStatus: ['s', 'b'],
 				ResetStatus: ['', 'b'],
 				GetState: ['', 's'],
+				GetCalendar: ['ss', 's'],
 			},
 			signals: {
 				StateChanged: ['s', 'stateJson'], PresenceChanged: ['si', 'status', 'statusCode'],
@@ -222,14 +226,70 @@ describe('DBusControlService', () => {
 		assert.deepEqual(JSON.parse(api.GetState()), { error: 'State unavailable' });
 	});
 
-	it('omits arbitrary shortcut and calendar APIs and ignores their former environment setting', () => {
+	it('returns the calendar as JSON to the caller only', async () => {
+		const { bus, service } = fixture({ calendarExport: true });
+		const requests = [];
+		service.control.getCalendar = async (...args) => { requests.push(args); return { value: [{ subject: 'Planning' }] }; };
+		service.start();
+		// dbus-native appends the message to the arguments.
+		const reply = await bus.exports[0].implementation.GetCalendar('2026-01-05', '2026-01-06', { sender: ':1.42' });
+		assert.deepEqual(JSON.parse(reply), { value: [{ subject: 'Planning' }] });
+		assert.deepEqual(requests, [['2026-01-05', '2026-01-06']]);
+		assert.deepEqual(bus.sentSignals, []);
+	});
+
+	it('refuses GetCalendar without the opt-in, before asking for anything', async () => {
+		for (const calendarExport of [undefined, false, 'true']) {
+			const { bus, service } = fixture({ calendarExport });
+			service.control.getCalendar = () => assert.fail('must not be called');
+			service.start();
+			await assert.rejects(bus.exports[0].implementation.GetCalendar('2026-01-05', '2026-01-06'), {
+				dbusName: 'org.freedesktop.DBus.Error.AccessDenied', message: 'dbusControl.calendarExport.enabled is off',
+			});
+		}
+	});
+
+	it('answers a failed GetCalendar with a named error, and never with an unknown message', async () => {
+		const { bus, logs, service } = fixture({ calendarExport: true }); service.start();
+		for (const [error, dbusName, message] of [
+			[new CalendarExportError('invalid-range', 'bad dates'), 'org.freedesktop.DBus.Error.InvalidArgs', 'bad dates'],
+			[new CalendarExportError('unavailable', 'no answer', 'unknown'), `${INTERFACE_NAME}.Error.GraphUnavailable`, 'no answer'],
+			[new CalendarExportError('failed', 'refused', 403), `${INTERFACE_NAME}.Error.GraphFailed`, 'refused'],
+			[new Error('SECRET'), 'org.freedesktop.DBus.Error.Failed', 'Calendar request failed'],
+		]) {
+			service.control.getCalendar = async () => { throw error; };
+			await assert.rejects(bus.exports[0].implementation.GetCalendar('2026-01-05', '2026-01-06'), { dbusName, message });
+		}
+		assert.equal(logs.warn.length, 4);
+		assert.ok(!JSON.stringify(logs).includes('SECRET'));
+		assert.ok(!JSON.stringify(logs).includes('2026-01'));
+	});
+
+	it('names the errors of the real control service', async () => {
+		const { bus, service } = fixture({ calendarExport: true });
+		let client = null;
+		service.control = new TeamsControlService({ getGraphApiClient: () => client });
+		service.start();
+		const { GetCalendar } = bus.exports[0].implementation;
+		await assert.rejects(GetCalendar('2026-02-30', '2026-03-05'), { dbusName: 'org.freedesktop.DBus.Error.InvalidArgs' });
+		await assert.rejects(GetCalendar('2026-01-05', '2026-01-06'), { dbusName: `${INTERFACE_NAME}.Error.GraphUnavailable` });
+		client = { getCalendarView: async () => ({ success: false, status: 403 }) };
+		await assert.rejects(GetCalendar('2026-01-05', '2026-01-06'), { dbusName: `${INTERFACE_NAME}.Error.GraphFailed` });
+	});
+
+	it('refuses GetCalendar after stop', async () => {
+		const { bus, service } = fixture({ calendarExport: true }); service.start();
+		service.control.getCalendar = () => assert.fail('must not be called');
+		service.stop();
+		await assert.rejects(bus.exports[0].implementation.GetCalendar('2026-01-05', '2026-01-06'), { message: 'Service stopped' });
+	});
+
+	it('omits an arbitrary shortcut API and a calendar signal, and ignores the former environment setting', () => {
 		const { bus, service } = fixture({ env: { TEAMS_FOR_LINUX_DBUS_CALENDAR_ALLOWED_SENDERS: ':1.42' } });
 		service.start();
 		const { descriptor, implementation } = bus.exports[0];
-		for (const method of ['SendShortcut', 'GetCalendar']) {
-			assert.equal(Object.hasOwn(descriptor.methods, method), false);
-			assert.equal(Object.hasOwn(implementation, method), false);
-		}
+		assert.equal(Object.hasOwn(descriptor.methods, 'SendShortcut'), false);
+		assert.equal(Object.hasOwn(implementation, 'SendShortcut'), false);
 		assert.equal(Object.hasOwn(descriptor.signals, 'CalendarReceived'), false);
 		assert.equal(service.calendarAllowedSenders, undefined);
 		service.stop();

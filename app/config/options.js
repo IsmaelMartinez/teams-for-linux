@@ -29,7 +29,7 @@ const defaults = require("./defaults");
 
 module.exports = {
       dbusControl: {
-        default: { enabled: false, busName: "", callParticipants: false },
+        default: { enabled: false, busName: "", callParticipants: false, calendarExport: { enabled: false } },
         describe: "Opt-in Linux user session D-Bus control and observed Teams state. Requires restart.",
         type: "object",
         fields: {
@@ -44,6 +44,10 @@ module.exports = {
           callParticipants: {
             type: "boolean",
             describe: "Also publish the names of remote call participants on the stage and who is speaking (CallParticipantsChanged). Names are visible to every process on your session bus. Reads Teams call markup, which can change without notice (experimental).",
+          },
+          "calendarExport.enabled": {
+            type: "boolean",
+            describe: "Let the GetCalendar method return your calendar events. Off by default, because every process on your session bus can then read your calendar; also needs dbusControl.enabled and graphApi.enabled.",
           },
         },
         applyMode: "restart",
@@ -760,13 +764,13 @@ module.exports = {
         default: {
           enabled: false,
         },
-        describe: "Microsoft Graph API integration, used by Quick Chat (contact search and sending messages) and by the MQTT get-calendar command, which publishes your calendar events to the broker once mqtt.calendarExport.enabled is on.",
+        describe: "Microsoft Graph API integration, used by Quick Chat (contact search and sending messages) and to export your calendar events: with the MQTT get-calendar command once mqtt.calendarExport.enabled is on, and with the D-Bus GetCalendar method once dbusControl.calendarExport.enabled is on.",
         type: "object",
         fields: {
           "enabled": {
             type: "boolean",
             describe:
-              "Enable the Microsoft Graph API integration used by Quick Chat and by the MQTT get-calendar command (calendar events are published to the broker once mqtt.calendarExport.enabled is on).",
+              "Enable the Microsoft Graph API integration used by Quick Chat, by the MQTT get-calendar command (once mqtt.calendarExport.enabled is on) and by the D-Bus GetCalendar method (once dbusControl.calendarExport.enabled is on).",
           },
         },
         applyMode: "restart",

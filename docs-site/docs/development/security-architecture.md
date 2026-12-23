@@ -183,7 +183,7 @@ For the unconfined packages, `firejail`, `bubblewrap` or an AppArmor or SELinux 
 
 Some opt-in features let other software on the machine, or on the network, drive the application. They are off by default and worth understanding before enabling:
 
-- **D-Bus control** (`dbusControl.enabled`, Linux): the service lives on the session bus with no per-caller access control, so any process in the user's session can call its methods (answer or decline a call, mute, leave, set presence) and read its signals (presence, call state, and the caller's identity when that is opted in). See [ADR-033](adr/033-dbus-control-api.md)
+- **D-Bus control** (`dbusControl.enabled`, Linux): the service lives on the session bus with no per-caller access control, so any process in the user's session can call its methods (answer or decline a call, mute, leave, set presence and, when `dbusControl.calendarExport.enabled` and `graphApi.enabled` are on, read your calendar) and read its signals (presence, call state, and the caller's identity when that is opted in). See [ADR-033](adr/033-dbus-control-api.md)
 - **MQTT** (`mqtt.enabled`): anyone who can publish to the command topic can toggle the microphone, camera and raised hand, answer (also with video), decline or leave a call, change your presence and, when the Graph API integration is enabled, request calendar data, which is then published to the broker. A `mqtt://` broker URL is cleartext, so use `mqtts://` for anything beyond localhost
 - **Configured commands**: `auth.basic.passwordCommand`, `auth.webLogin.passwordCommand`, `incomingCalls.command` and `urlHandling.defaultHandler` run with the user's permissions
 
