@@ -244,16 +244,14 @@ class ProfilesManager {
     // never reach the settings file.
     const next = { ...state.list[idx] };
     const p = patch || {};
-    const explicitInitials =
-      typeof p.avatarInitials === "string" && p.avatarInitials;
     if (Object.hasOwn(p, "name")) {
+      const initialsFollowName =
+        next.avatarInitials === deriveInitials(next.name);
       this.#applyName(next, p.name);
-      // Keep avatar initials in sync with the name on rename unless the caller
-      // explicitly supplies initials. The Manage dialog renames name-only, so
-      // without this a profile created/bootstrapped under one name keeps stale
-      // initials after a rename (e.g. "My account"/MA renamed to "PFM" stayed
-      // "MA"). Explicit initials (Add dialog) still win via the block below.
-      if (!explicitInitials) {
+      // The Manage dialog renames name-only, so derived initials must follow the
+      // name, while initials the user chose in the Add dialog must survive.
+      // Initials supplied in the patch still win via the block below.
+      if (initialsFollowName) {
         next.avatarInitials = deriveInitials(next.name);
       }
     }
