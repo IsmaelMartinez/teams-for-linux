@@ -73,6 +73,31 @@ describe('ProfilesManager url validation', () => {
   });
 });
 
+describe('ProfilesManager initials on rename', () => {
+  it('keeps custom initials on a name-only update', () => {
+    const pm = new ProfilesManager(makeStore());
+    const p = pm.add({ name: 'Work', avatarInitials: 'XY' });
+    assert.strictEqual(pm.update(p.id, { name: 'Client Site' }).avatarInitials, 'XY');
+    assert.strictEqual(pm.list()[0].avatarInitials, 'XY');
+  });
+
+  it('re-derives initials that matched the old name', () => {
+    const pm = new ProfilesManager(makeStore());
+    const p = pm.bootstrapLegacyProfile('My account');
+    assert.strictEqual(p.avatarInitials, 'MA');
+    assert.strictEqual(pm.update(p.id, { name: 'PFM' }).avatarInitials, 'PF');
+  });
+
+  it('uses initials supplied together with a new name', () => {
+    const pm = new ProfilesManager(makeStore());
+    const p = pm.add({ name: 'Work' });
+    assert.strictEqual(
+      pm.update(p.id, { name: 'Client Site', avatarInitials: 'ZZ' }).avatarInitials,
+      'ZZ'
+    );
+  });
+});
+
 // ADR-020 Phase 1c.2: at most 5 profiles can be pinned (the Ctrl+Alt+1…5
 // shortcut slots). The cap must hold on BOTH mutation paths — update() and
 // add() — since `pinned` arrives over IPC on each.
