@@ -21,6 +21,7 @@
 const {
   isTrustedAuthSource,
   isAuthLoginUrl,
+  isPrefillLoginHost,
   isTeamsHost,
 } = require('../helpers/teamsHosts');
 
@@ -231,10 +232,18 @@ function createAuthRecovery({
   // the page is neither Teams nor a sign-in page (a federated IdP step):
   // those leave the state alone, since the journey is not over yet. A
   // profile's own start URL counts as Teams even when it is a custom tenant
-  // host outside TEAMS_HOSTS.
+  // host outside TEAMS_HOSTS. Hosts in auth.webLogin.extraHosts count as
+  // sign-in pages: a tenant whose sign-in redirects straight to its own
+  // provider only ever commits the provider's URL.
   function authStateForNavigation(surface, url) {
-    if (isAuthLoginUrl(url)) return AUTH_STATE.NEEDS_SIGN_IN;
     const hostname = hostnameOfUrl(url);
+    const extraHosts = getConfig()?.auth?.webLogin?.extraHosts;
+    if (
+      isAuthLoginUrl(url) ||
+      (hostname && isPrefillLoginHost(hostname, Array.isArray(extraHosts) ? extraHosts : []))
+    ) {
+      return AUTH_STATE.NEEDS_SIGN_IN;
+    }
     if (isTeamsHost(hostname)) return AUTH_STATE.OK;
     const startUrl = startUrlOf(surface);
     if (startUrl && hostname && hostname === hostnameOfUrl(startUrl)) {

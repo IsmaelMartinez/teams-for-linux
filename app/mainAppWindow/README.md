@@ -162,7 +162,8 @@ surface's webContents and session.
 - **Auth state for the switcher (ADR-020).** Each surface's auth state
   (`ok` / `recovering` / `needs-sign-in`) is tracked while the feature is on:
   a recovery sets `recovering`, a committed navigation to a Microsoft
-  sign-in page sets `needs-sign-in`, and the next Teams navigation (or the
+  sign-in page (or to a host in `auth.webLogin.extraHosts`) sets
+  `needs-sign-in`, and the next Teams navigation (or the
   profile's own start URL) clears it back to `ok`. `index.js` exposes it via
   `setAuthRecoveryAuthStateListener`; with multi-account on,
   `ProfileViewManager.updateSwitcherAuthState` forwards it to the switcher

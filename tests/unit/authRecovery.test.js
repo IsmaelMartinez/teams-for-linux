@@ -958,6 +958,21 @@ describe('auth state exposure for the switcher (ADR-020)', () => {
     ]);
   });
 
+  it('flags a configured auth.webLogin.extraHosts provider page as needs-sign-in', () => {
+    const h = withAuthStates(withProfiles(build()));
+    h.config.auth.webLogin = { extraHosts: ['adfs.corp.example'] };
+    const b = h.addView('pb');
+    b.emit('did-navigate', {}, 'https://adfs.corp.example/adfs/ls/');
+    assert.deepStrictEqual(h.authStates, [
+      { profileId: 'pb', authState: 'needs-sign-in' },
+    ]);
+    b.emit('did-navigate', {}, TEAMS_URL);
+    assert.deepStrictEqual(h.authStates.at(-1), {
+      profileId: 'pb',
+      authState: 'ok',
+    });
+  });
+
   it('notifies only on a change: a Teams landing while ok stays silent', () => {
     const h = withAuthStates(withProfiles(build()));
     const b = h.addView('pb');
