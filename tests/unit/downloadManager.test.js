@@ -948,6 +948,31 @@ describe('DownloadManager', () => {
 		assert.deepStrictEqual(openPathCalls, [[savePath]]);
 	});
 
+	for (const [label, config] of [
+		['notifyOnDownloadComplete is false', { download: { notifyOnDownloadComplete: false } }],
+		['notifications.enabled is false', { notifications: { enabled: false } }],
+	]) {
+		for (const showProgressBar of [true, false]) {
+			it(`opens the file without a toast when ${label} and showProgressBar is ${showProgressBar}`, async () => {
+				const DownloadManager = require(downloadManagerPath);
+				const manager = new DownloadManager(
+					enabledConfig({ ...config, download: { ...config.download, openWhenDone: true, showProgressBar } }),
+				);
+				const fakeSession = makeFakeSession();
+				manager.initialize(fakeSession);
+
+				const savePath = '/home/user/Downloads/report.pdf';
+				const item = makeFakeDownloadItem('report.pdf', savePath, { totalBytes: 100 });
+				fakeSession.emit('will-download', {}, item);
+				item.emit('done', {}, 'completed');
+
+				await Promise.resolve();
+				assert.deepStrictEqual(openPathCalls, [[savePath]]);
+				assert.strictEqual(notificationInstances.length, 0);
+			});
+		}
+	}
+
 	it('does not open the file when openWhenDone is false (default)', async () => {
 		const DownloadManager = require(downloadManagerPath);
 		const manager = new DownloadManager(enabledConfig());
