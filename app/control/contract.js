@@ -162,25 +162,20 @@ const shared = {
 		},
 		acceptAudio: {
 			description: 'Answer the ringing call with audio only.', args: [], effect: 'incoming-call',
-			only: 'dbus', why: 'Not on MQTT yet (#3403).',
 		},
 		acceptVideo: {
 			description: 'Answer the ringing call with video.', args: [], effect: 'incoming-call',
-			only: 'dbus', why: 'Not on MQTT yet (#3403).',
 		},
 		declineCall: {
 			description: 'Decline the ringing call.', args: [], effect: 'incoming-call',
-			only: 'dbus', why: 'Not on MQTT yet (#3403).',
 		},
 		setStatus: {
 			description: 'Set your Teams presence. offline can be set but is never observed.',
 			args: [{ name: 'status', type: 'string', required: true, values: PRESENCE_SETTABLE, description: 'The presence to set.' }],
 			effect: 'presence',
-			only: 'dbus', why: 'Not on MQTT yet (#3403).',
 		},
 		resetStatus: {
 			description: 'Clear a presence set with setStatus, so Teams shows the status it works out itself.', args: [], effect: 'presence',
-			only: 'dbus', why: 'Not on MQTT yet (#3403).',
 		},
 		getState: {
 			description: 'Return the observed state as one JSON object.', args: [], effect: 'read-state',

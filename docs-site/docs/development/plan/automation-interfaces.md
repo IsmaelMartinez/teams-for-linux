@@ -12,17 +12,15 @@ Everything here is opt-in. Both interfaces are off by default, and anything that
 
 | Work | Transport to add | Status |
 |------|------------------|--------|
-| Answer, answer with video, decline, set status, reset status | MQTT | Ready, good first issue ([#3403](https://github.com/IsmaelMartinez/teams-for-linux/issues/3403)) |
-| Calendar events between two dates | D-Bus | Requested, with an offer of a pull request ([#3399](https://github.com/IsmaelMartinez/teams-for-linux/issues/3399)). To decide: whether to accept it. It proposes its own switch, off by default like the MQTT one |
+| Calendar events between two dates | D-Bus | Accepted, a pull request is welcome ([#3399](https://github.com/IsmaelMartinez/teams-for-linux/issues/3399)). It gets its own switch, `dbusControl.calendarExport.enabled`, off by default like the MQTT one |
 | Call participants and who is speaking | MQTT | Only if asked. It names other people, so it would need its own opt-in |
 
 `GetState` stays on D-Bus only, because MQTT publishes the state to topics.
 
 ## Next, In Order
 
-1. **The five MQTT commands** ([#3403](https://github.com/IsmaelMartinez/teams-for-linux/issues/3403)).
-2. **Home Assistant entities for them**: answer and decline buttons, and a status selector. Follows 1.
-3. **MQTT as an adapter on `app/control`** ([ADR-037](../adr/037-automation-contract.md)). Today MQTT has its own dispatch and publishing code. Sharing the control and state services means a feature is written once and bound twice.
+1. **Home Assistant entities for the call and status commands**: answer and decline buttons, and a status selector. The commands themselves were added in [#3405](https://github.com/IsmaelMartinez/teams-for-linux/pull/3405).
+2. **MQTT as an adapter on `app/control`** ([ADR-037](../adr/037-automation-contract.md)). Today MQTT has its own dispatch and publishing code. Sharing the control and state services means a feature is written once and bound twice.
 
 ## Candidates, Only When Asked
 
