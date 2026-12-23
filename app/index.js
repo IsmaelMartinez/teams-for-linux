@@ -16,6 +16,7 @@ const { MQTTClient } = require("./mqtt");
 const MQTTMediaStatusService = require("./mqtt/mediaStatusService");
 const { createCalendarCommandHandler } = require("./mqtt/calendarCommand");
 const { isControlAction, runControlAction } = require("./mqtt/controlCommands");
+const { isSecondaryWindowEnabled } = require("./mainAppWindow/secondaryWindow");
 const HomeAssistantDiscovery = require("./mqtt/homeAssistantDiscovery");
 const GraphApiClient = require("./graphApi");
 const { registerGraphApiHandlers } = require("./graphApi/ipcHandlers");
@@ -539,6 +540,15 @@ function handleShortcutCommand({ action, shortcut }) {
   }
 }
 
+// The microphone the mute shortcut would toggle. With a secondary window
+// (ADR-032) both windows can be in a call, so the last report may be the other's.
+function getMqttMicrophoneState() {
+  if (!isSecondaryWindowEnabled(config)) return microphoneControlState;
+  const window = mainAppWindow.getCallWindow();
+  if (!window || window.isDestroyed()) return 'unknown';
+  return mqttMediaStatusService.getMicrophoneControlState(window.webContents);
+}
+
 function initializeMqtt() {
   mqttClient = new MQTTClient(config);
 
@@ -569,20 +579,21 @@ function initializeMqtt() {
       console.info(`[MQTT] Command '${action}' ${dispatched ? 'dispatched' : 'not dispatched'}`);
     } else if (action === 'mute' || action === 'unmute') {
       const desiredState = action === 'mute' ? 'muted' : 'unmuted';
+      const currentState = getMqttMicrophoneState();
 
-      if (microphoneControlState === desiredState) {
+      if (currentState === desiredState) {
         console.info(`[MQTT] Ignoring '${action}' command: microphone is already ${desiredState}`);
         return;
       }
 
-      if (microphoneControlState !== 'muted' && microphoneControlState !== 'unmuted') {
+      if (currentState !== 'muted' && currentState !== 'unmuted') {
         if (command.force === true) {
           console.warn(`[MQTT] Executing '${action}' with unknown microphone control state due to force=true`);
           handleShortcutCommand(command);
           return;
         }
 
-        console.warn(`[MQTT] Ignoring '${action}' command: microphone control state is '${microphoneControlState}'. Use force=true to override.`);
+        console.warn(`[MQTT] Ignoring '${action}' command: microphone control state is '${currentState}'. Use force=true to override.`);
         return;
       }
 

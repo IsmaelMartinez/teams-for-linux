@@ -34,6 +34,8 @@ class MQTTMediaStatusService {
 	#incomingCallCallerEnabled;
 	#lastMicrophoneState = null;
 	#lastMicrophoneControlState = null;
+	// By webContents: the topics carry the last report from any window.
+	#microphoneControlStates = new WeakMap();
 	#meetingStartedResetMs;
 	#meetingStartedResetTimer = null;
 
@@ -71,6 +73,11 @@ class MQTTMediaStatusService {
 		app.on('teams-incoming-call-ended', this.#handleIncomingCallEnded.bind(this));
 
 		console.info('[MQTTMediaStatusService] Initialized');
+	}
+
+	/** 'muted' | 'unmuted' | 'off', or 'unknown' before this renderer's first report. */
+	getMicrophoneControlState(webContents) {
+		return this.#microphoneControlStates.get(webContents) ?? 'unknown';
 	}
 
 	async #publishBoolean(topicId, value, label) {
@@ -166,7 +173,8 @@ class MQTTMediaStatusService {
 		await this.#publishBoolean('meetingStarted', 'true', 'Meeting start detected');
 	}
 
-	async #handleCallDisconnected() {
+	async #handleCallDisconnected(sender) {
+		if (sender) this.#microphoneControlStates.set(sender, 'off');
 		await this.#publishBoolean('inCall', 'false', 'Call disconnected');
 		await this.#publishMicrophoneState('off');
 		await this.#publishMicrophoneControlState('off');
@@ -179,9 +187,9 @@ class MQTTMediaStatusService {
 
 	async #handleMicrophoneChanged(event, state) {
 		if (!MICROPHONE_PUBLISHED.has(state)) return;
-		await this.#publishMicrophoneState(state);
-
 		const controlState = this.#toMicrophoneControlState(state);
+		if (event?.sender) this.#microphoneControlStates.set(event.sender, controlState);
+		await this.#publishMicrophoneState(state);
 		await this.#publishMicrophoneControlState(controlState);
 	}
 
