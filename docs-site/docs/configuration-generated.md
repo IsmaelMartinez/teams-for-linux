@@ -256,7 +256,7 @@ Object options group several related settings. The tables below list each nested
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `secondaryWindow.enabled` | `boolean` | `false` | Enable the secondary window: adds a menu entry that opens it, and meeting links open in it. |
+| `secondaryWindow.enabled` | `boolean` | `false` | Enable the secondary window: adds a menu entry that opens it. Meeting links that Teams opens as a new window also go there; links clicked in a chat do not. |
 | `secondaryWindow.openOnCall` | `boolean` | `false` | Also open the secondary window when a call connects in the main window. |
 | `secondaryWindow.shortcut` | `string` | `undefined` | Keyboard shortcut that opens or focuses the secondary window from the main window (e.g. CommandOrControl+Shift+N); unset by default. |
 

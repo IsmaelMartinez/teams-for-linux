@@ -923,7 +923,7 @@ A second Teams window on the same account, so a call can stay in one window whil
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `secondaryWindow.enabled` | `boolean` | `false` | Add a "Secondary Window" menu entry, and open meeting links in that window |
+| `secondaryWindow.enabled` | `boolean` | `false` | Add a "Secondary Window" menu entry. Meeting links that Teams opens as a new window also go there |
 | `secondaryWindow.openOnCall` | `boolean` | `false` | Also open the secondary window when a call connects in the main window |
 | `secondaryWindow.shortcut` | `string` | none | Keyboard shortcut that opens or focuses it from the main window (e.g., `"CommandOrControl+Shift+N"`). Needs the window menu, so it does nothing with `window.menubar: "hidden"` |
 
@@ -937,7 +937,7 @@ A second Teams window on the same account, so a call can stay in one window whil
 ```
 
 > [!NOTE]
-> A running call cannot move between windows: it stays where you joined it. The Join button inside Teams joins in the window you press it in. Notifications, the tray icon and incoming-call alerts come from the main window only. While the secondary window is open, Teams runs twice and uses roughly twice the memory. Not available together with `multiAccount.enabled`.
+> A running call cannot move between windows: it stays where you joined it. Teams handles a meeting link clicked in a chat itself, so it joins in the window you click it in; to have the call in the secondary window, open that window first and join from there. The Join button inside Teams joins in the window you press it in. Notifications, the tray icon and incoming-call alerts come from the main window only. While the secondary window is open, Teams runs twice and uses roughly twice the memory. Not available together with `multiAccount.enabled`.
 
 ### Performance & Hardware
 

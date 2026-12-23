@@ -963,7 +963,7 @@ module.exports = {
           "enabled": {
             type: "boolean",
             describe:
-              "Enable the secondary window: adds a menu entry that opens it, and meeting links open in it.",
+              "Enable the secondary window: adds a menu entry that opens it. Meeting links that Teams opens as a new window also go there; links clicked in a chat do not.",
           },
           "openOnCall": {
             type: "boolean",
