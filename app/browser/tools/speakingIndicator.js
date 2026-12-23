@@ -30,10 +30,11 @@
  * The outgoing audio sender is checked first: a disabled, muted, ended or
  * detached track, paused encodings, or a negotiated direction without "send"
  * read as muted at once. Teams can mute without touching any of these (the
- * track stays enabled, #3099), so otherwise media-source.audioLevel decides:
- * Teams zeroes it on mute. A mic with its own noise reduction can also read
- * zero while unmuted and quiet (#2465), so that case shows as muted. The raw
- * sender signals are logged at debug level whenever they change.
+ * track stays enabled, #3099), so Teams' own call object is asked next, through
+ * the undocumented page global `msteamscalling`. Only without it does
+ * media-source.audioLevel decide: Teams zeroes it on mute, but a mic with its
+ * own noise reduction can also read zero while unmuted and quiet (#2465). The
+ * raw signals are logged at debug level whenever they change.
  *
  * When ipcRenderer is provided (always true today since the module is flagged
  * `ipc: true` in preload.js), the same state transitions are forwarded to the main
@@ -76,12 +77,14 @@ class SpeakingIndicator {
 	#audioTransceiver = null; // its transceiver, still judged once the track is detached
 	#lastMuteSignals = ''; // serialized signals from the last debug line
 	#stickersEnabled = false;
+	#ignoreSystemMute = false;
 
 	init(config, ipcRenderer) {
 		const overlayEnabled = config.media?.microphone?.speakingIndicator === true;
 		const mqttEnabled = config.mqtt?.enabled === true || (process.platform === 'linux' && config.dbusControl?.enabled === true);
 
 		this.#stickersEnabled = config.customStickers?.enabled === true;
+		this.#ignoreSystemMute = config.media?.microphone?.ignoreSystemMute === true;
 
 		if (!overlayEnabled && !mqttEnabled) {
 			return;
@@ -337,9 +340,10 @@ class SpeakingIndicator {
 		if (!signals.hasAudioTransceiver && level === null) {
 			return false;
 		}
-		this.#logMuteSignals({ ...signals, hasAudioLevel: level !== null });
+		const teamsMuted = this.#teamsMuted();
+		this.#logMuteSignals({ ...signals, hasAudioLevel: level !== null, teamsMuted });
 
-		const newState = this.#micStateFor(pc, signals, level);
+		const newState = this.#micStateFor(pc, signals, level, teamsMuted);
 		if (newState !== this.#state) {
 			const levelText = level === null ? 'none' : level.toFixed(5);
 			console.info(`${LOG_PREFIX} State: ${this.#state} → ${newState} (audioLevel=${levelText})`);
@@ -352,16 +356,34 @@ class SpeakingIndicator {
 		return true;
 	}
 
-	// A sender-side mute is definite; otherwise the audio level decides, with
-	// hysteresis. A poll without a level leaves the zero streak as it was.
-	#micStateFor(pc, signals, level) {
+	// A sender-side mute is definite, then Teams' own state counts once the call
+	// is live (a preheated call starts out muted). Otherwise the audio level
+	// decides, with hysteresis. A poll without a level leaves the zero streak as
+	// it was.
+	#micStateFor(pc, signals, level, teamsMuted) {
 		if (level !== null) {
 			this.#countMutedPoll(pc, level);
 		}
 		if (this.#isSenderMuted(signals)) return 'muted';
+		if (this.#callLive && teamsMuted) return 'muted';
 		if ((level ?? 0) >= SPEAKING_THRESHOLD) return 'speaking';
+		// With ignoreSystemMute Teams does not know about a system mute, so its
+		// "unmuted" cannot overrule a zero level.
+		if (teamsMuted === false && !this.#ignoreSystemMute) return 'silent';
 		if (this.#mutedTicks >= MUTED_TICKS_REQUIRED) return 'muted';
 		return 'silent';
+	}
+
+	// Teams' own mute state of the active call, by the user or by an organizer;
+	// null when unknown.
+	#teamsMuted() {
+		try {
+			const call = globalThis.msteamscalling?.deref()?.callingService?.getActiveCall();
+			if (typeof call?.isMuted !== 'boolean') return null;
+			return call.isMuted || call.isServerMuted === true;
+		} catch {
+			return null;
+		}
 	}
 
 	#countMutedPoll(pc, level) {
