@@ -166,7 +166,31 @@ function lockDocumentPictureInPictureWindow(webContents) {
   webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 }
 
+/**
+ * The Call Monitor's back to call button. A page focus request does not raise,
+ * restore or show a window in Electron, so the button asks main to.
+ *
+ * @param {object} deps
+ * @param {Electron.IpcMain} deps.ipcMain
+ * @param {(webContents: Electron.WebContents) => void} deps.activate - brings
+ *   the sender's profile forward (multi-account)
+ * @param {() => void} deps.restore - shows and focuses the main window
+ */
+function registerBackToCall({ ipcMain, activate, restore }) {
+  // The user clicked "back to call" in the Call Monitor window.
+  ipcMain.on("pip-back-to-call", (event) => {
+    activate(event.sender);
+    restore();
+    // restore focuses the root window; a profile's view needs the keyboard
+    // focus itself.
+    if (!event.sender.isDestroyed()) {
+      event.sender.focus();
+    }
+  });
+}
+
 module.exports = {
+  registerBackToCall,
   PIP_FRAME_NAME,
   PIP_MAX_WIDTH,
   PIP_MAX_HEIGHT,
