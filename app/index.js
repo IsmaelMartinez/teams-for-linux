@@ -15,6 +15,7 @@ const CustomStickers = require("./customStickers");
 const { MQTTClient } = require("./mqtt");
 const MQTTMediaStatusService = require("./mqtt/mediaStatusService");
 const { createCalendarCommandHandler } = require("./mqtt/calendarCommand");
+const { isControlAction, runControlAction } = require("./mqtt/controlCommands");
 const HomeAssistantDiscovery = require("./mqtt/homeAssistantDiscovery");
 const GraphApiClient = require("./graphApi");
 const { registerGraphApiHandlers } = require("./graphApi/ipcHandlers");
@@ -544,11 +545,20 @@ function initializeMqtt() {
     config,
   });
 
+  // Separate from the D-Bus one, which only exists on Linux with D-Bus control enabled.
+  const mqttControlService = new TeamsControlService({
+    getShortcutWebContents: getControlWebContents,
+    performIncomingCallAction: (action) => mainAppWindow.performIncomingCallAction(action),
+  });
+
   async function handleMqttCommand(command) {
     const { action } = command;
 
     if (action === 'get-calendar') {
       await handleGetCalendarCommand(command);
+    } else if (isControlAction(action)) {
+      const dispatched = runControlAction(mqttControlService, command);
+      console.info(`[MQTT] Command '${action}' ${dispatched ? 'dispatched' : 'not dispatched'}`);
     } else if (action === 'mute' || action === 'unmute') {
       const desiredState = action === 'mute' ? 'muted' : 'unmuted';
 

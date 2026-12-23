@@ -56,7 +56,7 @@ class MQTTClient extends EventEmitter {
 		this.statusMap = Object.fromEntries(shared.presence.observed.map(([code, name]) => [String(code), name]));
 
 		// Command handling configuration: the contract's actions that send a
-		// keyboard shortcut, and those (get-calendar) that do not.
+		// keyboard shortcut, and those (get-calendar, set-status and others) that do not.
 		const shortcutFor = (command) => shared.shortcuts[shared.commands[command].shortcut];
 		this.actionShortcutMap = Object.fromEntries(
 			mqttContract.actions
