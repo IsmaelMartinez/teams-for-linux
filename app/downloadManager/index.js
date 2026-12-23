@@ -191,7 +191,8 @@ class DownloadManager {
 
     const notify = this.#shouldNotify();
     const showProgress = this.#shouldShowProgress();
-    if (!notify && !showProgress) return;
+    const openWhenDone = this.#config?.download?.openWhenDone;
+    if (!notify && !showProgress && !openWhenDone) return;
 
     // Filenames stay out of the log: users attach it to public issues.
     console.debug("[DownloadManager] Download started");
@@ -229,6 +230,10 @@ class DownloadManager {
       // top of `#onWillDownload`. By `done` it always is — skip our
       // notification / openWhenDone so the item isn't double-handled.
       if (item.teamsForLinuxExternallyManaged) return;
+
+      const savePath = item.getSavePath();
+      // openWhenDone must work with notifications turned off.
+      if (state === "completed") this.#maybeOpenWhenDone(savePath);
       if (!notify) return;
 
       // Read filename from the item inside `done` rather than capturing it at
@@ -236,12 +241,10 @@ class DownloadManager {
       // attached by another handler) the final name is what the user will see
       // on disk, so notify with that.
       const filename = item.getFilename();
-      const savePath = item.getSavePath();
       const receivedBytes = item.getReceivedBytes?.() ?? 0;
       switch (state) {
         case "completed":
           this.#notifyCompleted(filename, savePath);
-          this.#maybeOpenWhenDone(savePath);
           break;
         case "cancelled":
           console.debug("[DownloadManager] Download cancelled");
