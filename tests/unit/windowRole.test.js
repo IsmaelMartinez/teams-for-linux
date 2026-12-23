@@ -34,6 +34,11 @@ describe('preload.js window role', () => {
 		);
 	});
 
+	it('listens for the wake lock before anything waits for the config', () => {
+		const listener = source.indexOf('ipcRenderer.on("enable-wakelock"');
+		assert.ok(listener > 0 && listener < source.indexOf('ipcRenderer.invoke("get-config")'));
+	});
+
 	it('reports incoming calls from the main window only', () => {
 		assert.match(source, /new ActivityManager\(ipcRenderer, config, \{ forwardIncomingCalls: !IS_SECONDARY_WINDOW \}\)\.start\(\);/);
 	});

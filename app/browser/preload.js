@@ -105,6 +105,12 @@ ipcRenderer.on("screen-share-port", (event) => {
   }
 });
 
+// Registered here, not with the browser modules, which wait for the config: a
+// document loaded during a call is asked for the lock as soon as it has loaded.
+const wakeLock = require("./tools/wakeLock");
+ipcRenderer.on("enable-wakelock", () => wakeLock.enable());
+ipcRenderer.on("disable-wakelock", () => wakeLock.disable());
+
 // Note: IPC validation handled by main process, no need for duplicate validation here
 globalThis.electronAPI = {
   desktopCapture: {

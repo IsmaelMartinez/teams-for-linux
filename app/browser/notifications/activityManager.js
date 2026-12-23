@@ -1,7 +1,6 @@
 "use strict";
 
 const activityHub = require("../tools/activityHub");
-const wakeLock = require("../tools/wakeLock");
 
 class ActivityManager {
   // Private and passed to the handlers below as an argument: anything on
@@ -68,9 +67,6 @@ class ActivityManager {
 }
 
 function setEventHandlers(ipcRenderer) {
-  ipcRenderer.on("enable-wakelock", () => wakeLock.enable());
-  ipcRenderer.on("disable-wakelock", () => wakeLock.disable());
-
   ipcRenderer.on('incoming-call-action', (event, action) => {
     const actionWrapper = document.querySelector('[data-testid="calling-actions"],[data-testid="msn-actions"]');
     if (actionWrapper) {
