@@ -572,8 +572,9 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   registerBackToCall({
     ipcMain,
     activate: (webContents) => deepLinkActivator?.(webContents),
-    restore: () => {
-      if (window && !window.isDestroyed()) restoreWindow();
+    restore: (sender) => {
+      if (secondaryWindow?.owns(sender)) secondaryWindow.open();
+      else if (window && !window.isDestroyed()) restoreWindow();
     },
   });
 

@@ -174,14 +174,15 @@ function lockDocumentPictureInPictureWindow(webContents) {
  * @param {Electron.IpcMain} deps.ipcMain
  * @param {(webContents: Electron.WebContents) => void} deps.activate - brings
  *   the sender's profile forward (multi-account)
- * @param {() => void} deps.restore - shows and focuses the main window
+ * @param {(webContents: Electron.WebContents) => void} deps.restore - shows and
+ *   focuses the window the sender is in
  */
 function registerBackToCall({ ipcMain, activate, restore }) {
   // The user clicked "back to call" in the Call Monitor window.
   ipcMain.on("pip-back-to-call", (event) => {
     activate(event.sender);
-    restore();
-    // restore focuses the root window; a profile's view needs the keyboard
+    restore(event.sender);
+    // restore focuses the window; a profile's view needs the keyboard
     // focus itself.
     if (!event.sender.isDestroyed()) {
       event.sender.focus();
