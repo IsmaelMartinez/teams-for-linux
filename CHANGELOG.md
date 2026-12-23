@@ -1,5 +1,53 @@
 # Changelog
 
+## [2.37.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.36.0...v2.37.0) (2026-12-23)
+
+
+### Features
+
+* **dbus:** return calendar events with GetCalendar ([#3408](https://github.com/IsmaelMartinez/teams-for-linux/issues/3408)) ([5d1435a](https://github.com/IsmaelMartinez/teams-for-linux/commit/5d1435ad007b7cc20e8cb34cf8f9dac66471cd86))
+* **mainAppWindow:** keep screen lock per call and add a window role to the preload ([#3400](https://github.com/IsmaelMartinez/teams-for-linux/issues/3400)) ([aa00673](https://github.com/IsmaelMartinez/teams-for-linux/commit/aa0067391f0578c25a98c7ed3d540248f597c626))
+* **mqtt:** add commands to answer or decline a call and set your status ([#3405](https://github.com/IsmaelMartinez/teams-for-linux/issues/3405)) ([62740e2](https://github.com/IsmaelMartinez/teams-for-linux/commit/62740e2951ed0e035f5b1b6919665865e3e926e7)), closes [#3403](https://github.com/IsmaelMartinez/teams-for-linux/issues/3403)
+* **multi-account:** flag profiles that need sign-in in the switcher pill ([#3393](https://github.com/IsmaelMartinez/teams-for-linux/issues/3393)) ([4fe6614](https://github.com/IsmaelMartinez/teams-for-linux/commit/4fe6614664a1945619c6f427f669f91f0b52f466)), closes [#2495](https://github.com/IsmaelMartinez/teams-for-linux/issues/2495)
+* **pip:** add a back to call button to the Call Monitor window ([#3342](https://github.com/IsmaelMartinez/teams-for-linux/issues/3342)) ([0f8d2ed](https://github.com/IsmaelMartinez/teams-for-linux/commit/0f8d2ed7b4a72d5af9dd28db87c2f8cd9a2a4acb))
+
+
+### Bug Fixes
+
+* **calls:** send toast clicks to the account that is ringing ([#3416](https://github.com/IsmaelMartinez/teams-for-linux/issues/3416)) ([9d845f7](https://github.com/IsmaelMartinez/teams-for-linux/commit/9d845f7f871c39dafe08589c08facff79c3eaa73))
+* **config:** show configuration dialogs attached to main window ([#3417](https://github.com/IsmaelMartinez/teams-for-linux/issues/3417)) ([b930c4f](https://github.com/IsmaelMartinez/teams-for-linux/commit/b930c4f5511da4070b8f2172457b0309e01279e1))
+* **downloads:** keep downloaded filenames out of the log ([#3413](https://github.com/IsmaelMartinez/teams-for-linux/issues/3413)) ([9a794af](https://github.com/IsmaelMartinez/teams-for-linux/commit/9a794af2dfeff68b4568adadb93da5d1925876e9))
+* **downloads:** open finished files when notifications are off ([#3414](https://github.com/IsmaelMartinez/teams-for-linux/issues/3414)) ([7eabc57](https://github.com/IsmaelMartinez/teams-for-linux/commit/7eabc57e385f902076ffdbb4e75b97f40e7f709b))
+* **media:** read the mute state from Teams itself ([#3398](https://github.com/IsmaelMartinez/teams-for-linux/issues/3398)) ([3f4eba8](https://github.com/IsmaelMartinez/teams-for-linux/commit/3f4eba852934033c06a1320a52dc6b41c37ae4e1)), closes [#2465](https://github.com/IsmaelMartinez/teams-for-linux/issues/2465)
+* **media:** recover Bluetooth headsets that switch profile around calls ([#3371](https://github.com/IsmaelMartinez/teams-for-linux/issues/3371)) ([84a25bf](https://github.com/IsmaelMartinez/teams-for-linux/commit/84a25bf8bc75ad6e7c840bb350e47020da80e337))
+* **multi-account:** clear the sign-in marker when extraHosts also covers Teams ([#3409](https://github.com/IsmaelMartinez/teams-for-linux/issues/3409)) ([b87b6bd](https://github.com/IsmaelMartinez/teams-for-linux/commit/b87b6bdeb8ec78f72e7276baa0b3149cec70472c))
+* **notifications:** restore Teams when clicking a custom notification ([#3390](https://github.com/IsmaelMartinez/teams-for-linux/issues/3390)) ([169195e](https://github.com/IsmaelMartinez/teams-for-linux/commit/169195e555875a25a6a4d182f8eb0f24e5b44ae2))
+* **profiles:** keep custom initials when a profile is renamed ([#3412](https://github.com/IsmaelMartinez/teams-for-linux/issues/3412)) ([80012ac](https://github.com/IsmaelMartinez/teams-for-linux/commit/80012ac4daa517dbc9658218ed8b7f003f3f1f2f))
+* remove obsolete Wayland screen capture flag ([#3350](https://github.com/IsmaelMartinez/teams-for-linux/issues/3350)) ([f06fd09](https://github.com/IsmaelMartinez/teams-for-linux/commit/f06fd0927b63402725d6edf11d6a0eb787ab41e0))
+* **templates:** bug report form command now turns on debug logs ([#3411](https://github.com/IsmaelMartinez/teams-for-linux/issues/3411)) ([3327d58](https://github.com/IsmaelMartinez/teams-for-linux/commit/3327d5822b9822e31a007e49c33acbcc77d82d15))
+
+
+### Documentation
+
+* **idle:** correct the forceState note about setAwayOnIdle ([#3396](https://github.com/IsmaelMartinez/teams-for-linux/issues/3396)) ([e01498e](https://github.com/IsmaelMartinez/teams-for-linux/commit/e01498e75c1659aaa8e8f5cea7f8c0bb18d90fb0))
+* **screen-sharing:** correct when Wayland skips the in-app picker ([#3397](https://github.com/IsmaelMartinez/teams-for-linux/issues/3397)) ([3cd8376](https://github.com/IsmaelMartinez/teams-for-linux/commit/3cd8376f9f45c31010153d7306f83d327429e26c))
+
+
+### CI/CD
+
+* do not persist the checkout token in build, snap and docs jobs ([#3391](https://github.com/IsmaelMartinez/teams-for-linux/issues/3391)) ([28c01c9](https://github.com/IsmaelMartinez/teams-for-linux/commit/28c01c9aeeb0405a40dd8c4d7fc4fd2e670816c3))
+
+
+### Maintenance
+
+* **control:** keep MQTT and D-Bus in step, and plan the next automation work ([#3404](https://github.com/IsmaelMartinez/teams-for-linux/issues/3404)) ([f87b9bc](https://github.com/IsmaelMartinez/teams-for-linux/commit/f87b9bc2f1e376d7837ea916ce66d576023c0b61))
+* **deps-dev:** bump typescript ([#3395](https://github.com/IsmaelMartinez/teams-for-linux/issues/3395)) ([7f5f81b](https://github.com/IsmaelMartinez/teams-for-linux/commit/7f5f81b032fac4fed732c1314358ee48ded4bd51))
+* **deps:** bump es-toolkit from 1.46.1 to 1.54.0 in /docs-site ([#3406](https://github.com/IsmaelMartinez/teams-for-linux/issues/3406)) ([5a38ba9](https://github.com/IsmaelMartinez/teams-for-linux/commit/5a38ba9963660c6c44a8ef84101567b9b0beea1d))
+* **deps:** bump postcss-selector-parser in /docs-site ([#3407](https://github.com/IsmaelMartinez/teams-for-linux/issues/3407)) ([9ea04a6](https://github.com/IsmaelMartinez/teams-for-linux/commit/9ea04a60443f46cee85055cce40e810678314a76))
+* **deps:** bump the minor-and-patch group with 4 updates ([#3394](https://github.com/IsmaelMartinez/teams-for-linux/issues/3394)) ([89ca4f4](https://github.com/IsmaelMartinez/teams-for-linux/commit/89ca4f4f4b3e88170f3784391f3833f35f9b02d0))
+* **deps:** override parse5 to ^8.1.1 in /docs-site ([#3410](https://github.com/IsmaelMartinez/teams-for-linux/issues/3410)) ([c070e7e](https://github.com/IsmaelMartinez/teams-for-linux/commit/c070e7e91460c5a55872871a23039e6584e18b59))
+* **security:** add OSS Scanner build image and threat model ([#3402](https://github.com/IsmaelMartinez/teams-for-linux/issues/3402)) ([ee547e1](https://github.com/IsmaelMartinez/teams-for-linux/commit/ee547e1084376706a4b37916e9a8da136a2982b0))
+
 ## [2.36.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.35.1...v2.36.0) (2026-12-20)
 
 
