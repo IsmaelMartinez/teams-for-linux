@@ -57,6 +57,8 @@ const allowedChannels = new Set([
   // Multi-account: a user click on a `web`-method toast, reported by the
   // raising renderer so main can bring that profile forward (sender-resolved).
   'notification-web-clicked',
+  // Call Monitor: a user click on its back to call button.
+  'pip-back-to-call',
   'user-status-changed',
   'set-badge-count',
   'tray-update',
