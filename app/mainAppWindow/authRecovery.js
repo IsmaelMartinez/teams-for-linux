@@ -237,17 +237,16 @@ function createAuthRecovery({
   // provider only ever commits the provider's URL.
   function authStateForNavigation(surface, url) {
     const hostname = hostnameOfUrl(url);
-    const extraHosts = getConfig()?.auth?.webLogin?.extraHosts;
-    if (
-      isAuthLoginUrl(url) ||
-      (hostname && isPrefillLoginHost(hostname, Array.isArray(extraHosts) ? extraHosts : []))
-    ) {
-      return AUTH_STATE.NEEDS_SIGN_IN;
-    }
+    if (!hostname) return null;
+    if (isAuthLoginUrl(url)) return AUTH_STATE.NEEDS_SIGN_IN;
+    // Before extraHosts: a broad entry there (microsoft.com, say) also matches
+    // Teams, and the marker would never clear.
     if (isTeamsHost(hostname)) return AUTH_STATE.OK;
     const startUrl = startUrlOf(surface);
-    if (startUrl && hostname && hostname === hostnameOfUrl(startUrl)) {
-      return AUTH_STATE.OK;
+    if (startUrl && hostname === hostnameOfUrl(startUrl)) return AUTH_STATE.OK;
+    const extraHosts = getConfig()?.auth?.webLogin?.extraHosts;
+    if (isPrefillLoginHost(hostname, Array.isArray(extraHosts) ? extraHosts : [])) {
+      return AUTH_STATE.NEEDS_SIGN_IN;
     }
     return null;
   }
