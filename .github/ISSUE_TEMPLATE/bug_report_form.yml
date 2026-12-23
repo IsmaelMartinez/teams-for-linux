@@ -83,7 +83,7 @@ body:
     id: debug
     attributes:
       label: Logs
-      description: "Optional, but it often finds the cause. Start the app from a terminal with `ELECTRON_ENABLE_LOGGING=true teams-for-linux --logConfig='{\"transports\":{\"console\":{\"level\":\"debug\"}}}'`, reproduce the problem, and paste the output here. Check it for names, email addresses and links before you post."
+      description: "Optional, but it often finds the cause. Start the app from a terminal with `ELECTRON_ENABLE_LOGGING=true teams-for-linux --logConfig.transports.console.level=debug`, reproduce the problem, and paste the output here. Check it for names, email addresses and links before you post."
       render: text
   - type: textarea
     id: additional-context

@@ -13,6 +13,7 @@ const options = require('../../app/config/options');
 // it to the app as a string, so the log level never changes).
 
 const DOCS_DIR = join(__dirname, '..', '..', 'docs-site', 'docs');
+const ISSUE_TEMPLATE_DIR = join(__dirname, '..', '..', '.github', 'ISSUE_TEMPLATE');
 
 function markdownFiles(dir) {
 	return readdirSync(dir).flatMap((name) => {
@@ -34,6 +35,15 @@ describe('docs samples', () => {
 	it('no docs page uses the JSON form of --logConfig', () => {
 		const offenders = markdownFiles(DOCS_DIR).filter((file) =>
 			readFileSync(file, 'utf8').includes("--logConfig='{"),
+		);
+		assert.deepStrictEqual(offenders, []);
+	});
+
+	it('no issue template uses the JSON form of --logConfig', () => {
+		const templates = readdirSync(ISSUE_TEMPLATE_DIR).filter((name) => name.endsWith('.yml'));
+		assert.ok(templates.length > 0, 'expected issue templates to check');
+		const offenders = templates.filter((name) =>
+			readFileSync(join(ISSUE_TEMPLATE_DIR, name), 'utf8').includes("--logConfig='{"),
 		);
 		assert.deepStrictEqual(offenders, []);
 	});
