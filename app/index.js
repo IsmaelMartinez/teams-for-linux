@@ -9,7 +9,7 @@ const {
   webContents,
 } = require("electron");
 const path = require("node:path");
-const crypto = require("node:crypto");
+const { scheduleConfigurationDialogs } = require("./config/dialogs");
 const CustomBackground = require("./customBackground");
 const CustomStickers = require("./customStickers");
 const { MQTTClient } = require("./mqtt");
@@ -596,66 +596,6 @@ function initializeMqtt() {
   }
 }
 
-// Content-based hash so any reworded or new warning re-surfaces — users can
-// only dismiss the exact text they have read.
-const ACK_WARNINGS_KEY = "warnings.acknowledged";
-function hashWarning(warning) {
-  return crypto
-    .createHash("sha256")
-    .update(warning)
-    .digest("hex")
-    .slice(0, 16);
-}
-
-async function showConfigurationDialogs() {
-  if (config.error) {
-    await dialog.showMessageBox({
-      title: "Configuration Error",
-      icon: nativeImage.createFromPath(
-        path.join(config.appPath, "assets/icons/setting-error.256x256.png")
-      ),
-      message: `Error in config file '${config.error}'.\n Loading default configuration`,
-    });
-  }
-
-  if (!config.warnings || config.warnings.length === 0) return;
-
-  const acknowledged = new Set(
-    appConfig.settingsStore.get(ACK_WARNINGS_KEY, [])
-  );
-  // Hash once per warning and dedupe by hash — identical text in
-  // `config.warnings` would otherwise prompt twice.
-  const pending = new Map();
-  for (const warning of config.warnings) {
-    const hash = hashWarning(warning);
-    if (acknowledged.has(hash) || pending.has(hash)) continue;
-    pending.set(hash, warning);
-  }
-  if (pending.size === 0) return;
-
-  const icon = nativeImage.createFromPath(
-    path.join(config.appPath, "assets/icons/alert-diamond.256x256.png")
-  );
-
-  let dirty = false;
-  for (const [hash, warning] of pending) {
-    const { checkboxChecked } = await dialog.showMessageBox({
-      title: "Configuration Warning",
-      icon,
-      message: warning,
-      checkboxLabel: "Don't show this again",
-    });
-    if (checkboxChecked) {
-      acknowledged.add(hash);
-      dirty = true;
-    }
-  }
-
-  if (dirty) {
-    appConfig.settingsStore.set(ACK_WARNINGS_KEY, Array.from(acknowledged));
-  }
-}
-
 function loadMenuToggleSettings() {
   const menuToggleSettings = [
     'notifications.enabled',
@@ -761,8 +701,6 @@ function initializeDbusControl() {
 
 async function handleAppReady() {
   try {
-    await showConfigurationDialogs();
-
     process.on("SIGTRAP", onAppTerminated);
     process.on("SIGINT", onAppTerminated);
     process.on("SIGTERM", onAppTerminated);
@@ -897,6 +835,22 @@ async function handleAppReady() {
     // main window. Issue #2512: without this, file downloads from Teams are
     // silent and the user gets no completion feedback.
     downloadManager.initialize(session.fromPartition(config.app.partition));
+
+    // Show configuration error/warning dialogs once the main window exists so
+    // they attach as children of the window rather than appearing parentless
+    // before startup finishes (#3389).
+    scheduleConfigurationDialogs({
+      config,
+      settingsStore: appConfig.settingsStore,
+      dialog,
+      nativeImage,
+      parentWindow: mainAppWindow.getWindow(),
+      onError: (error) => {
+        console.warn("[CONFIG] Failed to show configuration dialogs:", {
+          message: error.message,
+        });
+      },
+    });
 
     console.info('[IPC Security] Channel allowlisting enabled');
     console.info(`[IPC Security] ${allowedChannels.size} channels allowlisted`);
