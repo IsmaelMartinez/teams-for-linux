@@ -168,8 +168,8 @@ surface's webContents and session.
   `setAuthRecoveryAuthStateListener`; with multi-account on,
   `ProfileViewManager.updateSwitcherAuthState` forwards it to the switcher
   pill, which marks the row and lights the pill dot for a hidden profile on
-  the sign-in page. With either flag off, no listener is installed and no
-  state is tracked.
+  the sign-in page. With `auth.reauthRecovery.enabled` off no state is
+  tracked, and with multi-account off no listener is installed.
 - **Mid-call prompt.** Parented to the root window; with multi-account it
   names the profile ("Teams needs you to sign in again to Work."). Profile
   names and ids are never logged; logs only carry `{ isRoot }` with

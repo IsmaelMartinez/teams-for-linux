@@ -973,6 +973,19 @@ describe('auth state exposure for the switcher (ADR-020)', () => {
     });
   });
 
+  it('clears on Teams and the start URL even when auth.webLogin.extraHosts also matches them', () => {
+    const startUrl = 'https://tenant.example.com/app';
+    const h = withAuthStates(withProfiles(build(), { startUrl }));
+    h.config.auth.webLogin = { extraHosts: ['microsoft.com', 'example.com'] };
+    const b = h.addView('pb');
+    for (const url of ['https://teams.microsoft.com/v2/', startUrl]) {
+      b.emit('did-navigate', {}, LOGIN_URL);
+      assert.strictEqual(h.authStates.at(-1).authState, 'needs-sign-in');
+      b.emit('did-navigate', {}, url);
+      assert.strictEqual(h.authStates.at(-1).authState, 'ok');
+    }
+  });
+
   it('notifies only on a change: a Teams landing while ok stays silent', () => {
     const h = withAuthStates(withProfiles(build()));
     const b = h.addView('pb');
