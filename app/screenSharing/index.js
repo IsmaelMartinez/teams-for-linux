@@ -2,6 +2,8 @@ const { ipcMain, WebContentsView } = require("electron");
 const path = require("node:path");
 
 class StreamSelector {
+  #defaultParent;
+  // The window showing the picker, set by show().
   #parent;
   #view = null;
   #callback = null;
@@ -19,20 +21,23 @@ class StreamSelector {
    * @param {BrowserWindow} parent
    */
   constructor(parent) {
+    this.#defaultParent = parent;
     this.#parent = parent;
   }
 
   /**
    * Display the stream selector view
    * @param {(source: object|null) => void} callback - Called with selected source or null if cancelled
+   * @param {BrowserWindow} [parent] - Window to show it in, if not the constructor's
    */
-  show(callback) {
+  show(callback, parent = this.#defaultParent) {
     // Guard: prevent opening multiple views
     if (this.#view) {
       console.warn('[StreamSelector] View already open, ignoring duplicate show() call');
       return;
     }
 
+    this.#parent = parent;
     this.#callback = callback;
     this.#isClosing = false;
     this.#selectedSource = null;

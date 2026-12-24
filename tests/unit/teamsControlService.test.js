@@ -44,12 +44,26 @@ describe('TeamsControlService transport-neutral controls', () => {
 		vm.createContext(context);
 		vm.runInContext(source.slice(start, end), context);
 		const { control } = fixture();
-		control.getShortcutWebContents = context.getControlWebContents;
+		control.getShortcutWebContents = context.getShortcutWebContents;
 		for (const action of ['toggleMute', 'toggleVideo', 'toggleHandRaise', 'leaveCall']) assert.equal(control[action](), false);
 		assert.equal(control.mute(true), false);
 		assert.equal(control.unmute(true), false);
 		assert.deepEqual(sent, []);
 	});
+	it('sends call shortcuts to the window holding the call', () => {
+		const source = fs.readFileSync(require.resolve('../../app/index.js'), 'utf8');
+		const start = source.indexOf('function getControlWebContents()');
+		const end = source.indexOf('\nfunction handleShortcutCommand(', start);
+		const secondary = {};
+		const context = {
+			profileViewManager: null,
+			mainAppWindow: { getCallWindow: () => ({ isDestroyed: () => false, webContents: secondary }) },
+		};
+		vm.createContext(context);
+		vm.runInContext(source.slice(start, end), context);
+		assert.equal(context.getShortcutWebContents(), secondary);
+	});
+
 	it('forwards full state snapshots and detaches on dispose', () => {
 		const { control, stateService } = fixture();
 		let observed;

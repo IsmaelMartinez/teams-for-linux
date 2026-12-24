@@ -6,6 +6,9 @@ class ScreenSharingService {
   #selectedScreenShareSource = null;
   #isSharing = false;
   #previewWindow = null;
+  // The renderer whose share the preview shows: the latest one to start.
+  #previewedSender = null;
+  #isSharingElsewhere = () => false;
 
   initialize() {
     // Get available desktop capturer sources (screens/windows) for sharing
@@ -46,6 +49,22 @@ class ScreenSharingService {
 
   isScreenSharingActive() {
     return this.#isSharing;
+  }
+
+  /** @param {(sender: object) => boolean} check - Is another window sharing too? */
+  setSharingElsewhereCheck(check) {
+    this.#isSharingElsewhere = check;
+  }
+
+  /** The sharing ended without its page reporting it. */
+  endSharing() {
+    this.#handleScreenSharingStopped();
+  }
+
+  closePreviewWindow() {
+    if (this.#previewWindow && !this.#previewWindow.isDestroyed()) {
+      this.#previewWindow.close();
+    }
   }
 
   /**
@@ -124,7 +143,8 @@ class ScreenSharingService {
     }
   }
 
-  #handleScreenSharingStarted(_event, sourceId) {
+  #handleScreenSharingStarted(event, sourceId) {
+    this.#previewedSender = event?.sender ?? null;
     // Track "sharing is active" independent of source ID format. The Wayland
     // path (#2534) sends null because the OS portal handled the picker and no
     // desktopCapturer source ID was produced, so the prior null-guard left
@@ -141,13 +161,15 @@ class ScreenSharingService {
     }
   }
 
-  #handleScreenSharingStopped() {
+  #handleScreenSharingStopped(event) {
+    if (event?.sender && this.#isSharingElsewhere(event.sender)) {
+      // The other window's share goes on, and so does the preview if it shows that one.
+      if (event.sender === this.#previewedSender) this.closePreviewWindow();
+      return;
+    }
     this.#isSharing = false;
     this.#selectedScreenShareSource = null;
-
-    if (this.#previewWindow && !this.#previewWindow.isDestroyed()) {
-      this.#previewWindow.close();
-    }
+    this.closePreviewWindow();
   }
 
   #handleGetScreenSharingStatus() {

@@ -4,6 +4,7 @@ const {
   app,
   nativeTheme,
   dialog,
+  webContents,
   webFrameMain,
   nativeImage,
   ipcMain,
@@ -24,6 +25,9 @@ const deepLinkRouter = require("./deepLinkRouter");
 const { createDeepLinkOpener } = require("./deepLinkOpener");
 const { createDeepLinkTarget } = require("./deepLinkTarget");
 const { createCallRegistry } = require("./callRegistry");
+const { SecondaryWindow, isSecondaryWindowEnabled } = require("./secondaryWindow");
+const { createMediaReports } = require("./mediaReports");
+const attachSecondaryWindowMenu = require("../menus/secondaryWindowMenu");
 const { createLaunchLinkHold } = require("./launchLinkHold");
 const { resolveLaunchUrl } = require("./protocolLink");
 const { isHttpsUrl } = require("../profilesManager");
@@ -80,6 +84,11 @@ let screenSharingService = null;
 let connectionManager = null;
 let menus = null;
 let browserWindowManager = null;
+// Set only with secondaryWindow.enabled (ADR-032).
+let secondaryWindow = null;
+let mediaReports = null;
+let callWindowChangedHook = null;
+let callWasInSecondary = false;
 let navigationGuard = null;
 // Page title of the profile view currently shown over the root window, or
 // null while Profile 0 is (see setTitleOverride).
@@ -163,7 +172,11 @@ function showBlockedNavigationDialog(origin) {
 // fires only for the session it is bound to, so multi-account profile views (running against
 // their own partition session) need their own binding. See #2529.
 function bindDisplayMediaHandler(targetSession) {
-  targetSession.setDisplayMediaRequestHandler((_request, callback) => {
+  targetSession.setDisplayMediaRequestHandler((request, callback) => {
+    // The secondary window shares the root session, and the main window may be
+    // hidden while it asks.
+    const requester = request.frame && webContents.fromFrame(request.frame);
+    const parent = secondaryWindow?.owns(requester) ? BrowserWindow.fromWebContents(requester) : window;
     streamSelector.show((source) => {
       if (source) {
         handleScreenSourceSelection(source, callback);
@@ -177,7 +190,7 @@ function bindDisplayMediaHandler(targetSession) {
           }
         });
       }
-    });
+    }, parent);
   });
 }
 
@@ -411,6 +424,7 @@ const callRegistry = createCallRegistry({
     // Same for the screen-lock inhibition, or it would outlive the call.
     browserWindowManager?.releaseScreenLock();
   },
+  onLeave: () => checkCallWindow(),
 });
 const authRecovery = createAuthRecovery({
   getConfig: () => config,
@@ -565,8 +579,9 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   registerBackToCall({
     ipcMain,
     activate: (webContents) => deepLinkActivator?.(webContents),
-    restore: () => {
-      if (window && !window.isDestroyed()) restoreWindow();
+    restore: (sender) => {
+      if (secondaryWindow?.owns(sender)) secondaryWindow.open();
+      else if (window && !window.isDestroyed()) restoreWindow();
     },
   });
 
@@ -619,6 +634,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   }
 
   addEventHandlers();
+  initSecondaryWindow();
 
   // Keep the msal.cache.encryption cookie
   // Run before loading Teams so the cookie gets caught right at the start
@@ -639,17 +655,28 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   // call in one profile never holds back another profile's recovery.
   // Without multi-account every call counts on the root window, as the old
   // single flag did: whichever renderer reports it, the root's navigation
-  // resets it.
+  // resets it. The secondary window's calls are its own, so that reloading the
+  // root does not forget them.
   const callSender = (sender) =>
-    config.multiAccount?.enabled ? (sender ?? window.webContents) : window.webContents;
+    config.multiAccount?.enabled || secondaryWindow?.owns(sender)
+      ? (sender ?? window.webContents)
+      : window.webContents;
   app.on('teams-call-connected', (sender) => {
     const caller = callSender(sender);
+    const alreadyInCall = callRegistry.activeIds().includes(caller.id);
     callRegistry.connected(caller);
+    checkCallWindow();
     authRecovery.onCallConnected(caller);
+    // Teams reports the call again whenever its screen renders: once per call, or
+    // a window the user closed would come back.
+    if (config.secondaryWindow?.openOnCall && caller === window.webContents && !alreadyInCall) {
+      secondaryWindow?.open({ focus: false });
+    }
   });
   app.on('teams-call-disconnected', (sender) => {
     const caller = callSender(sender);
     callRegistry.disconnected(caller);
+    checkCallWindow();
     const recovering = authRecovery.onCallDisconnected(caller);
     if (recovering) {
       // Recovery clears that surface's session and reloads it at the same
@@ -850,6 +877,42 @@ exports.setCallProfileActivator = function (activate) {
   browserWindowManager?.setProfileActivator(activate, restoreWindow);
 };
 
+// Where call shortcuts (mute, leave, ...) go: the secondary window while only it
+// holds a call, otherwise the main window.
+exports.getCallWindow = getCallWindow;
+
+function getCallWindow() {
+  const inMain = window && callRegistry.activeIds().includes(window.webContents.id);
+  return (!inMain && secondaryWindow?.windowInCall) || window;
+}
+
+// The webContents of the other window while it is in a call too, else null.
+// Always null without a secondary window.
+exports.getOtherCallWebContents = function (webContents) {
+  if (!secondaryWindow || !window || window.isDestroyed()) return null;
+  if (!secondaryWindow.owns(webContents)) return secondaryWindow.windowInCall?.webContents ?? null;
+  return callRegistry.activeIds().includes(window.webContents.id) ? window.webContents : null;
+};
+
+// Whether the other window still has it on, so that one window turning it off is
+// not the end of it. Always false without a secondary window.
+exports.isCameraOnElsewhere = (webContents) => mediaReports?.isCameraOnElsewhere(webContents) === true;
+exports.isSharingElsewhere = (webContents) => mediaReports?.isSharingElsewhere(webContents) === true;
+
+// Run after every change to callRegistry.
+function checkCallWindow() {
+  if (!secondaryWindow) return;
+  const inSecondary = getCallWindow() !== window;
+  if (inSecondary === callWasInSecondary) return;
+  callWasInSecondary = inSecondary;
+  callWindowChangedHook?.();
+}
+
+// Called after getCallWindow starts to answer another window.
+exports.setCallWindowChangedHook = function (hook) {
+  callWindowChangedHook = hook;
+};
+
 exports.performIncomingCallAction = function (action) {
   return browserWindowManager?.performIncomingCallAction(action) === true;
 };
@@ -947,36 +1010,36 @@ function applySpellCheckerConfiguration(languages, window) {
   }
 }
 
-function onDidFinishLoad() {
+function onDidFinishLoad(webContents) {
   console.debug("did-finish-load");
 
   // Skip script injection on Chrome error pages (e.g. chrome-error://chromewebdata/)
   // which appear when navigation fails due to network errors like ERR_NAME_NOT_RESOLVED.
   // Injecting scripts into these pages causes crashes because APIs like
   // navigator.mediaDevices are unavailable.
-  const currentUrl = window.webContents.getURL();
+  const currentUrl = webContents.getURL();
   if (!currentUrl.startsWith("https://")) {
     console.debug(`[CONNECTION] Skipping script injection on non-Teams page: ${currentUrl.split("?")[0]}`);
     return;
   }
 
-  if (reloadIfSignedOut(window.webContents, config.app.url, config.platform.chromeUserAgent)) {
+  if (reloadIfSignedOut(webContents, config.app.url, config.platform.chromeUserAgent)) {
     return;
   }
 
-  window.webContents.executeJavaScript(`
+  webContents.executeJavaScript(`
 			openBrowserButton = document.querySelector('[data-tid=joinOnWeb]');
 			openBrowserButton && openBrowserButton.click();
 		`).catch(() => {});
-  window.webContents.executeJavaScript(`
+  webContents.executeJavaScript(`
 			tryAgainLink = document.getElementById('try-again-link');
 			tryAgainLink && tryAgainLink.click()
 		`).catch(() => {});
 
-  injectScreenSharingLogic(window.webContents);
+  injectScreenSharingLogic(webContents);
 
-  customCSS.onDidFinishLoad(window.webContents, config, appConfig.customCSSPath);
-  initSystemThemeFollow(config);
+  customCSS.onDidFinishLoad(webContents, config, appConfig.customCSSPath);
+  initSystemThemeFollow(config, webContents);
 }
 
 // Runs the screen-sharing script (audio stripping, preview relay, stop-button
@@ -1006,21 +1069,21 @@ function injectScreenSharingLogic(webContents) {
   }
 }
 
-function initSystemThemeFollow(config) {
-  if (config.appearance.followSystemTheme) {
-    nativeTheme.on("updated", () => {
-      window.webContents.send(
-        "system-theme-changed",
-        nativeTheme.shouldUseDarkColors
-      );
-    });
-    setTimeout(() => {
-      window.webContents.send(
-        "system-theme-changed",
-        nativeTheme.shouldUseDarkColors
-      );
-    }, 2500);
+const themeFollowers = new WeakSet();
+
+function initSystemThemeFollow(config, webContents) {
+  if (!config.appearance.followSystemTheme) return;
+  const sendTheme = () => {
+    if (webContents.isDestroyed()) return;
+    webContents.send("system-theme-changed", nativeTheme.shouldUseDarkColors);
+  };
+  // Runs on every load, but one listener per window is enough.
+  if (!themeFollowers.has(webContents)) {
+    themeFollowers.add(webContents);
+    nativeTheme.on("updated", sendTheme);
+    webContents.once("destroyed", () => nativeTheme.removeListener("updated", sendTheme));
   }
+  setTimeout(sendTheme, 2500);
 }
 
 function onDidFrameFinishLoad(
@@ -1198,7 +1261,24 @@ function onBeforeSendHeadersHandler(detail, callback) {
   }
 }
 
-function onNewWindow(details) {
+// A Teams link clicked in `opener` opens there, except that a meeting link from
+// the main window goes to the secondary one when it takes it.
+function openTeamsLink(url, opener) {
+  if (!config.urlHandling.openMeetupJoinInApp || !navigationGuard.allowsLoad(url)) return;
+  if (opener !== window) {
+    // A full load would end the call there: route in the page, or wait for its end.
+    if (secondaryWindow.windowInCall) {
+      openDeepLink(url, opener.webContents).catch(() => console.debug("[SECONDARY_WINDOW] Link not opened"));
+    } else {
+      secondaryWindow.navigate(url);
+    }
+  } else if (!secondaryWindow?.openMeeting(url)) {
+    loadInWindow(url);
+  }
+}
+
+// `opener` is the window whose page asked: the main one or the secondary one.
+function onNewWindow(details, opener) {
   // Must precede the about:blank handling below (auth breadcrumb and deny):
   // the Document PiP replacement opens an about:blank popup that Teams renders
   // its call controls into.
@@ -1224,9 +1304,7 @@ function onNewWindow(details) {
   }
 
   if (new RegExp(config.urlHandling.meetupJoinRegEx).test(details.url)) {
-    if (config.urlHandling.openMeetupJoinInApp && navigationGuard.allowsLoad(details.url)) {
-      loadInWindow(details.url);
-    }
+    openTeamsLink(details.url, opener);
     return { action: "deny" };
   } else if (
     details.url === "about:blank" ||
@@ -1250,7 +1328,7 @@ function onNewWindow(details) {
     return { action: "deny" };
   }
 
-  return secureOpenLink(details);
+  return secureOpenLink(details, opener);
 }
 
 // A custom app.title replaces the trailing "Microsoft Teams" in the window
@@ -1291,11 +1369,11 @@ function setTitleOverride(title) {
   window.setTitle(formatWindowTitle(title ?? window.webContents.getTitle()));
 }
 
-function onNavigationChanged() {
-  if (window?.webContents?.navigationHistory) {
-    const canGoBack = window.webContents.navigationHistory.canGoBack();
-    const canGoForward = window.webContents.navigationHistory.canGoForward();
-    window.webContents.send("navigation-state-changed", canGoBack, canGoForward);
+function onNavigationChanged(webContents) {
+  if (webContents.navigationHistory) {
+    const canGoBack = webContents.navigationHistory.canGoBack();
+    const canGoForward = webContents.navigationHistory.canGoForward();
+    webContents.send("navigation-state-changed", canGoBack, canGoForward);
   }
 }
 
@@ -1315,6 +1393,81 @@ function onWindowClosed() {
   app.quit();
 }
 
+// What every window showing Teams on the root session needs: the main window
+// and the secondary one. App-wide and per-session handlers are not here.
+function bindTeamsWindow(teamsWindow) {
+  const { webContents } = teamsWindow;
+  webContents.setWindowOpenHandler((details) => onNewWindow(details, teamsWindow));
+  bindNavigationGuard(webContents);
+  // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)
+  // and in-app sign-in popups on their sign-in hosts (openerWebPreferences.js).
+  webContents.on("did-create-window", (child, details) => {
+    if (isDocumentPictureInPictureRequest(details, config)) {
+      lockDocumentPictureInPictureWindow(child.webContents);
+    } else if (isInAppSignInUrl(details.url)) {
+      lockInAppSignInWindow(child.webContents);
+    }
+  });
+  documentPictureInPictureWindows.watchOpener(webContents, config);
+  webContents.on("did-finish-load", () => onDidFinishLoad(webContents));
+  webContents.on("did-frame-finish-load", onDidFrameFinishLoad);
+  webContents.on("before-input-event", (event, input) => onBeforeInput(event, input, webContents));
+  webContents.on("did-navigate", () => onNavigationChanged(webContents));
+  webContents.on("did-navigate-in-page", () => onNavigationChanged(webContents));
+}
+
+function initSecondaryWindow() {
+  if (!isSecondaryWindowEnabled(config)) {
+    if (config.secondaryWindow?.enabled) {
+      console.warn("[SECONDARY_WINDOW] Not available with multiAccount.enabled");
+    }
+    return;
+  }
+  mediaReports = createMediaReports(ipcMain);
+  screenSharingService.setSharingElsewhereCheck(mediaReports.isSharingElsewhere);
+  // Only forgotten, not announced: what a reload of the main window leaves
+  // behind is the same without a secondary window.
+  const mainWebContents = window.webContents;
+  mainWebContents.on("did-navigate", () => mediaReports.drop(mainWebContents));
+  secondaryWindow = new SecondaryWindow({
+    config,
+    createWindow: () => browserWindowManager.createSecondaryWindow(),
+    createConnectionManager: () => new ConnectionManager(),
+    wire: (teamsWindow) => {
+      const { webContents } = teamsWindow;
+      if (config.network.webRTCIPHandlingPolicy) {
+        webContents.setWebRTCIPHandlingPolicy(config.network.webRTCIPHandlingPolicy);
+      }
+      webContents.setUserAgent(config.platform.chromeUserAgent);
+      bindTeamsWindow(teamsWindow);
+      browserWindowManager.addWakeLockHolder(webContents);
+      attachSecondaryWindowMenu(teamsWindow, secondaryWindow, config);
+      menus?.attachContextMenu(teamsWindow);
+    },
+    isInCall: (id) => callRegistry.activeIds().includes(id),
+    onPageLost: (webContents, wasInCall) => {
+      if (wasInCall) {
+        app.emit("teams-call-disconnected", webContents);
+        browserWindowManager.releaseScreenLock();
+      }
+      const ended = mediaReports.drop(webContents);
+      if (ended.screenSharing) screenSharingService.endSharing();
+      else if (ended.preview) screenSharingService.closePreviewWindow();
+      app.emit("teams-window-media-ended", ended);
+    },
+    confirmLeaveCall: (teamsWindow) =>
+      dialog.showMessageBoxSync(teamsWindow, {
+        type: "question",
+        title: "Leave this page?",
+        message: "Teams is still busy in this window, probably with a call. Leave anyway?",
+        buttons: ["Leave", "Stay"],
+        defaultId: 1,
+        cancelId: 1,
+      }) === 0,
+  });
+  menus?.setSecondaryWindow(secondaryWindow);
+}
+
 function addEventHandlers() {
   customBackgroundService.initializeCustomBGServiceURL();
 
@@ -1330,18 +1483,7 @@ function addEventHandlers() {
   });
 
   window.on("page-title-updated", onPageTitleUpdated);
-  window.webContents.setWindowOpenHandler(onNewWindow);
-  bindNavigationGuard(window.webContents);
-  // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)
-  // and in-app sign-in popups on their sign-in hosts (openerWebPreferences.js).
-  window.webContents.on("did-create-window", (child, details) => {
-    if (isDocumentPictureInPictureRequest(details, config)) {
-      lockDocumentPictureInPictureWindow(child.webContents);
-    } else if (isInAppSignInUrl(details.url)) {
-      lockInAppSignInWindow(child.webContents);
-    }
-  });
-  documentPictureInPictureWindows.watchOpener(window.webContents, config);
+  bindTeamsWindow(window);
   window.webContents.session.webRequest.onBeforeRequest(
     { urls: ["https://*/*"] },
     onBeforeRequestHandler
@@ -1354,14 +1496,7 @@ function addEventHandlers() {
     getWebRequestFilterFromURL(),
     onBeforeSendHeadersHandler
   );
-  window.webContents.on("did-finish-load", onDidFinishLoad);
-  window.webContents.on("did-frame-finish-load", onDidFrameFinishLoad);
   window.on("closed", onWindowClosed);
-  window.webContents.addListener("before-input-event", onBeforeInput);
-
-  // Navigation state change handlers
-  window.webContents.on("did-navigate", onNavigationChanged);
-  window.webContents.on("did-navigate-in-page", onNavigationChanged);
 
   // Pre-fill/advance the Microsoft/federated web login page (no-op unless one
   // of auth.webLogin.user / auth.webLogin.passwordCommand / auth.webLogin.verifyMethod is set).
@@ -1379,13 +1514,13 @@ function getWebRequestFilterFromURL() {
   return filter;
 }
 
-function onBeforeInput(event, input) {
+function onBeforeInput(event, input, webContents) {
   isControlPressed = input.control;
 
   if (input.type !== "keyDown") {
     return;
   }
-  const history = window?.webContents?.navigationHistory;
+  const history = webContents.navigationHistory;
   if (!history) {
     return;
   }
@@ -1417,9 +1552,9 @@ function onBeforeInput(event, input) {
   }
 }
 
-function secureOpenLink(details) {
+function secureOpenLink(details, opener) {
   console.debug('[LINK] Requesting to open external link');
-  const action = getLinkAction(details.url);
+  const action = getLinkAction(details.url, opener);
 
   if (action === 0) {
     openInBrowser(details);
@@ -1429,12 +1564,12 @@ function secureOpenLink(details) {
     action === 1
       ? {
           action: "allow",
-          overrideBrowserWindowOptions: inAppLinkWindowOptions(window, details.url),
+          overrideBrowserWindowOptions: inAppLinkWindowOptions(opener, details.url),
         }
       : { action: "deny" };
 
   if (action === 1) {
-    void removePopupWindowMenu();
+    void removePopupWindowMenu(opener);
   }
 
   return returnValue;
@@ -1490,9 +1625,9 @@ function linkOriginForDialog(url) {
   }
 }
 
-function getLinkAction(url) {
+function getLinkAction(url, opener) {
   const action = isControlPressed
-    ? dialog.showMessageBoxSync(window, {
+    ? dialog.showMessageBoxSync(opener, {
         type: "warning",
         buttons: ["Open in browser", "Open in Teams", "Deny"],
         title: "Open URL",
@@ -1515,10 +1650,11 @@ function getLinkAction(url) {
   return action;
 }
 
-async function removePopupWindowMenu() {
+async function removePopupWindowMenu(opener) {
   for (let i = 1; i <= 200; i++) {
     await sleep(10);
-    const childWindows = window.getChildWindows();
+    if (opener.isDestroyed()) return;
+    const childWindows = opener.getChildWindows();
     if (childWindows.length) {
       childWindows[0].removeMenu();
       break;

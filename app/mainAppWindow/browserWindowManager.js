@@ -116,8 +116,36 @@ class BrowserWindowManager {
     return iconPath ? TrayIconChooser.windowImage(iconPath) : undefined;
   }
 
+  /**
+   * The opt-in secondary window (secondaryWindow.js): same session and preload,
+   * told its role so the once-per-app tools stay with the main window. It keeps
+   * the system title bar, since the integrated one is driven by such a tool.
+   */
+  createSecondaryWindow() {
+    const windowState = windowStateKeeper({
+      defaultWidth: 1100,
+      defaultHeight: 750,
+      file: "secondary-window-state.json",
+    });
+    const options = this.windowOptions(windowState);
+    options.webPreferences.additionalArguments = [
+      ...options.webPreferences.additionalArguments,
+      "--tfl-window-role=secondary",
+    ];
+    const window = new BrowserWindow(options);
+    windowState.manage(window);
+    return window;
+  }
+
   createNewBrowserWindow(windowState) {
     return new BrowserWindow({
+      ...this.windowOptions(windowState),
+      ...titleBarWindowOptions(this.config, nativeTheme.shouldUseDarkColors),
+    });
+  }
+
+  windowOptions(windowState) {
+    return {
       title: "Teams for Linux",
       x: windowState.x,
       y: windowState.y,
@@ -135,7 +163,6 @@ class BrowserWindowManager {
       autoHideMenuBar: this.config.window.menubar === "auto",
       icon: this.iconChooser ? this.getIconImage(this.iconChooser.getFile()) : undefined,
       frame: this.config.window.frame,
-      ...titleBarWindowOptions(this.config, nativeTheme.shouldUseDarkColors),
 
       webPreferences: {
         partition: this.config.app.partition,
@@ -151,7 +178,7 @@ class BrowserWindowManager {
         // when no security-key backend will answer (backendStatus.js).
         additionalArguments: webauthnBackend.rendererArguments(this.config),
       },
-    });
+    };
   }
 
   assignEventHandlers() {

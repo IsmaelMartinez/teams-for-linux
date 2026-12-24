@@ -13,15 +13,19 @@ const PROFILE_DEFAULTS = {
 	presenceStatus: 'unknown', presenceStatusCode: -1, inCall: false,
 	cameraEnabled: false, screenSharing: false, meetingStarted: false, callParticipants: null,
 };
+const ACCOUNT_KEYS = new Set(['presenceStatus', 'presenceStatusCode', 'meetingStarted']);
 const { maxEntries: MAX_PARTICIPANTS, maxNameLength: MAX_NAME_LENGTH } = shared.participants;
 
 /** Main-process, transport-independent snapshot of the Teams state we observe. */
 class TeamsStateService extends EventEmitter {
-	constructor(config = {}, { appEmitter = app, ipcEmitter = ipcMain, getActiveWebContents = null } = {}) {
+	constructor(config = {}, { appEmitter = app, ipcEmitter = ipcMain, getActiveWebContents = null, getAccountWebContents = getActiveWebContents } = {}) {
 		super();
 		this.app = appEmitter;
 		this.ipc = ipcEmitter;
 		this.getActiveWebContents = getActiveWebContents;
+		// Presence and meeting starts are reported by the account's main renderer
+		// even while a secondary window holds the call and is the active one.
+		this.getAccountWebContents = getAccountWebContents;
 		this.microphoneByContents = new WeakMap();
 		this.profileByContents = new WeakMap();
 		this.meetingTimers = new Map();
@@ -52,6 +56,11 @@ class TeamsStateService extends EventEmitter {
 				// Profile values can hold arrays (callParticipants): copy them so callers get a detached snapshot.
 				Object.assign(snapshot, PROFILE_DEFAULTS, structuredClone(active ? this.profileByContents.get(active) || {} : {}),
 					active ? this.microphoneByContents.get(active) || {} : {});
+				const account = this.getAccountWebContents();
+				if (account && account !== active) {
+					const reported = { ...PROFILE_DEFAULTS, ...this.profileByContents.get(account) };
+					for (const key of ACCOUNT_KEYS) snapshot[key] = reported[key];
+				}
 				if (!active || !this.microphoneByContents.has(active)) {
 					snapshot.microphoneState = 'unknown';
 					snapshot.microphoneControlState = 'unknown';
@@ -81,9 +90,10 @@ class TeamsStateService extends EventEmitter {
 			this.profileByContents.set(sender, { ...this.profileByContents.get(sender), ...changes });
 		}
 		if (this.getActiveWebContents) {
-			let active;
-			try { active = this.getActiveWebContents(); } catch { return; }
-			if (!active || active !== sender) return;
+			const ofAccount = Object.keys(changes).every((key) => ACCOUNT_KEYS.has(key));
+			let observed;
+			try { observed = ofAccount ? this.getAccountWebContents() : this.getActiveWebContents(); } catch { return; }
+			if (!observed || observed !== sender) return;
 		}
 		const changed = this.#update(changes);
 		if (!changed && previous !== JSON.stringify(this.getState())) this.emit('state-changed', this.getState());
