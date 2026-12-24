@@ -33,21 +33,24 @@ function parseProfileIdArg(args) {
  *
  * @param {string[]} args
  * @param {{enabled: boolean, profilesManager: object}} deps
- * @returns {boolean} true when a requested profile is now active
+ * @returns {"none"|"selected"|"rejected"} "selected" when the requested profile
+ *   is now active; "rejected" when multi-account is on and the flag names no
+ *   profile, so a link in the same argv must not be opened under another one;
+ *   "none" without the flag or with multi-account off
  */
 function selectRequestedProfile(args, { enabled, profilesManager }) {
   const { present, id } = parseProfileIdArg(args);
-  if (!present) return false;
+  if (!present) return "none";
   if (!enabled) {
     console.warn("[MultiAccount] Ignoring --profile-id: multi-account is off");
-    return false;
+    return "none";
   }
   if (!profilesManager.list().some((p) => p.id === id)) {
-    console.warn("[MultiAccount] Ignoring --profile-id: it does not name a profile");
-    return false;
+    console.warn("[MultiAccount] Ignoring --profile-id: it does not name a profile. Any link given with it is not opened");
+    return "rejected";
   }
   profilesManager.switch(id);
-  return true;
+  return "selected";
 }
 
 module.exports = { parseProfileIdArg, selectRequestedProfile };

@@ -63,7 +63,8 @@ StartupWMClass=teams-for-linux
 
 - Write it with `=`. The space-separated form (`--profile-id <id>`) is ignored.
 - It is a command-line flag only, not a `config.json` option. If given twice, the last one counts.
-- An id that matches no profile, or the flag with `multiAccount.enabled` off, is ignored and noted once in the log. It never creates a profile.
+- An id that matches no profile (including a malformed one or the space-separated form) does not switch profile, and a link on the same command line is not opened, so it cannot open under another account. It is noted once in the log, and never creates a profile. Removing and re-adding a profile gives it a new id, so update its launchers.
+- With `multiAccount.enabled` off the flag is ignored, noted once in the log, and a link opens as usual.
 - An app started with `--profile-id` returns to that profile when it restarts itself (for example after a config file change), because it restarts with the same arguments.
 - All launchers share one running app, so they also share its window, tray icon and window class. For separate windows, use separate instances instead.
 

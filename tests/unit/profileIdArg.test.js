@@ -64,35 +64,57 @@ describe("selectRequestedProfile", () => {
 
     const selected = selectRequestedProfile([`--profile-id=${a.id}`], { enabled: true, profilesManager: manager });
 
-    assert.strictEqual(selected, true);
+    assert.strictEqual(selected, "selected");
     assert.strictEqual(manager.getActive().id, a.id);
     assert.deepStrictEqual(lines, []);
   });
 
-  for (const [name, value] of [["unknown", OTHER], ["malformed", "Secret Tenant"]]) {
-    test(`ignores an ${name} id with one line that does not repeat it`, (t) => {
+  // Each is a launcher asking for a profile that cannot be given, so the caller
+  // must not open its link under whichever profile is active.
+  for (const [name, args, secret] of [
+    ["unknown", [`--profile-id=${OTHER}`], OTHER],
+    ["malformed", ["--profile-id=Secret Tenant"], "Secret Tenant"],
+    ["empty", ["--profile-id="], null],
+    ["bare", ["--profile-id"], null],
+    ["space-separated", ["--profile-id", OTHER], OTHER],
+  ]) {
+    test(`rejects an ${name} id with one line that does not repeat it`, (t) => {
       const lines = captureWarnings(t);
       const { manager, b, writes } = profiles();
 
-      const selected = selectRequestedProfile([`--profile-id=${value}`], { enabled: true, profilesManager: manager });
+      const selected = selectRequestedProfile([...args, LINK], { enabled: true, profilesManager: manager });
 
-      assert.strictEqual(selected, false);
+      assert.strictEqual(selected, "rejected");
       assert.strictEqual(manager.getActive().id, b.id);
       assert.strictEqual(writes(), 0);
       assert.strictEqual(lines.length, 1);
-      assert.ok(!lines[0].includes(value));
+      assert.match(lines[0], /link given with it is not opened/);
+      assert.ok(!lines[0].includes(LINK));
+      assert.ok(!secret || !lines[0].includes(secret));
     });
   }
+
+  test("rejects any id before the first profile exists", (t) => {
+    captureWarnings(t);
+    const manager = new ProfilesManager({ get: () => undefined, set: () => {} });
+
+    const selected = selectRequestedProfile([`--profile-id=${ID}`], { enabled: true, profilesManager: manager });
+
+    assert.strictEqual(selected, "rejected");
+  });
 
   test("is a no-op with multi-account off, with one line without the id", (t) => {
     const lines = captureWarnings(t);
     const { manager, a, writes } = profiles();
 
-    const selected = selectRequestedProfile([`--profile-id=${a.id}`], { enabled: false, profilesManager: manager });
+    for (const id of [a.id, OTHER]) {
+      const selected = selectRequestedProfile([`--profile-id=${id}`, LINK], { enabled: false, profilesManager: manager });
 
-    assert.strictEqual(selected, false);
+      assert.strictEqual(selected, "none");
+    }
+
     assert.strictEqual(writes(), 0);
-    assert.strictEqual(lines.length, 1);
+    assert.strictEqual(lines.length, 2);
     assert.ok(!lines[0].includes(a.id));
   });
 
@@ -101,7 +123,7 @@ describe("selectRequestedProfile", () => {
     const { manager, writes } = profiles();
 
     for (const enabled of [true, false]) {
-      assert.strictEqual(selectRequestedProfile(["app", LINK], { enabled, profilesManager: manager }), false);
+      assert.strictEqual(selectRequestedProfile(["app", LINK], { enabled, profilesManager: manager }), "none");
     }
 
     assert.strictEqual(writes(), 0);

@@ -907,6 +907,83 @@ for (const at of ['window-created', 'cookie-read']) {
   }
 }
 
+// A launcher whose profile was removed: its link must not open under another.
+const STALE_ID = '99999999-0000-4000-8000-000000000000';
+const NO_LINK = { linkLoadedOn: [], overwritten: [] };
+
+test('a launch link with a stale --profile-id is opened nowhere', async () => {
+  const ctx = await startApp({
+    prefix: 'teams-e2e-profileid-stale-',
+    config: { multiAccount: { enabled: true } },
+    allowEval: true,
+    profiles: SEEDED,
+    appArgs: [`--profile-id=${STALE_ID}`, CHAT_LINK],
+    startupHook: true,
+  });
+
+  try {
+    await waitForLoginRedirect(findMainTeamsWindow(ctx.electronApp));
+    await expectLinkState(ctx.electronApp, { active: 'b', ...NO_LINK });
+  } finally {
+    await closeAndCleanup(ctx);
+  }
+});
+
+for (const at of ['window-created', 'cookie-read']) {
+  test(`a stale --profile-id during startup (${at}) drops its link and leaves the pending one`, async () => {
+    const ctx = await startApp({
+      prefix: 'teams-e2e-profileid-stale-gap-',
+      config: { multiAccount: { enabled: true } },
+      allowEval: true,
+      profiles: SEEDED,
+      appArgs: [`--profile-id=${PROFILE_A.id}`, CHAT_LINK],
+      startupHook: true,
+      env: {
+        E2E_SECOND_LAUNCH_AT: at,
+        E2E_SECOND_LAUNCH_ARGV: JSON.stringify([
+          'teams-for-linux',
+          `--profile-id=${STALE_ID}`,
+          LATER_LINK,
+        ]),
+      },
+    });
+
+    try {
+      expect(await ctx.electronApp.evaluate(() => globalThis.__secondLaunches)).toBe(1);
+      await expectLinkState(ctx.electronApp, { active: 'a', linkLoadedOn: ['a'], overwritten: [] });
+      const later = await ctx.electronApp.evaluate(() =>
+        globalThis.__navigations.filter((n) => n.url.includes('later@'))
+      );
+      expect(later).toEqual([]);
+    } finally {
+      await closeAndCleanup(ctx);
+    }
+  });
+}
+
+test('a running app drops the link of a stale --profile-id, without the link cooldown', async () => {
+  const ctx = await startApp({
+    prefix: 'teams-e2e-profileid-stale-running-',
+    config: { multiAccount: { enabled: true } },
+    allowEval: true,
+    profiles: SEEDED,
+    startupHook: true,
+  });
+
+  try {
+    await waitForLoginRedirect(findMainTeamsWindow(ctx.electronApp));
+    await launchSecondInstance(ctx, [`--profile-id=${STALE_ID}`, CHAT_LINK]);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(await readLinkState(ctx.electronApp)).toEqual({ active: 'b', ...NO_LINK });
+
+    // Well inside 5 s: the dropped link must not hold this one back.
+    await launchSecondInstance(ctx, [CHAT_LINK]);
+    await expectLinkState(ctx.electronApp, { active: 'b', linkLoadedOn: ['b'], overwritten: [] });
+  } finally {
+    await closeAndCleanup(ctx);
+  }
+});
+
 test('a real second launch with --profile-id switches profile, with or without a link', async () => {
   const ctx = await startApp({
     prefix: 'teams-e2e-profileid-running-',

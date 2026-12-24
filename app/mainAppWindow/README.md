@@ -112,7 +112,9 @@ launch link at cold start.
 - `--profile-id=<uuid>` (`profilesManager/profileIdArg.js`) switches profile
   before the link in the same argv is resolved: in `app/index.js` for a cold
   start, in `onAppSecondInstance` for a running app, outside the 5 s link
-  cooldown.
+  cooldown. If multi-account is on and the flag names no profile, the link in
+  that argv is dropped, at cold start and later, without starting the cooldown
+  or disturbing a held link.
 
 ## Auth Recovery
 

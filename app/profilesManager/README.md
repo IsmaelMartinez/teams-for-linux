@@ -106,8 +106,10 @@ surface and do not require allowlisting.
 ## `--profile-id`
 
 `profileIdArg.js` parses `--profile-id=<uuid>` from argv and makes that profile
-active. It only ever calls `switch`: an unknown or malformed id, or the flag
-with multi-account off, changes nothing and logs one line without the value.
+active. It only ever calls `switch`, and logs one line without the value when it
+cannot. It returns `"selected"`, `"rejected"` (multi-account on, no such
+profile: the caller drops the link in the same argv) or `"none"` (no flag, or
+multi-account off).
 Only the `=` form works, because Chromium reorders the argv that a second launch
 hands to the running app. The flag is deliberately absent from
 `config/options.js`, so it cannot become a `config.json` setting; yargs accepts

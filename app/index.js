@@ -319,7 +319,7 @@ if (gotTheLock) {
   }
   // Before the views are built and the launch link is handled, both of which
   // go by the active profile.
-  selectRequestedProfile(process.argv, {
+  const launchProfile = selectRequestedProfile(process.argv, {
     enabled: Boolean(config.multiAccount?.enabled),
     profilesManager,
   });
@@ -327,6 +327,7 @@ if (gotTheLock) {
   // instance may select another profile; it stays with this one.
   if (config.multiAccount?.enabled) {
     mainAppWindow.setLaunchLinkOwner(profilesManager.getActive()?.id ?? null);
+    if (launchProfile === "rejected") mainAppWindow.rejectLaunchLink();
   }
 
   idleMonitor.initialize();

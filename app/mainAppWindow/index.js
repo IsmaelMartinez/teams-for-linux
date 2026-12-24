@@ -695,7 +695,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   // With multi-account, a link whose profile is a view is held for that view's
   // first load and the root window starts on its usual page; a link a second
   // instance delivered during the awaits above wins over the launch argument.
-  const url = launchLinkHold.startRoot(processArgs(process.argv));
+  const url = launchLinkHold.startRoot(launchLinkRejected ? null : processArgs(process.argv));
   connectionManager.start(url, {
     window: window,
     config: config,
@@ -713,6 +713,16 @@ const launchLinkHold = createLaunchLinkHold({
   getRootProfileId: () => profilesManagerRef?.getLegacyProfile()?.id ?? null,
   hasProfile: (id) => profilesManagerRef.list().some((p) => p.id === id),
 });
+
+let launchLinkRejected = false;
+
+/**
+ * Multi-account: the launch arguments asked for a profile that does not exist,
+ * so their link is not opened under another one.
+ */
+exports.rejectLaunchLink = function rejectLaunchLink() {
+  launchLinkRejected = true;
+};
 
 // The profile a link arriving now belongs to; null with multi-account off.
 function linkOwnerId() {
@@ -872,13 +882,15 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
   console.debug("second-instance started");
   // First, so a link in the same argv resolves to the requested profile. Not
   // subject to the link cooldown below.
-  const profileRequested = selectRequestedProfile(args, {
+  const profileRequest = selectRequestedProfile(args, {
     enabled: Boolean(config?.multiAccount?.enabled),
     profilesManager: profilesManagerRef,
   });
   if (window && !window.isDestroyed()) {
     event.preventDefault();
-    const url = processArgs(args);
+    // A rejected --profile-id takes its link with it: no load and no cooldown,
+    // and a link already held stays held.
+    const url = profileRequest === "rejected" ? null : processArgs(args);
     let target = null;
     if (url && allowFurtherRequests) {
       allowFurtherRequests = false;
@@ -905,11 +917,11 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
     // restoreWindow focuses the root window; a profile's view needs the
     // keyboard focus itself or typing after the link lands goes nowhere.
     // A requested profile's view needs it with or without a link.
-    if (profileRequested) target ??= resolveDeepLinkTarget();
+    if (profileRequest === "selected") target ??= resolveDeepLinkTarget();
     if (target && target !== window.webContents && !target.isDestroyed()) {
       target.focus();
     }
-  } else if (linkOwnerId()) {
+  } else if (profileRequest !== "rejected" && linkOwnerId()) {
     // No window yet: keep the link for its profile's first load.
     const url = resolveAllowedLink(args);
     if (url) launchLinkHold.offer(url, linkOwnerId());

@@ -234,7 +234,7 @@ Everything else is either already per-session by Electron's design, already proc
 
 ADR-010 raised seven concrete blockers for multi-window support. Each is resolved by the multi-`WebContentsView`-in-single-window design:
 
-1. **"Single instance lock prevents multiple app instances"** → Preserved. The single instance lock is untouched. The existing `second-instance` handler (registered in `app/index.js`, implemented as `exports.onAppSecondInstance` in `app/mainAppWindow/index.js`) is parses a `--profile-id=<uuid>` flag and, if present, switches to that profile before opening any `msteams://` or https link in the same argv.
+1. **"Single instance lock prevents multiple app instances"** → Preserved. The single instance lock is untouched. The existing `second-instance` handler (registered in `app/index.js`, implemented as `exports.onAppSecondInstance` in `app/mainAppWindow/index.js`) parses a `--profile-id=<uuid>` flag and, if present, switches to that profile before opening any `msteams://` or https link in the same argv.
 
 2. **"72 IPC channels designed for single-window communication"** → Preserved. There is still exactly one `BrowserWindow` and one top-level `webContents`. Per-profile state is scoped via `event.sender` → `WebContentsView` → partition lookup, not by trusting a renderer-supplied profile id. Most of the 72 channels remain single-window and need no changes.
 
@@ -329,7 +329,7 @@ Phase 1 migrates the first entry (`isFirstLoginTry` → per-`webContents` `WeakM
 **Phase 3 as implemented:**
 
 - **Cycle shortcut:** **Next profile** and **Previous profile** in the `Profiles` menu, `Ctrl+Alt+PageDown` and `Ctrl+Alt+PageUp`, over all profiles in list order with wrap-around. They are window-menu accelerators like the pinned chords, so they are unavailable on macOS. Linux desktops take `Ctrl+Alt+Tab` and `Ctrl+Alt`+arrows, and bracket keys collide with AltGr on European layouts, hence PageUp/PageDown.
-- **`--profile-id=<uuid>`:** read from argv only (`app/profilesManager/profileIdArg.js`), never a `config.json` option. At cold start it makes the profile active before the views are built and the launch link is handled; for a running app, `onAppSecondInstance` switches before resolving a link in the same argv. Only the `=` form is supported, because Chromium reorders the second-instance argv. The last occurrence wins.
+- **`--profile-id=<uuid>`:** read from argv only (`app/profilesManager/profileIdArg.js`), never a `config.json` option. At cold start it makes the profile active before the views are built and the launch link is handled; for a running app, `onAppSecondInstance` switches before resolving a link in the same argv. Only the `=` form is supported, because Chromium reorders the second-instance argv. The last occurrence wins. An id that names no profile also drops the link in the same argv, so it cannot open under another account.
 - **Dropped:** the pinned-profile sidebar and drag-to-reorder, by agreement on [#2495](https://github.com/IsmaelMartinez/teams-for-linux/issues/2495): the switcher pill, pinned profiles and `Ctrl+Alt+1…5` already cover what they were for.
 
 ## Related
