@@ -303,11 +303,11 @@ describe('registerBackToCall', () => {
     main.registerBackToCall({
       ipcMain: { on: (channel, fn) => handlers.set(channel, fn) },
       activate: (sender) => calls.push(['activate', sender]),
-      restore: () => calls.push(['restore']),
+      restore: (sender) => calls.push(['restore', sender]),
     });
     const sender = { isDestroyed: () => false, focus: () => calls.push(['focus']) };
     handlers.get('pip-back-to-call')({ sender });
-    assert.deepStrictEqual(calls, [['activate', sender], ['restore'], ['focus']]);
+    assert.deepStrictEqual(calls, [['activate', sender], ['restore', sender], ['focus']]);
   });
 });
 

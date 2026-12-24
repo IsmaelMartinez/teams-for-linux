@@ -110,3 +110,20 @@ test("activeIds lists the senders in a call, in connect order, until each leaves
   c.emit("destroyed");
   assert.deepStrictEqual(registry.activeIds(), []);
 });
+
+test("onLeave fires for every entry that leaves without a disconnect", () => {
+  const seen = [];
+  const registry = createCallRegistry({
+    onLeave: () => seen.push(registry.activeIds()),
+    onIdle: () => seen.push("idle"),
+  });
+  const a = sender(1);
+  const b = sender(2);
+  registry.connected(a);
+  registry.connected(b);
+
+  a.emit("did-navigate");
+  assert.deepStrictEqual(seen, [[2]]);
+  b.emit("destroyed");
+  assert.deepStrictEqual(seen, [[2], [], "idle"]);
+});

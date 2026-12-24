@@ -97,7 +97,7 @@ function register(config, mainAppWindow, app) {
       const registered = globalShortcut.register(shortcut, () => {
         console.debug(`[GLOBAL_SHORTCUTS] Shortcut triggered: ${shortcut}`);
 
-        const window = mainAppWindow.getWindow();
+        const window = mainAppWindow.getCallWindow();
         if (window && !window.isDestroyed()) {
           // Forward the keyboard event to Teams by simulating the key press
           // Teams will handle it with its built-in keyboard shortcuts

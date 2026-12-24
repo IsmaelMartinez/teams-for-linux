@@ -37,7 +37,9 @@ describe('screen-sharing script injection target (#2979)', () => {
 	});
 
 	it('still injects into the root window on its did-finish-load', () => {
-		assert.match(source, /injectScreenSharingLogic\(window\.webContents\)/);
+		assert.match(source, /webContents\.on\("did-finish-load", \(\) => onDidFinishLoad\(webContents\)\)/);
+		assert.match(source, /function onDidFinishLoad\(webContents\) \{[\s\S]*?injectScreenSharingLogic\(webContents\)/);
+		assert.match(source, /function addEventHandlers\(\) \{[\s\S]*?bindTeamsWindow\(window\)/);
 	});
 
 	it('is exported so ProfileViewManager can inject into profile views', () => {

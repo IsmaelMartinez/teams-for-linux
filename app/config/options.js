@@ -951,6 +951,33 @@ module.exports = {
         },
         applyMode: "restart",
       },
+      secondaryWindow: {
+        default: {
+          enabled: false,
+          openOnCall: false,
+        },
+        describe:
+          "Secondary window for the same account (see ADR-032): a second Teams window, so a call can stay in one while you chat in the other. Not available with multiAccount.enabled.",
+        type: "object",
+        fields: {
+          "enabled": {
+            type: "boolean",
+            describe:
+              "Enable the secondary window: adds a menu entry that opens it. Meeting links that Teams opens as a new window also go there; links clicked in a chat do not.",
+          },
+          "openOnCall": {
+            type: "boolean",
+            describe:
+              "Also open the secondary window when a call connects in the main window.",
+          },
+          "shortcut": {
+            type: "string",
+            describe:
+              "Keyboard shortcut that opens or focuses the secondary window from the main window (e.g. CommandOrControl+Shift+N); unset by default.",
+          },
+        },
+        applyMode: "restart",
+      },
       wayland: {
         default: {
           xwaylandOptimizations: false,

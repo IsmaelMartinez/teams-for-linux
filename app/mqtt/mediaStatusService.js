@@ -34,10 +34,22 @@ class MQTTMediaStatusService {
 	#incomingCallCallerEnabled;
 	#lastMicrophoneState = null;
 	#lastMicrophoneControlState = null;
+	// By webContents: the topics carry the last report from any window.
+	#microphoneStates = new WeakMap();
+	#otherWindow;
 	#meetingStartedResetMs;
 	#meetingStartedResetTimer = null;
 
-	constructor(mqttClient, config) {
+	/**
+	 * @param {object} mqttClient
+	 * @param {object} config
+	 * @param {object} [otherWindow] - What the other window has on (ADR-032)
+	 * @param {(webContents: object) => object|null} [otherWindow.getOtherCallWebContents]
+	 * @param {(webContents: object) => boolean} [otherWindow.isCameraOnElsewhere]
+	 * @param {(webContents: object) => boolean} [otherWindow.isSharingElsewhere]
+	 */
+	constructor(mqttClient, config, otherWindow = {}) {
+		this.#otherWindow = otherWindow;
 		this.#mqttClient = mqttClient;
 		this.#topicPrefix = config.mqtt.topicPrefix;
 		this.#clientId = config.mqtt.clientId;
@@ -61,16 +73,27 @@ class MQTTMediaStatusService {
 		// Publish MQTT status when screen sharing starts
 		ipcMain.on('screen-sharing-started', () => this.#handleScreenSharingChanged(true));
 		// Publish MQTT status when screen sharing stops
-		ipcMain.on('screen-sharing-stopped', () => this.#handleScreenSharingChanged(false));
+		ipcMain.on('screen-sharing-stopped', (event) => {
+			if (this.#otherWindow.isSharingElsewhere?.(event?.sender)) return;
+			// #publishBoolean handles its own errors
+			void this.#handleScreenSharingChanged(false);
+		});
 
 		app.on('teams-call-connected', this.#handleCallConnected.bind(this));
 		app.on('teams-call-disconnected', this.#handleCallDisconnected.bind(this));
+		// The secondary window's page went away without reporting these
+		app.on('teams-window-media-ended', this.#handleWindowMediaEnded.bind(this));
 
 		// Publish MQTT status when an incoming call starts or ends
 		app.on('teams-incoming-call-started', this.#handleIncomingCallStarted.bind(this));
 		app.on('teams-incoming-call-ended', this.#handleIncomingCallEnded.bind(this));
 
 		console.info('[MQTTMediaStatusService] Initialized');
+	}
+
+	/** 'muted' | 'unmuted' | 'off', or 'unknown' before this renderer's first report. */
+	getMicrophoneControlState(webContents) {
+		return this.#toMicrophoneControlState(this.#microphoneStates.get(webContents));
 	}
 
 	async #publishBoolean(topicId, value, label) {
@@ -166,22 +189,37 @@ class MQTTMediaStatusService {
 		await this.#publishBoolean('meetingStarted', 'true', 'Meeting start detected');
 	}
 
-	async #handleCallDisconnected() {
+	async #handleCallDisconnected(sender) {
+		if (sender) this.#microphoneStates.set(sender, 'off');
+		// The other window's call goes on, so the topics follow that one.
+		const other = this.#otherWindow.getOtherCallWebContents?.(sender);
+		if (other) {
+			const state = this.#microphoneStates.get(other) ?? 'off';
+			await this.#publishMicrophoneState(state);
+			await this.#publishMicrophoneControlState(this.#toMicrophoneControlState(state));
+			return;
+		}
 		await this.#publishBoolean('inCall', 'false', 'Call disconnected');
 		await this.#publishMicrophoneState('off');
 		await this.#publishMicrophoneControlState('off');
 	}
 
+	async #handleWindowMediaEnded({ camera, screenSharing }) {
+		if (camera) await this.#publishBoolean('camera', 'false', 'Camera state changed');
+		if (screenSharing) await this.#handleScreenSharingChanged(false);
+	}
+
 	async #handleCameraChanged(event, enabled) {
 		if (typeof enabled !== 'boolean') return;
+		if (!enabled && this.#otherWindow.isCameraOnElsewhere?.(event?.sender)) return;
 		await this.#publishBoolean('camera', String(enabled), 'Camera state changed');
 	}
 
 	async #handleMicrophoneChanged(event, state) {
 		if (!MICROPHONE_PUBLISHED.has(state)) return;
-		await this.#publishMicrophoneState(state);
-
 		const controlState = this.#toMicrophoneControlState(state);
+		if (event?.sender) this.#microphoneStates.set(event.sender, state);
+		await this.#publishMicrophoneState(state);
 		await this.#publishMicrophoneControlState(controlState);
 	}
 

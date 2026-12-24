@@ -11,11 +11,12 @@
  * @param {object} [options]
  * @param {() => void} [options.onIdle] - Called when the last entry leaves
  *   through a navigation or a destroy, which no disconnect handler follows
+ * @param {() => void} [options.onLeave] - The same for any entry, before `onIdle`
  * @returns {{connected: (sender: object) => void,
  *   disconnected: (sender: object) => void, readonly active: boolean,
  *   activeIds: () => number[]}}
  */
-function createCallRegistry({ onIdle } = {}) {
+function createCallRegistry({ onIdle, onLeave } = {}) {
   // id -> detaches the sender's listeners
   const entries = new Map();
 
@@ -32,7 +33,9 @@ function createCallRegistry({ onIdle } = {}) {
       const { id } = sender;
       remove(id);
       const leave = () => {
-        if (remove(id) && entries.size === 0) onIdle?.();
+        if (!remove(id)) return;
+        onLeave?.();
+        if (entries.size === 0) onIdle?.();
       };
       sender.on("did-navigate", leave);
       sender.once("destroyed", leave);
