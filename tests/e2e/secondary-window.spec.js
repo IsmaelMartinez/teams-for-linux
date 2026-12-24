@@ -220,3 +220,26 @@ test('refreshing the secondary window leaves a share of the main one alone', () 
   await new Promise((resolve) => setTimeout(resolve, 1000));
   expect(await previews()).toBe(1);
 }));
+
+test('with both windows sharing, the preview closes only with the share it shows', () => withSecondaryWindow('teams-e2e-secondary-two-shares-', async ({ electronApp, mainPage, secondaryPage }) => {
+  const idOf = async (page) => (await electronApp.browserWindow(page)).evaluate((w) => w.id);
+  const mainId = await idOf(mainPage);
+  const secondaryId = await idOf(secondaryPage);
+  const stopShare = (windowId) => electronApp.evaluate(({ ipcMain, BrowserWindow }, windowId) => {
+    const senderFrame = { url: 'https://teams.cloud.microsoft/' };
+    ipcMain.emit('screen-sharing-stopped', { sender: BrowserWindow.fromId(windowId).webContents, senderFrame });
+  }, windowId);
+  const previews = () => sharePreviews(electronApp);
+
+  // The preview shows the latest share, the secondary window's.
+  await startShare(electronApp, mainId);
+  await startShare(electronApp, secondaryId);
+  await expect.poll(previews).toBe(1);
+  await stopShare(mainId);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(await previews()).toBe(1);
+
+  await startShare(electronApp, mainId);
+  await stopShare(mainId);
+  await expect.poll(previews).toBe(0);
+}));

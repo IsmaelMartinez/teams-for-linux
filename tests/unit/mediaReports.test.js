@@ -39,6 +39,18 @@ describe('mediaReports', () => {
 		assert.deepStrictEqual(reports.drop(secondary), NOTHING);
 	});
 
+	it('tells whether another window has them on, before or after the own report', () => {
+		start(main);
+		start(secondary);
+		camera(secondary, true);
+		assert.strictEqual(reports.isSharingElsewhere(secondary), true);
+		assert.strictEqual(reports.isCameraOnElsewhere(secondary), false);
+		assert.strictEqual(reports.isCameraOnElsewhere(main), true);
+		stop(secondary);
+		assert.strictEqual(reports.isSharingElsewhere(secondary), true);
+		assert.strictEqual(reports.isSharingElsewhere(main), false);
+	});
+
 	it('keeps the camera and the sharing on while the other window has them on too', () => {
 		for (const sender of [main, secondary]) {
 			camera(sender, true);

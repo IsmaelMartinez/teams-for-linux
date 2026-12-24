@@ -36,18 +36,20 @@ class MQTTMediaStatusService {
 	#lastMicrophoneControlState = null;
 	// By webContents: the topics carry the last report from any window.
 	#microphoneStates = new WeakMap();
-	#getOtherCallWebContents;
+	#otherWindow;
 	#meetingStartedResetMs;
 	#meetingStartedResetTimer = null;
 
 	/**
 	 * @param {object} mqttClient
 	 * @param {object} config
-	 * @param {(webContents: object) => object|null} [getOtherCallWebContents] -
-	 *   The other window while it is in a call too (ADR-032)
+	 * @param {object} [otherWindow] - What the other window has on (ADR-032)
+	 * @param {(webContents: object) => object|null} [otherWindow.getOtherCallWebContents]
+	 * @param {(webContents: object) => boolean} [otherWindow.isCameraOnElsewhere]
+	 * @param {(webContents: object) => boolean} [otherWindow.isSharingElsewhere]
 	 */
-	constructor(mqttClient, config, getOtherCallWebContents = () => null) {
-		this.#getOtherCallWebContents = getOtherCallWebContents;
+	constructor(mqttClient, config, otherWindow = {}) {
+		this.#otherWindow = otherWindow;
 		this.#mqttClient = mqttClient;
 		this.#topicPrefix = config.mqtt.topicPrefix;
 		this.#clientId = config.mqtt.clientId;
@@ -71,7 +73,11 @@ class MQTTMediaStatusService {
 		// Publish MQTT status when screen sharing starts
 		ipcMain.on('screen-sharing-started', () => this.#handleScreenSharingChanged(true));
 		// Publish MQTT status when screen sharing stops
-		ipcMain.on('screen-sharing-stopped', () => this.#handleScreenSharingChanged(false));
+		ipcMain.on('screen-sharing-stopped', (event) => {
+			if (this.#otherWindow.isSharingElsewhere?.(event?.sender)) return;
+			// #publishBoolean handles its own errors
+			void this.#handleScreenSharingChanged(false);
+		});
 
 		app.on('teams-call-connected', this.#handleCallConnected.bind(this));
 		app.on('teams-call-disconnected', this.#handleCallDisconnected.bind(this));
@@ -186,7 +192,7 @@ class MQTTMediaStatusService {
 	async #handleCallDisconnected(sender) {
 		if (sender) this.#microphoneStates.set(sender, 'off');
 		// The other window's call goes on, so the topics follow that one.
-		const other = this.#getOtherCallWebContents(sender);
+		const other = this.#otherWindow.getOtherCallWebContents?.(sender);
 		if (other) {
 			const state = this.#microphoneStates.get(other) ?? 'off';
 			await this.#publishMicrophoneState(state);
@@ -205,6 +211,7 @@ class MQTTMediaStatusService {
 
 	async #handleCameraChanged(event, enabled) {
 		if (typeof enabled !== 'boolean') return;
+		if (!enabled && this.#otherWindow.isCameraOnElsewhere?.(event?.sender)) return;
 		await this.#publishBoolean('camera', String(enabled), 'Camera state changed');
 	}
 

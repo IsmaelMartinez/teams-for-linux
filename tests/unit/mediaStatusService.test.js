@@ -19,10 +19,10 @@ const options = require('../../app/config/options');
 
 // ---- Test helpers -----------------------------------------------------------
 
-function createService(mqttClient, mqttOverrides = {}, getOtherCallWebContents = undefined) {
+function createService(mqttClient, mqttOverrides = {}, otherWindow = undefined) {
 	const service = new MQTTMediaStatusService(mqttClient, {
 		mqtt: { topicPrefix: 'teams', ...mqttOverrides },
-	}, getOtherCallWebContents);
+	}, otherWindow);
 	service.initialize();
 	return service;
 }
@@ -392,7 +392,7 @@ describe('MQTTMediaStatusService', () => {
 		it('follows the call that goes on when the other one ends', async () => {
 			const main = {};
 			const secondary = {};
-			createService(mqttClient, {}, (ended) => (ended === secondary ? main : null));
+			createService(mqttClient, {}, { getOtherCallWebContents: (ended) => (ended === secondary ? main : null) });
 			mockIpcMain.emit('microphone-state-changed', { sender: main }, 'muted');
 			mockIpcMain.emit('microphone-state-changed', { sender: secondary }, 'speaking');
 			await flush();
@@ -408,6 +408,25 @@ describe('MQTTMediaStatusService', () => {
 			await flush();
 			assert.deepStrictEqual(payloads('teams/in-call'), ['false']);
 			assert.deepStrictEqual(payloads('teams/microphone'), ['muted', 'off']);
+		});
+
+		it('keeps the camera and the share on until the last window turns them off', async () => {
+			const main = {};
+			const secondary = {};
+			let mainIsOn = true;
+			const elsewhere = (sender) => sender === secondary && mainIsOn;
+			createService(mqttClient, {}, { isCameraOnElsewhere: elsewhere, isSharingElsewhere: elsewhere });
+			const turnOff = async (sender) => {
+				mockIpcMain.emit('camera-state-changed', { sender }, false);
+				mockIpcMain.emit('screen-sharing-stopped', { sender });
+				await flush();
+			};
+			await turnOff(secondary);
+			assert.deepStrictEqual(published, []);
+			mainIsOn = false;
+			await turnOff(main);
+			assert.deepStrictEqual(payloads('teams/camera'), ['false']);
+			assert.deepStrictEqual(payloads('teams/screen-sharing'), ['false']);
 		});
 
 		it('clears only the media that ended with the page', async () => {

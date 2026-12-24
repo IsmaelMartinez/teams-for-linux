@@ -606,7 +606,7 @@ function initializeMqtt() {
   mqttClient.on('command', handleMqttCommand);
   mqttClient.initialize();
 
-  mqttMediaStatusService = new MQTTMediaStatusService(mqttClient, config, mainAppWindow.getOtherCallWebContents);
+  mqttMediaStatusService = new MQTTMediaStatusService(mqttClient, config, mainAppWindow);
   mqttMediaStatusService.initialize();
 
   if (config.mqtt.homeAssistant?.enabled) {

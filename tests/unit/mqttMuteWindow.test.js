@@ -42,7 +42,7 @@ function setup(t, config) {
 		console: { info() {}, warn() {}, debug() {}, error() {} },
 		microphoneControlState: 'unknown', mqttClient: null, mqttMediaStatusService: null, graphApiClient: null,
 		getControlWebContents() {}, createCalendarCommandHandler: () => () => {},
-		mainAppWindow: { getCallWindow: () => calls.window, getOtherCallWebContents: () => null },
+		mainAppWindow: { getCallWindow: () => calls.window },
 		MQTTClient: function () { return client; },
 		TeamsControlService: class {},
 		sendKeyboardEventToWindow: (window) => sent.push(window),

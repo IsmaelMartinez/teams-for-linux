@@ -86,6 +86,7 @@ let menus = null;
 let browserWindowManager = null;
 // Set only with secondaryWindow.enabled (ADR-032).
 let secondaryWindow = null;
+let mediaReports = null;
 let callWindowChangedHook = null;
 let callWasInSecondary = false;
 let navigationGuard = null;
@@ -893,6 +894,11 @@ exports.getOtherCallWebContents = function (webContents) {
   return callRegistry.activeIds().includes(window.webContents.id) ? window.webContents : null;
 };
 
+// Whether the other window still has it on, so that one window turning it off is
+// not the end of it. Always false without a secondary window.
+exports.isCameraOnElsewhere = (webContents) => mediaReports?.isCameraOnElsewhere(webContents) === true;
+exports.isSharingElsewhere = (webContents) => mediaReports?.isSharingElsewhere(webContents) === true;
+
 // Run after every change to callRegistry.
 function checkCallWindow() {
   if (!secondaryWindow) return;
@@ -1417,7 +1423,8 @@ function initSecondaryWindow() {
     }
     return;
   }
-  const mediaReports = createMediaReports(ipcMain);
+  mediaReports = createMediaReports(ipcMain);
+  screenSharingService.setSharingElsewhereCheck(mediaReports.isSharingElsewhere);
   // Only forgotten, not announced: what a reload of the main window leaves
   // behind is the same without a secondary window.
   const mainWebContents = window.webContents;
