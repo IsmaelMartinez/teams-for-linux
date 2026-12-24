@@ -927,6 +927,9 @@ A second Teams window on the same account, so a call can stay in one window whil
 | `secondaryWindow.openOnCall` | `boolean` | `false` | Also open the secondary window when a call connects in the main window |
 | `secondaryWindow.shortcut` | `string` | none | Keyboard shortcut that opens or focuses it from the main window (e.g., `"CommandOrControl+Shift+N"`). Needs the window menu, so it does nothing with `window.menubar: "hidden"` |
 
+> [!NOTE]
+> With `tray.enabled: false` the menus are not built, so there is no menu entry and no shortcut. `openOnCall` and meeting links still open the window.
+
 ```json title="Example Configuration"
 {
   "secondaryWindow": {
