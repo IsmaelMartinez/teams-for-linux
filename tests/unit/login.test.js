@@ -207,4 +207,28 @@ describe('handleLoginDialogTry', () => {
 		fire(window.webContents, 'https://adfs.corp.example/', 'adfs.corp.example');
 		assert.strictEqual(relaunches, 1);
 	});
+
+	it('uses only the first line of the password command output', (t) => {
+		t.mock.method(console, 'debug', () => {});
+		// Password managers end the password with a newline, and `pass` prints
+		// any extra lines of the entry after it.
+		for (const command of ['echo s3cr3t', 'echo s3cr3t && echo note']) {
+			const window = { webContents: new EventEmitter() };
+			login.handleLoginDialogTry(window, 'alice', command);
+			const { answers } = fire(window.webContents, 'https://adfs.corp.example/', 'adfs.corp.example');
+			assert.deepStrictEqual(answers, [['alice', 's3cr3t']], command);
+		}
+	});
+
+	it('cancels the challenge when the password command fails, and runs it again next time', (t) => {
+		t.mock.method(console, 'debug', () => {});
+		t.mock.method(console, 'error', () => {});
+		const window = { webContents: new EventEmitter() };
+		login.handleLoginDialogTry(window, 'alice', 'exit 3');
+		for (let i = 0; i < 2; i += 1) {
+			const { answers } = fire(window.webContents, 'https://adfs.corp.example/', 'adfs.corp.example');
+			assert.deepStrictEqual(answers, [[]]);
+		}
+		assert.strictEqual(relaunches, 0);
+	});
 });

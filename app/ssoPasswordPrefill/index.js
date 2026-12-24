@@ -412,4 +412,4 @@ function attach(window, config) {
   });
 }
 
-module.exports = { attach, isLoginUrl };
+module.exports = { attach, isLoginUrl, firstLine };

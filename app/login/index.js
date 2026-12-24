@@ -1,6 +1,7 @@
 const { app, ipcMain, BrowserWindow } = require("electron");
 const { execSync } = require("node:child_process");
 const path = require("node:path");
+const { firstLine } = require("../ssoPasswordPrefill");
 
 // Per-`webContents` first-try tracking (ADR-020 § "Shared-state audit").
 // A module-level boolean would lie once profile switching exists: profile
@@ -151,15 +152,21 @@ exports.handleLoginDialogTry = function handleLoginDialogTry(
       firstLoginTryByWebContents.set(wc, true);
       if (ssoBasicAuthUser && ssoBasicAuthPasswordCommand) {
         console.debug('[SSO] Retrieving password using configured command');
+        let ssoPassword;
         try {
           // Command comes from user's own config file - shell features (pipes, expansion) are expected
-          const ssoPassword = execSync(ssoBasicAuthPasswordCommand).toString();
-          callback(ssoBasicAuthUser, ssoPassword);
+          ssoPassword = firstLine(execSync(ssoBasicAuthPasswordCommand));
         } catch (error) {
           console.error(
             `[SSO] Failed to execute password command. Status Code: ${error.status}`,
           );
+          // Cancel the challenge so the request does not hang. No credential
+          // was tried, so the next challenge should run the command again.
+          firstLoginTryByWebContents.delete(wc);
+          callback();
+          return;
         }
+        callback(ssoBasicAuthUser, ssoPassword);
       } else {
         console.debug("Using dialogue window.");
         this.loginService(window, callback);
