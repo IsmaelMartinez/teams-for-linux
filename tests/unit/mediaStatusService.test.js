@@ -19,10 +19,10 @@ const options = require('../../app/config/options');
 
 // ---- Test helpers -----------------------------------------------------------
 
-function createService(mqttClient, mqttOverrides = {}) {
+function createService(mqttClient, mqttOverrides = {}, getOtherCallWebContents = undefined) {
 	const service = new MQTTMediaStatusService(mqttClient, {
 		mqtt: { topicPrefix: 'teams', ...mqttOverrides },
-	});
+	}, getOtherCallWebContents);
 	service.initialize();
 	return service;
 }
@@ -383,6 +383,43 @@ describe('MQTTMediaStatusService', () => {
 			await flush();
 			assertPublished(published, 'teams/meeting-live', 'true');
 			await waitForPulseReset();
+		});
+	});
+
+	describe('Secondary window (ADR-032)', () => {
+		const payloads = (topic) => published.filter((p) => p.topic === topic).map((p) => p.payload);
+
+		it('follows the call that goes on when the other one ends', async () => {
+			const main = {};
+			const secondary = {};
+			createService(mqttClient, {}, (ended) => (ended === secondary ? main : null));
+			mockIpcMain.emit('microphone-state-changed', { sender: main }, 'muted');
+			mockIpcMain.emit('microphone-state-changed', { sender: secondary }, 'speaking');
+			await flush();
+			published = [];
+
+			mockApp.emit('teams-call-disconnected', secondary);
+			await flush();
+			assert.deepStrictEqual(payloads('teams/in-call'), []);
+			assert.deepStrictEqual(payloads('teams/microphone'), ['muted']);
+			assert.deepStrictEqual(payloads('teams/microphone/control'), ['muted']);
+
+			mockApp.emit('teams-call-disconnected', main);
+			await flush();
+			assert.deepStrictEqual(payloads('teams/in-call'), ['false']);
+			assert.deepStrictEqual(payloads('teams/microphone'), ['muted', 'off']);
+		});
+
+		it('clears only the media that ended with the page', async () => {
+			createService(mqttClient);
+			mockApp.emit('teams-window-media-ended', { camera: true, screenSharing: false });
+			await flush();
+			assert.deepStrictEqual(payloads('teams/camera'), ['false']);
+			assert.deepStrictEqual(payloads('teams/screen-sharing'), []);
+			mockApp.emit('teams-window-media-ended', { camera: false, screenSharing: true });
+			await flush();
+			assert.deepStrictEqual(payloads('teams/camera'), ['false']);
+			assert.deepStrictEqual(payloads('teams/screen-sharing'), ['false']);
 		});
 	});
 

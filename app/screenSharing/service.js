@@ -48,6 +48,17 @@ class ScreenSharingService {
     return this.#isSharing;
   }
 
+  /** The sharing ended without its page reporting it. */
+  endSharing() {
+    this.#handleScreenSharingStopped();
+  }
+
+  closePreviewWindow() {
+    if (this.#previewWindow && !this.#previewWindow.isDestroyed()) {
+      this.#previewWindow.close();
+    }
+  }
+
   /**
    * Get desktop capturer sources with thumbnails converted to data URLs.
    * Uses static thumbnails instead of live video streams to prevent SIGILL crashes.
@@ -144,10 +155,7 @@ class ScreenSharingService {
   #handleScreenSharingStopped() {
     this.#isSharing = false;
     this.#selectedScreenShareSource = null;
-
-    if (this.#previewWindow && !this.#previewWindow.isDestroyed()) {
-      this.#previewWindow.close();
-    }
+    this.closePreviewWindow();
   }
 
   #handleGetScreenSharingStatus() {

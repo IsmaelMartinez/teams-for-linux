@@ -10,6 +10,7 @@ Manages the primary BrowserWindow that hosts the Teams web interface.
 - **[deepLinkRouter.js](deepLinkRouter.js)**: In-page routing for Teams deep links, on whichever webContents it is given
 - **[deepLinkOpener.js](deepLinkOpener.js)**: Opens one deep link on one webContents: in-page route, else full navigation, else deferred while a call is active
 - **[deepLinkTarget.js](deepLinkTarget.js)**: Which webContents external links open in: the root window, or the active profile's view when multi-account injects a getter
+- **[mediaReports.js](mediaReports.js)**: Which window has the camera on or is sharing, so that what the secondary window had on ends when its page closes, crashes or reloads
 - **[secondaryWindow.js](secondaryWindow.js)**: The opt-in second Teams window on the same session (`secondaryWindow.enabled`, [ADR-032](../../docs-site/docs/development/adr/032-secondary-window-for-calls.md)): lifecycle and which links open in it. `bindTeamsWindow` in `index.js` attaches the handlers both windows share
 - **[callRegistry.js](callRegistry.js)**: Which renderers are in a call (a set of webContents ids; "a call is active" means non-empty)
 - **[launchLinkHold.js](launchLinkHold.js)**: Holds a link that arrives before the active profile's view is ready, for that view's first load

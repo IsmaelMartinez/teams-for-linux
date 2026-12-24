@@ -38,7 +38,7 @@ class SecondaryWindow {
   #starts = 0;
   #wire;
   #isInCall;
-  #onCallLost;
+  #onPageLost;
   #confirmLeaveCall;
   #window = null;
   #webContents = null;
@@ -55,18 +55,19 @@ class SecondaryWindow {
    * @param {(window: Electron.BrowserWindow) => void} deps.wire - Attaches the
    *   Teams handlers to a new window, before it loads anything
    * @param {(webContentsId: number) => boolean} deps.isInCall
-   * @param {(webContents: Electron.WebContents) => void} deps.onCallLost - The
-   *   window closed or its renderer crashed, so nothing reported the end of its call
+   * @param {(webContents: Electron.WebContents, wasInCall: boolean) => void} deps.onPageLost -
+   *   The window closed, its renderer crashed or its page was replaced, so
+   *   nothing reported the end of its call, share or camera
    * @param {(window: Electron.BrowserWindow) => boolean} deps.confirmLeaveCall -
    *   Asked when the page objects to unloading, which Teams does during a call
    */
-  constructor({ config, createWindow, createConnectionManager, wire, isInCall, onCallLost, confirmLeaveCall }) {
+  constructor({ config, createWindow, createConnectionManager, wire, isInCall, onPageLost, confirmLeaveCall }) {
     this.#config = config;
     this.#createWindow = createWindow;
     this.#createConnectionManager = createConnectionManager;
     this.#wire = wire;
     this.#isInCall = isInCall;
-    this.#onCallLost = onCallLost;
+    this.#onPageLost = onPageLost;
     this.#confirmLeaveCall = confirmLeaveCall;
   }
 
@@ -130,11 +131,10 @@ class SecondaryWindow {
 
     // Registered before the call registry's own listener, which forgets the call.
     // A crashed renderer keeps its webContents, so it needs its own listener.
-    const endLostCall = () => {
-      if (this.#isInCall(id)) this.#onCallLost(webContents);
-    };
-    webContents.once("destroyed", endLostCall);
-    webContents.on("render-process-gone", endLostCall);
+    const pageLost = () => this.#onPageLost(webContents, this.#isInCall(id));
+    webContents.once("destroyed", pageLost);
+    webContents.on("render-process-gone", pageLost);
+    webContents.on("did-navigate", pageLost);
     // Without an answer Electron cancels the close and the window seems stuck.
     // While quitting, utils/quitGuard.js has already let the page unload.
     webContents.on("will-prevent-unload", (event) => {

@@ -34,7 +34,7 @@ function setup(t, config) {
 	const client = Object.assign(new EventEmitter(), { initialize() {}, async publish() {} });
 	const source = fs.readFileSync(require.resolve('../../app/index.js'), 'utf8');
 	const start = source.indexOf('function handleShortcutCommand(');
-	const end = source.indexOf('// Content-based hash', start);
+	const end = source.indexOf('function loadMenuToggleSettings(', start);
 	assert.ok(start >= 0 && end > start);
 	const context = {
 		app, MQTTMediaStatusService, isControlAction, runControlAction, isSecondaryWindowEnabled,
@@ -42,7 +42,7 @@ function setup(t, config) {
 		console: { info() {}, warn() {}, debug() {}, error() {} },
 		microphoneControlState: 'unknown', mqttClient: null, mqttMediaStatusService: null, graphApiClient: null,
 		getControlWebContents() {}, createCalendarCommandHandler: () => () => {},
-		mainAppWindow: { getCallWindow: () => calls.window },
+		mainAppWindow: { getCallWindow: () => calls.window, getOtherCallWebContents: () => null },
 		MQTTClient: function () { return client; },
 		TeamsControlService: class {},
 		sendKeyboardEventToWindow: (window) => sent.push(window),

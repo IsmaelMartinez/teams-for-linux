@@ -162,3 +162,61 @@ test('openOnCall opens the window once per call', async () => {
     await closeAndCleanup(ctx);
   }
 });
+
+// As the window's page reports it. The sign-in page the tests run on may not, so
+// the frame names Teams.
+const startShare = (electronApp, windowId) => electronApp.evaluate(({ ipcMain, BrowserWindow }, windowId) => {
+  const senderFrame = { url: 'https://teams.cloud.microsoft/' };
+  ipcMain.emit('screen-sharing-started', { sender: BrowserWindow.fromId(windowId).webContents, senderFrame }, null);
+}, windowId);
+
+const sharePreviews = (electronApp) => electronApp.evaluate(({ BrowserWindow }) =>
+  BrowserWindow.getAllWindows().filter((w) => w.webContents.getURL().endsWith('/previewWindow.html')).length);
+
+// Closing, crashing and refreshing all drop the page before it can report that
+// its call and its share ended.
+for (const how of ['close', 'crash', 'refresh']) test(`${how} ends what the secondary window had on, and nothing of the main one`, () => withSecondaryWindow(`teams-e2e-secondary-lost-${how}-`, async ({ electronApp, mainPage, secondaryPage }) => {
+  const idOf = async (page) => (await electronApp.browserWindow(page)).evaluate((w) => w.id);
+  const mainId = await idOf(mainPage);
+  const secondaryId = await idOf(secondaryPage);
+  await electronApp.evaluate(({ BrowserWindow, app }, { mainId, secondaryId }) => {
+    globalThis.__contents = { main: BrowserWindow.fromId(mainId).webContents, secondary: BrowserWindow.fromId(secondaryId).webContents };
+    globalThis.__ended = [];
+    app.on('teams-call-disconnected', (sender) => {
+      globalThis.__ended.push(Object.keys(globalThis.__contents).find((name) => globalThis.__contents[name] === sender));
+    });
+  }, { mainId, secondaryId });
+  const previews = () => sharePreviews(electronApp);
+  const lose = () => electronApp.evaluate(({ BrowserWindow }, { how, secondaryId }) => {
+    const secondary = BrowserWindow.fromId(secondaryId);
+    if (how === 'crash') secondary.webContents.forcefullyCrashRenderer();
+    else if (how === 'refresh') secondary.webContents.reload();
+    else secondary.close();
+  }, { how, secondaryId });
+  const ended = () => electronApp.evaluate(() => globalThis.__ended);
+
+  await electronApp.evaluate(({ app }) => {
+    app.emit('teams-call-connected', globalThis.__contents.main);
+    app.emit('teams-call-connected', globalThis.__contents.secondary);
+  });
+  await startShare(electronApp, secondaryId);
+  await expect.poll(previews).toBe(1);
+  await lose();
+  await expect.poll(ended).toEqual(['secondary']);
+  await expect.poll(previews).toBe(0);
+}));
+
+test('refreshing the secondary window leaves a share of the main one alone', () => withSecondaryWindow('teams-e2e-secondary-main-share-', async ({ electronApp, mainPage, secondaryPage }) => {
+  const main = await electronApp.browserWindow(mainPage);
+  const secondary = await electronApp.browserWindow(secondaryPage);
+  const previews = () => sharePreviews(electronApp);
+  const mainId = await main.evaluate((w) => w.id);
+  await startShare(electronApp, mainId);
+  await expect.poll(previews).toBe(1);
+  await secondary.evaluate((w) => new Promise((resolve) => {
+    w.webContents.once('did-navigate', resolve);
+    w.webContents.reload();
+  }));
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(await previews()).toBe(1);
+}));

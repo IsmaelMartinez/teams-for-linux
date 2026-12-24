@@ -40,6 +40,7 @@ describe('SecondaryWindow', () => {
 	let cleanups;
 	let inCall;
 	let lostCalls;
+	let lostPages;
 	let stale;
 	let pageUrl;
 	let leave;
@@ -68,6 +69,7 @@ describe('SecondaryWindow', () => {
 		cleanups = 0;
 		inCall = new Set();
 		lostCalls = [];
+		lostPages = 0;
 		stale = [];
 		pageUrl = 'https://teams.cloud.microsoft/';
 		leave = false;
@@ -77,7 +79,7 @@ describe('SecondaryWindow', () => {
 			createConnectionManager: () => ({ start: (url, options) => { started.push(url); stale.push(options.isStale); }, cleanup: () => { cleanups++; }, refresh: () => {} }),
 			wire: () => {},
 			isInCall: (id) => inCall.has(id),
-			onCallLost: (webContents) => { lostCalls.push(webContents); inCall.delete(webContents.id); },
+			onPageLost: (webContents, wasInCall) => { lostPages++; if (wasInCall) lostCalls.push(webContents); inCall.delete(webContents.id); },
 			confirmLeaveCall: () => leave,
 		});
 	});
@@ -134,6 +136,17 @@ describe('SecondaryWindow', () => {
 		webContents.emit('render-process-gone');
 		assert.deepStrictEqual(lostCalls, [webContents]);
 		created[0].destroy();
+		assert.deepStrictEqual(lostCalls, [webContents]);
+	});
+
+	it('reports a page lost to a refresh, with the call it held', () => {
+		secondary.open();
+		const { webContents } = created[0];
+		webContents.emit('did-navigate');
+		assert.strictEqual(lostPages, 1);
+		assert.deepStrictEqual(lostCalls, []);
+		inCall.add(webContents.id);
+		webContents.emit('did-navigate');
 		assert.deepStrictEqual(lostCalls, [webContents]);
 	});
 

@@ -26,6 +26,7 @@ const { createDeepLinkOpener } = require("./deepLinkOpener");
 const { createDeepLinkTarget } = require("./deepLinkTarget");
 const { createCallRegistry } = require("./callRegistry");
 const { SecondaryWindow, isSecondaryWindowEnabled } = require("./secondaryWindow");
+const { createMediaReports } = require("./mediaReports");
 const attachSecondaryWindowMenu = require("../menus/secondaryWindowMenu");
 const { createLaunchLinkHold } = require("./launchLinkHold");
 const { resolveLaunchUrl } = require("./protocolLink");
@@ -884,6 +885,14 @@ function getCallWindow() {
   return (!inMain && secondaryWindow?.windowInCall) || window;
 }
 
+// The webContents of the other window while it is in a call too, else null.
+// Always null without a secondary window.
+exports.getOtherCallWebContents = function (webContents) {
+  if (!secondaryWindow || !window || window.isDestroyed()) return null;
+  if (!secondaryWindow.owns(webContents)) return secondaryWindow.windowInCall?.webContents ?? null;
+  return callRegistry.activeIds().includes(window.webContents.id) ? window.webContents : null;
+};
+
 // Run after every change to callRegistry.
 function checkCallWindow() {
   if (!secondaryWindow) return;
@@ -1408,6 +1417,11 @@ function initSecondaryWindow() {
     }
     return;
   }
+  const mediaReports = createMediaReports(ipcMain);
+  // Only forgotten, not announced: what a reload of the main window leaves
+  // behind is the same without a secondary window.
+  const mainWebContents = window.webContents;
+  mainWebContents.on("did-navigate", () => mediaReports.drop(mainWebContents));
   secondaryWindow = new SecondaryWindow({
     config,
     createWindow: () => browserWindowManager.createSecondaryWindow(),
@@ -1424,9 +1438,15 @@ function initSecondaryWindow() {
       menus?.attachContextMenu(teamsWindow);
     },
     isInCall: (id) => callRegistry.activeIds().includes(id),
-    onCallLost: (webContents) => {
-      app.emit("teams-call-disconnected", webContents);
-      browserWindowManager.releaseScreenLock();
+    onPageLost: (webContents, wasInCall) => {
+      if (wasInCall) {
+        app.emit("teams-call-disconnected", webContents);
+        browserWindowManager.releaseScreenLock();
+      }
+      const ended = mediaReports.drop(webContents);
+      if (ended.screenSharing) screenSharingService.endSharing();
+      else if (ended.preview) screenSharingService.closePreviewWindow();
+      app.emit("teams-window-media-ended", ended);
     },
     confirmLeaveCall: (teamsWindow) =>
       dialog.showMessageBoxSync(teamsWindow, {
