@@ -164,6 +164,7 @@ const certificateModule = require("./certificate");
 const clientCertificate = require("./clientCertificate");
 const backgroundPortal = require("./backgroundPortal");
 const CacheManager = require("./cacheManager");
+const { collectPartitionsToClear } = require("./utils/storagePartitions");
 const gotTheLock = app.requestSingleInstanceLock();
 const mainAppWindow = require("./mainAppWindow");
 
@@ -658,6 +659,8 @@ function initializeCacheManagement() {
     cacheCheckIntervalMs:
       config.cacheManagement?.cacheCheckIntervalMs || 60 * 60 * 1000,
     partition: config.app.partition,
+    getPartitions: () =>
+      collectPartitionsToClear(config.app.partition, profilesManager),
   });
   cacheManager.start();
 

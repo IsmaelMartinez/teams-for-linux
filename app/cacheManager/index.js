@@ -36,6 +36,7 @@ class CacheManager {
     this.partitionName = this.extractPartitionName(
       config.partition || "persist:teams-4-linux"
     );
+    this.getPartitions = config.getPartitions;
   }
 
   /**
@@ -46,6 +47,24 @@ class CacheManager {
   extractPartitionName(partition) {
     // Remove "persist:" prefix if present
     return partition.replace(/^persist:/, "");
+  }
+
+  /**
+   * Directory names of every partition to clean. Read on each cleanup rather
+   * than once at startup, because profiles can be added while the app runs.
+   * @returns {string[]}
+   */
+  #partitionNames() {
+    const names = new Set([this.partitionName]);
+    for (const partition of this.getPartitions?.() ?? []) {
+      const name = this.extractPartitionName(partition);
+      // These come off disk and end up in a delete path, so only accept a
+      // plain directory name.
+      if (name && name !== "." && name !== ".." && !/[\\/]/.test(name)) {
+        names.add(name);
+      }
+    }
+    return [...names];
   }
 
   start() {
@@ -124,19 +143,12 @@ class CacheManager {
       path.join(this.userDataPath, "GPUCache"),
       path.join(this.userDataPath, "Code Cache"),
 
-      // Partition-specific caches (using actual partition name from config)
-      path.join(this.userDataPath, "Partitions", this.partitionName, "Cache"),
-      path.join(
-        this.userDataPath,
-        "Partitions",
-        this.partitionName,
-        "GPUCache"
-      ),
-      path.join(
-        this.userDataPath,
-        "Partitions",
-        this.partitionName,
-        "Code Cache"
+      // Partition-specific caches. The size check counts every profile's
+      // partition, so all of them are cleaned, not only the configured one.
+      ...this.#partitionNames().flatMap((name) =>
+        ["Cache", "GPUCache", "Code Cache"].map((cacheDir) =>
+          path.join(this.userDataPath, "Partitions", name, cacheDir)
+        )
       ),
       // ✅ EXCLUDED: IndexedDB and WebStorage preserve Teams authentication tokens
       // Removing these directories was causing 24-hour re-authentication cycles
