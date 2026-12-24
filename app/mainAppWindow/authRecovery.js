@@ -592,9 +592,6 @@ function createAuthRecovery({
      * Wires a profile view as it is created: its console output feeds
      * detection, its navigations reset its call state, and its state goes
      * with it (removal, or the page destroying its own webContents).
-     * Returns the cleaning of its session's expired auth cookies (#2296), so
-     * the caller can hold the first load until it is done, as the root
-     * window's startup does.
      *
      * @param {string} profileId
      * @param {Electron.WebContents} webContents

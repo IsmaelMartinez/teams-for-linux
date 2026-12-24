@@ -105,6 +105,12 @@ launch link at cold start.
   root window.
 - After a second-instance link the target's webContents is focused as well as
   the window, so typing after the link lands in the active profile.
+- `--profile-id=<uuid>` (`profilesManager/profileIdArg.js`) switches profile
+  before the link in the same argv is resolved: in `app/index.js` for a cold
+  start, in `onAppSecondInstance` for a running app, outside the 5 s link
+  cooldown. A link requested for Profile 0 before the root window's first load
+  has started is held (`launchLinkHold.offerRoot`) and becomes that load, and a
+  link that arrives before the window exists is held the same way.
 
 ## Auth Recovery
 

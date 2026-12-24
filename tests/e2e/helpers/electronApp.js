@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { _electron as electron } from 'playwright';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -48,16 +49,33 @@ export const SWITCHER_PILL_SIZE = 56;
  * `false` so a launch from this helper stays environmentally identical to
  * a real user launch unless the test opts in.
  *
- * @param {{ prefix: string, config?: object, allowEval?: boolean }} options
+ * `profiles` seeds settings.json with `{ list, activeId }`, `appArgs` are passed
+ * to the app, and `startupHook` loads helpers/startupHook.cjs ahead of it with
+ * `env` added to the environment.
+ *
+ * @param {{ prefix: string, config?: object, allowEval?: boolean, profiles?: object,
+ *   appArgs?: string[], startupHook?: boolean, env?: object }} options
  * @returns {Promise<{ electronApp: import('playwright').ElectronApplication, userDataDir: string }>}
  */
-export async function startApp({ prefix, config, allowEval = false }) {
+export async function startApp({
+  prefix,
+  config,
+  allowEval = false,
+  profiles,
+  appArgs = [],
+  startupHook = false,
+  env: extraEnv = {},
+}) {
   const userDataDir = mkdtempSync(join(tmpdir(), prefix));
   if (config) {
     writeFileSync(join(userDataDir, 'config.json'), JSON.stringify(config));
   }
+  if (profiles) {
+    writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ app: { profiles } }));
+  }
   const env = {
     ...process.env,
+    ...extraEnv,
     E2E_USER_DATA_DIR: userDataDir,
   };
   if (allowEval) {
@@ -65,8 +83,10 @@ export async function startApp({ prefix, config, allowEval = false }) {
   }
   const electronApp = await electron.launch({
     args: [
+      ...(startupHook ? ['-r', join(process.cwd(), 'tests', 'e2e', 'helpers', 'startupHook.cjs')] : []),
       './app/index.js',
       ...(process.env.CI ? ['--no-sandbox'] : []),
+      ...appArgs,
     ],
     env,
     timeout: 30000,
@@ -75,6 +95,30 @@ export async function startApp({ prefix, config, allowEval = false }) {
   // Give the app a moment to create all windows and start loading.
   await new Promise((resolve) => setTimeout(resolve, 4000));
   return { electronApp, userDataDir };
+}
+
+/**
+ * Launch a real second copy of the app against a running one's userData dir.
+ * It hands its argv to the first through Electron's single-instance lock and
+ * exits, so what the app receives is what a `.desktop` launcher would send.
+ */
+export async function launchSecondInstance({ electronApp, userDataDir }, appArgs) {
+  const executable = await electronApp.evaluate(() => process.execPath);
+  const child = spawn(
+    executable,
+    ['./app/index.js', ...(process.env.CI ? ['--no-sandbox'] : []), ...appArgs],
+    { env: { ...process.env, E2E_USER_DATA_DIR: userDataDir }, stdio: 'ignore' }
+  );
+  const timer = setTimeout(() => child.kill('SIGKILL'), 20000);
+  try {
+    const code = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', resolve);
+    });
+    if (code !== 0) throw new Error(`second instance exited with ${code}`);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

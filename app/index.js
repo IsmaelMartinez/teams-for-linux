@@ -38,6 +38,7 @@ const QuickChatManager = require("./quickChat");
 const ScreenSharingService = require("./screenSharing/service");
 const PartitionsManager = require("./partitions/manager");
 const ProfilesManager = require("./profilesManager");
+const { selectRequestedProfile } = require("./profilesManager/profileIdArg");
 const ProfileViewManager = require("./mainAppWindow/profileViewManager");
 const { PIP_FRAME_NAME } = require("./mainAppWindow/documentPictureInPicture");
 const { PROTOCOL_SCHEMES } = require("./mainAppWindow/protocolLink");
@@ -316,6 +317,12 @@ if (gotTheLock) {
   if (config.multiAccount?.enabled) {
     profilesManager.initialize();
   }
+  // Before the views are built and the launch link is handled, both of which
+  // go by the active profile.
+  selectRequestedProfile(process.argv, {
+    enabled: Boolean(config.multiAccount?.enabled),
+    profilesManager,
+  });
 
   idleMonitor.initialize();
   customNotificationManager.initialize();

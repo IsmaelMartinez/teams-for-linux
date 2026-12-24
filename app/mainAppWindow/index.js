@@ -27,6 +27,7 @@ const { createCallRegistry } = require("./callRegistry");
 const { createLaunchLinkHold } = require("./launchLinkHold");
 const { resolveLaunchUrl } = require("./protocolLink");
 const { isHttpsUrl } = require("../profilesManager");
+const { selectRequestedProfile } = require("../profilesManager/profileIdArg");
 const os = require("node:os");
 const path = require("node:path");
 const { installProfileWindowOpenHandler } = require("./profileWindowOpenPolicy");
@@ -692,7 +693,12 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   );
 
   let url = processArgs(process.argv);
-  if (launchLinkHold.offerOlder(url)) {
+  // A second launch with --profile-id and a link, received before this first
+  // load, is newer than the launch argument and would be loaded over.
+  const requestedRootLink = launchLinkHold.takeRoot();
+  if (requestedRootLink) {
+    url = requestedRootLink;
+  } else if (launchLinkHold.offerOlder(url)) {
     // The link belongs in the active profile's view, which does not exist
     // yet: it is held for the view manager's first load of that view (unless a
     // second instance delivered a newer one during the awaits above, which
@@ -868,6 +874,12 @@ exports.setQuickChatManager = function (quickChatManager) {
 
 exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
   console.debug("second-instance started");
+  // First, so a link in the same argv resolves to the requested profile. Not
+  // subject to the link cooldown below.
+  const profileRequested = selectRequestedProfile(args, {
+    enabled: Boolean(config?.multiAccount?.enabled),
+    profilesManager: profilesManagerRef,
+  });
   if (window && !window.isDestroyed()) {
     event.preventDefault();
     const url = processArgs(args);
@@ -884,8 +896,10 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
       // Resolved here, once, and handed down: the link stays on this surface
       // even if the user switches profile while it waits.
       // Startup gap: the active profile's view is not ready, so the link is
-      // held for its first load instead of landing on the root window.
-      if (!launchLinkHold.offer(url)) {
+      // held for its first load instead of landing on the root window. A
+      // requested Profile 0 has the same gap before the root's first load.
+      const held = launchLinkHold.offer(url) || (profileRequested && launchLinkHold.offerRoot(url));
+      if (!held) {
         target = resolveDeepLinkTarget();
         openDeepLink(url, target).catch(() => {
           console.debug("[DEEPLINK] navigation failed");
@@ -896,9 +910,15 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
     restoreWindow();
     // restoreWindow focuses the root window; a profile's view needs the
     // keyboard focus itself or typing after the link lands goes nowhere.
+    // A requested profile's view needs it with or without a link.
+    if (profileRequested) target ??= resolveDeepLinkTarget();
     if (target && target !== window.webContents && !target.isDestroyed()) {
       target.focus();
     }
+  } else if (profileRequested) {
+    // No window yet: keep the link for the requested profile's first load.
+    const url = resolveAllowedLink(args);
+    if (url && !launchLinkHold.offer(url)) launchLinkHold.offerRoot(url);
   }
 };
 
@@ -1062,12 +1082,16 @@ function restoreWindow() {
  * @returns {string|null} Processed URL to navigate to, or null if no valid URL found
  */
 function processArgs(args) {
-  const url = resolveLaunchUrl(args, config);
-  // The app loads this link itself, which no navigation event announces, so
-  // the navigation lock is asked here (navigationGuard.js, allowsLoad).
-  if (!url || !navigationGuard.allowsLoad(url)) return null;
-  window.show();
+  const url = resolveAllowedLink(args);
+  if (url) window.show();
   return url;
+}
+
+// The app loads this link itself, which no navigation event announces, so the
+// navigation lock is asked here (navigationGuard.js, allowsLoad).
+function resolveAllowedLink(args) {
+  const url = resolveLaunchUrl(args, config);
+  return url && navigationGuard.allowsLoad(url) ? url : null;
 }
 
 // Microsoft telemetry / beacon hosts that are not required for Teams to

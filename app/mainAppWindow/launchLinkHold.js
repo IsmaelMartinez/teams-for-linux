@@ -9,17 +9,24 @@
  * that view's first load. "Not ready" is the condition, not "flag off": with
  * the flag off, or Profile 0 active, nothing is ever held.
  *
+ * The one root-window case is `offerRoot`: a second launch that asks for
+ * Profile 0 with a link before the root window's first load has started, which
+ * would otherwise load over it.
+ *
  * @param {object} deps
  * @param {() => boolean} deps.shouldHold - True while multi-account is on, the
  *   active profile is a view, and that view is not wired up yet
  * @param {(url: string) => boolean} deps.isHttpsUrl - A view runs with the
  *   full preload, so only https links go there
  * @returns {{offer: (url: string) => boolean, offerOlder: (url: string) => boolean,
- *   release: () => string|null, take: () => string|null}}
+ *   release: () => string|null, take: () => string|null,
+ *   offerRoot: (url: string) => boolean, takeRoot: () => string|null}}
  */
 function createLaunchLinkHold({ shouldHold, isHttpsUrl }) {
   let held = null;
   let released = false;
+  let rootLink = null;
+  let rootStarted = false;
 
   return {
     /** Holds `url` when it belongs to the not-yet-ready view; true if held. */
@@ -53,6 +60,21 @@ function createLaunchLinkHold({ shouldHold, isHttpsUrl }) {
       released = true;
       const url = held;
       held = null;
+      return url;
+    },
+
+    /** Holds `url` for the root window's first load; false once it has started. */
+    offerRoot(url) {
+      if (rootStarted || !url) return false;
+      rootLink = url;
+      return true;
+    },
+
+    /** Called as the root window's first load starts: the link for it, if any. */
+    takeRoot() {
+      rootStarted = true;
+      const url = rootLink;
+      rootLink = null;
       return url;
     },
 

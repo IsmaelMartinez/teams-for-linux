@@ -25,6 +25,8 @@ After a choice, on Linux outside Snap and Flatpak, a prompt asks whether to also
 
 ## Join Meeting and Return to Teams
 
+**Profiles** (`profilesMenu.js`, only with `multiAccount.enabled`): Add, Manage, Switch to (pinned profiles get `Ctrl+Alt+1…5`), and Next / Previous profile (`Ctrl+Alt+PageDown` / `PageUp`), which cycle through every profile in list order from whichever is active at click time. The chords are window-menu accelerators, so they need the menu (Linux and Windows, with the tray enabled); macOS gets the items without the cycle accelerators.
+
 **Join Meeting** (`Ctrl+J`, also in the tray menu) navigates the Teams surface
 it is given: the root window, or with `multiAccount.enabled` the **active
 profile's** view. `MeetingNavigation` snapshots that surface's current page for

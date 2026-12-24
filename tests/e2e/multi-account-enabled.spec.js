@@ -10,6 +10,7 @@ import {
   APP_PAGE_URL,
   TEAMS_PAGE_URL,
   closeAndCleanup,
+  launchSecondInstance,
   PROFILE_IPC_CHANNELS,
   SWITCHER_EVENT_CHANNELS,
   SWITCHER_HANDLE_CHANNELS,
@@ -737,6 +738,220 @@ test('an auth failure in a background profile recovers that profile, not the roo
       };
     }, SENTINEL);
     expect(sentinels).toEqual({ root: '1', active: '1' });
+  } finally {
+    await closeAndCleanup(ctx);
+  }
+});
+
+// ADR-020 Phase 3: --profile-id and the cycle menu items.
+
+const CHAT_LINK = 'https://teams.microsoft.com/l/chat/0/0?users=e2e@example.invalid';
+
+function seededProfile(digit, name, partition = `persist:teams-profile-${name}`) {
+  const id = `${digit.repeat(8)}-0000-4000-8000-000000000000`;
+  return { id, name, partition, avatarColor: '#444444', avatarInitials: 'E2', pinned: false };
+}
+
+const PROFILE_ZERO = seededProfile('1', 'zero', 'persist:teams-4-linux');
+const PROFILE_A = seededProfile('2', 'a');
+const PROFILE_B = seededProfile('3', 'b');
+
+// Stored active profile: B, so reaching A or Profile 0 takes the flag.
+const SEEDED = { list: [PROFILE_ZERO, PROFILE_A, PROFILE_B], activeId: PROFILE_B.id };
+
+// Which surface (root window, profile A or B) each recorded chat-link load
+// started on, the ones where the Teams start page was then loaded over it, and
+// the active profile.
+function readLinkState(electronApp) {
+  return electronApp.evaluate(
+    ({ BrowserWindow, ipcMain, session, webContents }, { profiles, senderUrl }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.contentView.children.length === 3);
+      const surfaceOf = (id) => {
+        if (id === win?.webContents.id) return 'zero';
+        const wc = webContents.fromId(id);
+        return profiles.find((p) => wc?.session === session.fromPartition(p.partition))?.name ?? null;
+      };
+      const handler = ipcMain._invokeHandlers.get('profile-get-active');
+      return Promise.resolve(handler({ senderFrame: { url: senderUrl } })).then((active) => {
+        const loads = (globalThis.__navigations ?? []).filter(
+          (n) => n.url.includes('/l/chat/') || n.url === 'https://teams.cloud.microsoft/'
+        );
+        const linked = [...new Set(loads.filter((n) => n.url.includes('/l/chat/')).map((n) => n.id))];
+        return {
+          active: active?.name ?? null,
+          linkLoadedOn: linked.map(surfaceOf),
+          overwritten: linked
+            .filter((id) => !loads.findLast((n) => n.id === id).url.includes('/l/chat/'))
+            .map(surfaceOf),
+        };
+      });
+    },
+    { profiles: [PROFILE_A, PROFILE_B], senderUrl: APP_PAGE_URL }
+  );
+}
+
+async function expectLinkState(electronApp, expected) {
+  await expect
+    .poll(() => readLinkState(electronApp), { timeout: 15000 })
+    .toEqual(expected);
+  // Nothing may follow it onto another surface.
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  expect(await readLinkState(electronApp)).toEqual(expected);
+}
+
+test('--profile-id at launch opens that profile and gives it the launch link', async () => {
+  const ctx = await startApp({
+    prefix: 'teams-e2e-profileid-cold-',
+    config: { multiAccount: { enabled: true } },
+    allowEval: true,
+    profiles: SEEDED,
+    appArgs: [`--profile-id=${PROFILE_A.id}`, CHAT_LINK],
+    startupHook: true,
+  });
+
+  try {
+    await expectLinkState(ctx.electronApp, { active: 'a', linkLoadedOn: ['a'], overwritten: [] });
+  } finally {
+    await closeAndCleanup(ctx);
+  }
+});
+
+for (const [at, profile] of [
+  ['window-created', PROFILE_A],
+  ['window-created', PROFILE_ZERO],
+  ['cookie-read', PROFILE_A],
+  ['cookie-read', PROFILE_ZERO],
+]) {
+  test(`a second launch during startup (${at}) lands its link in profile ${profile.name}`, async () => {
+    const ctx = await startApp({
+      prefix: 'teams-e2e-profileid-gap-',
+      config: { multiAccount: { enabled: true } },
+      allowEval: true,
+      profiles: SEEDED,
+      startupHook: true,
+      env: {
+        E2E_SECOND_LAUNCH_AT: at,
+        E2E_SECOND_LAUNCH_ARGV: JSON.stringify([
+          'teams-for-linux',
+          `--profile-id=${profile.id}`,
+          CHAT_LINK,
+        ]),
+      },
+    });
+
+    try {
+      expect(await ctx.electronApp.evaluate(() => globalThis.__secondLaunches)).toBe(1);
+      await expectLinkState(ctx.electronApp, {
+        active: profile.name,
+        linkLoadedOn: [profile.name],
+        overwritten: [],
+      });
+    } finally {
+      await closeAndCleanup(ctx);
+    }
+  });
+}
+
+test('a real second launch with --profile-id switches profile, with or without a link', async () => {
+  const ctx = await startApp({
+    prefix: 'teams-e2e-profileid-running-',
+    config: { multiAccount: { enabled: true } },
+    allowEval: true,
+    profiles: SEEDED,
+    startupHook: true,
+  });
+  const activeName = async () => (await readLinkState(ctx.electronApp)).active;
+  const activeViewFocused = () =>
+    ctx.electronApp.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.contentView.children.length === 3);
+      const views = win.contentView.children.slice(0, -1).filter((c) => c.getVisible());
+      return views.map((v) => v.webContents.isFocused());
+    });
+
+  try {
+    await waitForLoginRedirect(findMainTeamsWindow(ctx.electronApp));
+    // Some window managers hand keyboard focus to the root webContents when the
+    // window is focused, which Xvfb (no window manager) does not do by itself.
+    await ctx.electronApp.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.contentView.children.length === 3);
+      const focus = win.focus.bind(win);
+      win.focus = () => {
+        focus();
+        win.webContents.focus();
+      };
+    });
+    // The link first: Chromium reorders the argv the running app receives.
+    await launchSecondInstance(ctx, [CHAT_LINK, `--profile-id=${PROFILE_A.id}`]);
+    await expectLinkState(ctx.electronApp, { active: 'a', linkLoadedOn: ['a'], overwritten: [] });
+    await expect.poll(activeViewFocused).toEqual([true]);
+
+    // Inside the 5 s link cooldown, which must not hold the switch back.
+    await launchSecondInstance(ctx, [`--profile-id=${PROFILE_A.id}`, CHAT_LINK]);
+    await launchSecondInstance(ctx, [`--profile-id=${PROFILE_B.id}`]);
+    await expect.poll(activeName).toBe('b');
+    await expect.poll(activeViewFocused).toEqual([true]);
+
+    // Unknown and space-separated values change nothing.
+    await launchSecondInstance(ctx, ['--profile-id=99999999-0000-4000-8000-000000000000']);
+    await launchSecondInstance(ctx, ['--profile-id', PROFILE_A.id]);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(await activeName()).toBe('b');
+  } finally {
+    await closeAndCleanup(ctx);
+  }
+});
+
+test('the Next and Previous profile menu items cycle from the active profile', async () => {
+  const ctx = await startApp({
+    prefix: 'teams-e2e-cycle-',
+    config: { multiAccount: { enabled: true } },
+    allowEval: true,
+    profiles: SEEDED,
+  });
+
+  try {
+    await waitForLoginRedirect(findMainTeamsWindow(ctx.electronApp));
+    // The menu is per window, with no getter: capture it as it is rebuilt.
+    await ctx.electronApp.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.contentView.children.length === 3);
+      const setMenu = win.setMenu.bind(win);
+      win.setMenu = (menu) => {
+        globalThis.__menu = menu;
+        setMenu(menu);
+      };
+    });
+    await invokeHandler(ctx.electronApp, 'profile-switch', [PROFILE_B.id]);
+
+    const click = (label) =>
+      ctx.electronApp.evaluate((_electron, label) => {
+        const find = (items) => {
+          for (const item of items) {
+            if (item.label === label) return item;
+            const nested = item.submenu && find(item.submenu.items);
+            if (nested) return nested;
+          }
+          return null;
+        };
+        const item = find(globalThis.__menu.items);
+        item.click();
+        return { enabled: item.enabled, accelerator: item.accelerator };
+      }, label);
+    const activeName = async () =>
+      (await invokeHandler(ctx.electronApp, 'profile-get-active')).result.name;
+
+    // B is last: Next wraps to Profile 0 (the root window), Previous back.
+    expect(await click('Next profile')).toEqual({
+      enabled: true,
+      accelerator: 'CommandOrControl+Alt+PageDown',
+    });
+    await expect.poll(activeName).toBe('zero');
+    expect(await click('Previous profile')).toEqual({
+      enabled: true,
+      accelerator: 'CommandOrControl+Alt+PageUp',
+    });
+    await expect.poll(activeName).toBe('b');
+    await click('Previous profile');
+    await expect.poll(activeName).toBe('a');
   } finally {
     await closeAndCleanup(ctx);
   }

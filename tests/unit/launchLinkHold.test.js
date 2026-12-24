@@ -78,3 +78,13 @@ test("release with nothing held returns null and still stops holding", () => {
   assert.strictEqual(hold.release(), null);
   assert.strictEqual(hold.offer(LINK), false);
 });
+
+test("holds a link for the root window only until its first load starts, and hands it over once", () => {
+  const hold = createLaunchLinkHold({ shouldHold: () => false, isHttpsUrl });
+
+  assert.strictEqual(hold.offerRoot(null), false);
+  assert.strictEqual(hold.offerRoot(LINK), true);
+  assert.strictEqual(hold.takeRoot(), LINK);
+  assert.strictEqual(hold.takeRoot(), null);
+  assert.strictEqual(hold.offerRoot(LINK), false);
+});
