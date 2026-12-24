@@ -878,6 +878,37 @@ exports.setQuickChatManager = function (quickChatManager) {
   }
 };
 
+// Opens a second launch's link, at most one per 5 s. Returns the surface it was
+// opened on, or null when nothing was opened (no link, cooldown, or held).
+function openSecondInstanceLink(url) {
+  if (!url || !allowFurtherRequests) return null;
+  allowFurtherRequests = false;
+  setTimeout(() => {
+    allowFurtherRequests = true;
+  }, 5000);
+  // `loadURL` rejects with ERR_ABORTED whenever Teams redirects the
+  // navigation it started, and the main process exits on
+  // unhandledRejection. The error is dropped rather than logged because it
+  // carries the deep link, and with it the recipient or meeting.
+  // Resolved here, once, and handed down: the link stays on this surface
+  // even if the user switches profile while it waits.
+  // Startup gap: the profile's surface is not ready, so the link is held
+  // for its first load instead of landing on another profile.
+  if (launchLinkHold.offer(url, linkOwnerId())) return null;
+  const target = resolveDeepLinkTarget();
+  openDeepLink(url, target).catch(() => {
+    console.debug("[DEEPLINK] navigation failed");
+  });
+  return target;
+}
+
+// No window yet: keep the link for its profile's first load.
+function holdLinkForFirstLoad(args) {
+  if (!linkOwnerId()) return;
+  const url = resolveAllowedLink(args);
+  if (url) launchLinkHold.offer(url, linkOwnerId());
+}
+
 exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
   console.debug("second-instance started");
   // First, so a link in the same argv resolves to the requested profile. Not
@@ -891,27 +922,7 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
     // A rejected --profile-id takes its link with it: no load and no cooldown,
     // and a link already held stays held.
     const url = profileRequest === "rejected" ? null : processArgs(args);
-    let target = null;
-    if (url && allowFurtherRequests) {
-      allowFurtherRequests = false;
-      setTimeout(() => {
-        allowFurtherRequests = true;
-      }, 5000);
-      // `loadURL` rejects with ERR_ABORTED whenever Teams redirects the
-      // navigation it started, and the main process exits on
-      // unhandledRejection. The error is dropped rather than logged because it
-      // carries the deep link, and with it the recipient or meeting.
-      // Resolved here, once, and handed down: the link stays on this surface
-      // even if the user switches profile while it waits.
-      // Startup gap: the profile's surface is not ready, so the link is held
-      // for its first load instead of landing on another profile.
-      if (!launchLinkHold.offer(url, linkOwnerId())) {
-        target = resolveDeepLinkTarget();
-        openDeepLink(url, target).catch(() => {
-          console.debug("[DEEPLINK] navigation failed");
-        });
-      }
-    }
+    let target = openSecondInstanceLink(url);
 
     restoreWindow();
     // restoreWindow focuses the root window; a profile's view needs the
@@ -921,10 +932,8 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
     if (target && target !== window.webContents && !target.isDestroyed()) {
       target.focus();
     }
-  } else if (profileRequest !== "rejected" && linkOwnerId()) {
-    // No window yet: keep the link for its profile's first load.
-    const url = resolveAllowedLink(args);
-    if (url) launchLinkHold.offer(url, linkOwnerId());
+  } else if (profileRequest !== "rejected") {
+    holdLinkForFirstLoad(args);
   }
 };
 
