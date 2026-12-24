@@ -692,20 +692,10 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
     config.auth?.basic?.hosts,
   );
 
-  let url = processArgs(process.argv);
-  // A second launch with --profile-id and a link, received before this first
-  // load, is newer than the launch argument and would be loaded over.
-  const requestedRootLink = launchLinkHold.takeRoot();
-  if (requestedRootLink) {
-    url = requestedRootLink;
-  } else if (launchLinkHold.offerOlder(url)) {
-    // The link belongs in the active profile's view, which does not exist
-    // yet: it is held for the view manager's first load of that view (unless a
-    // second instance delivered a newer one during the awaits above, which
-    // stays), and the root window (Profile 0, hidden behind the view) starts
-    // on its usual page.
-    url = null;
-  }
+  // With multi-account, a link whose profile is a view is held for that view's
+  // first load and the root window starts on its usual page; a link a second
+  // instance delivered during the awaits above wins over the launch argument.
+  const url = launchLinkHold.startRoot(processArgs(process.argv));
   connectionManager.start(url, {
     window: window,
     config: config,
@@ -714,27 +704,33 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   applyAppConfiguration(config, window);
 };
 
-// Multi-account on and the stored active profile lives in a WebContentsView
-// rather than on the root window.
-function isActiveProfileOverlay() {
-  if (!config.multiAccount?.enabled || !profilesManagerRef) return false;
-  const active = profilesManagerRef.getActive();
-  return Boolean(active) && active.id !== profilesManagerRef.getLegacyProfile()?.id;
-}
-
-// A link that arrives while the active profile's view is not wired up yet
-// (the launch argument, or a second instance during startup) is held here
-// rather than sent to the root window; see `takeColdStartLink`.
+// A link that arrives during startup (the launch argument, or a second
+// instance) before its profile's surface exists is held here with that
+// profile's id; see `takeColdStartLink`.
 const launchLinkHold = createLaunchLinkHold({
-  shouldHold: () => !deepLinkTarget.isInstalled() && isActiveProfileOverlay(),
   isHttpsUrl,
+  viewsReady: () => deepLinkTarget.isInstalled(),
+  getRootProfileId: () => profilesManagerRef?.getLegacyProfile()?.id ?? null,
+  hasProfile: (id) => profilesManagerRef.list().some((p) => p.id === id),
 });
 
+// The profile a link arriving now belongs to; null with multi-account off.
+function linkOwnerId() {
+  if (!config?.multiAccount?.enabled) return null;
+  return profilesManagerRef?.getActive()?.id ?? null;
+}
+
 /**
- * Hands over, once, the https link held back for the active profile's view,
- * or null when there is none.
+ * Multi-account: the profile selected for the launch arguments, recorded before
+ * a second instance can select another.
+ */
+exports.setLaunchLinkOwner = launchLinkHold.setLaunchOwner;
+
+/**
+ * Hands over, once, the https link held back for a profile's view and that
+ * profile's id, or null when there is none.
  *
- * @returns {string|null}
+ * @returns {{url: string, ownerId: string}|null}
  */
 exports.takeColdStartLink = launchLinkHold.take;
 
@@ -895,11 +891,9 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
       // carries the deep link, and with it the recipient or meeting.
       // Resolved here, once, and handed down: the link stays on this surface
       // even if the user switches profile while it waits.
-      // Startup gap: the active profile's view is not ready, so the link is
-      // held for its first load instead of landing on the root window. A
-      // requested Profile 0 has the same gap before the root's first load.
-      const held = launchLinkHold.offer(url) || (profileRequested && launchLinkHold.offerRoot(url));
-      if (!held) {
+      // Startup gap: the profile's surface is not ready, so the link is held
+      // for its first load instead of landing on another profile.
+      if (!launchLinkHold.offer(url, linkOwnerId())) {
         target = resolveDeepLinkTarget();
         openDeepLink(url, target).catch(() => {
           console.debug("[DEEPLINK] navigation failed");
@@ -915,10 +909,10 @@ exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
     if (target && target !== window.webContents && !target.isDestroyed()) {
       target.focus();
     }
-  } else if (profileRequested) {
-    // No window yet: keep the link for the requested profile's first load.
+  } else if (linkOwnerId()) {
+    // No window yet: keep the link for its profile's first load.
     const url = resolveAllowedLink(args);
-    if (url && !launchLinkHold.offer(url)) launchLinkHold.offerRoot(url);
+    if (url) launchLinkHold.offer(url, linkOwnerId());
   }
 };
 

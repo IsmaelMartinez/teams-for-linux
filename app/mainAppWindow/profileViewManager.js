@@ -120,7 +120,7 @@ class ProfileViewManager {
   #focusHandler = null;
   #navigationHandler = null;
   #bootstrapInFlight = false;
-  #launchUrl = null;
+  #launchLink = null;
   #createConnectionManager;
   // webContents id -> how many deep links have targeted that view
   #linkGenerations = new Map();
@@ -315,8 +315,8 @@ class ProfileViewManager {
     // From here on, every #showActive re-raises it (adding a profile view
     // would otherwise paint over it).
     this.#createChromeView();
-    // Whatever the active profile's view did not take is stale now.
-    this.#launchUrl = null;
+    // A link whose profile has no view any more is dropped.
+    this.#launchLink = null;
   }
 
   /** Return the live WebContents for the currently selected Teams profile. */
@@ -690,7 +690,7 @@ class ProfileViewManager {
     // cookie, and holding the first load would open a gap in which a deep link
     // aimed at this view could be overwritten by it.
     void this.#onViewCreated(view.webContents, profileId);
-    const launchUrl = this.#takeLaunchUrl(profile);
+    const launchUrl = this.#launchUrlFor(profile.id);
     if (launchUrl) {
       this.#loadLaunchLink(view.webContents, launchUrl);
     } else {
@@ -744,26 +744,22 @@ class ProfileViewManager {
   }
 
   /**
-   * Holds a launch link for the active profile's first load, so an app
-   * started with a link opens it in that profile rather than on the root
-   * window behind it. Must be called before `initialize()`; the link is
-   * spent by the active profile's view, or dropped when `initialize()` ends.
+   * Holds a launch link for its profile's first load, so an app started with a
+   * link opens it in that profile, active or not, rather than on the root
+   * window. Must be called before `initialize()`, which drops the link when it
+   * ends.
    *
    * @param {string} url - An https URL
+   * @param {string} profileId - The profile the link belongs to
    */
-  setLaunchUrl(url) {
-    this.#launchUrl = isHttpsUrl(url) ? url : null;
+  setLaunchUrl(url, profileId) {
+    this.#launchLink = isHttpsUrl(url) ? { url, profileId } : null;
   }
 
-  // The launch link, when this is the active profile's view and one is
-  // waiting (spent here). Never logged: it carries the target.
-  #takeLaunchUrl(profile) {
-    const launchUrl = this.#launchUrl;
-    if (launchUrl && this.#profilesManager.getActive()?.id === profile.id) {
-      this.#launchUrl = null;
-      return launchUrl;
-    }
-    return null;
+  // The launch link, when this is its profile's view and one is waiting. Never
+  // logged: it carries the target.
+  #launchUrlFor(profileId) {
+    return this.#launchLink?.profileId === profileId ? this.#launchLink.url : null;
   }
 
   /**

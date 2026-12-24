@@ -852,6 +852,61 @@ for (const [at, profile] of [
   });
 }
 
+// The pending link stays with its own profile: a later selection without a link
+// moves only what is visible, and a later link replaces it.
+const LATER_LINK = 'https://teams.microsoft.com/l/chat/0/0?users=later@example.invalid';
+
+for (const at of ['window-created', 'cookie-read']) {
+  for (const [first, later, laterLink] of [
+    [PROFILE_A, PROFILE_B, false],
+    [PROFILE_A, PROFILE_ZERO, false],
+    [PROFILE_ZERO, PROFILE_A, false],
+    [PROFILE_ZERO, PROFILE_A, true],
+    [PROFILE_A, PROFILE_ZERO, true],
+  ]) {
+    const linkOwner = laterLink ? later : first;
+    const what = laterLink ? 'and a link' : 'without a link';
+    test(`launch link for ${first.name}, then ${later.name} ${what} (${at}): one link, in ${linkOwner.name}`, async () => {
+      const ctx = await startApp({
+        prefix: 'teams-e2e-profileid-owner-',
+        config: { multiAccount: { enabled: true } },
+        allowEval: true,
+        profiles: SEEDED,
+        appArgs: [`--profile-id=${first.id}`, CHAT_LINK],
+        startupHook: true,
+        env: {
+          E2E_SECOND_LAUNCH_AT: at,
+          E2E_SECOND_LAUNCH_ARGV: JSON.stringify([
+            'teams-for-linux',
+            `--profile-id=${later.id}`,
+            ...(laterLink ? [LATER_LINK] : []),
+          ]),
+        },
+      });
+
+      try {
+        expect(await ctx.electronApp.evaluate(() => globalThis.__secondLaunches)).toBe(1);
+        await expectLinkState(ctx.electronApp, {
+          active: later.name,
+          linkLoadedOn: [linkOwner.name],
+          overwritten: [],
+        });
+        const users = await ctx.electronApp.evaluate(() => [
+          ...new Set(
+            globalThis.__navigations
+              // The sign-in redirect repeats the path without the query.
+              .filter((n) => n.url.startsWith('https://teams.microsoft.com/l/chat/'))
+              .map((n) => new URL(n.url).searchParams.get('users'))
+          ),
+        ]);
+        expect(users).toEqual([laterLink ? 'later@example.invalid' : 'e2e@example.invalid']);
+      } finally {
+        await closeAndCleanup(ctx);
+      }
+    });
+  }
+}
+
 test('a real second launch with --profile-id switches profile, with or without a link', async () => {
   const ctx = await startApp({
     prefix: 'teams-e2e-profileid-running-',

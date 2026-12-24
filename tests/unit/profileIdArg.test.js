@@ -122,8 +122,10 @@ describe("--profile-id with a link in the same argv", () => {
     const { manager, zero, a, b } = profiles();
     manager.switch(zero.id);
     const hold = createLaunchLinkHold({
-      shouldHold: () => manager.getActive().id !== zero.id,
       isHttpsUrl: ProfilesManager.isHttpsUrl,
+      viewsReady: () => false,
+      getRootProfileId: () => zero.id,
+      hasProfile: (id) => manager.list().some((p) => p.id === id),
     });
     const argv = ["app", `--profile-id=${a.id}`, LINK];
 
@@ -131,7 +133,8 @@ describe("--profile-id with a link in the same argv", () => {
     const url = resolveLaunchUrl(argv, launchConfig);
 
     assert.strictEqual(url, LINK);
-    assert.strictEqual(hold.offer(url), true);
+    assert.strictEqual(hold.offer(url, manager.getActive().id), true);
+    assert.deepStrictEqual(hold.take(), { url: LINK, ownerId: a.id });
     assert.strictEqual(manager.getActive().id, a.id);
     assert.notStrictEqual(manager.getActive().id, b.id);
   });

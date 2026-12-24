@@ -1018,7 +1018,7 @@ describe('ProfileViewManager launch link', () => {
     FakeWebContents.prototype.reload = originalReload;
   });
 
-  function buildWithLaunch(profiles, activeId, link, profilesList = profiles) {
+  function buildWithLaunch(profiles, activeId, link, profilesList = profiles, ownerId = activeId) {
     const pm = fakeProfilesManager(profilesList);
     pm.activeId = activeId;
     const pvm = new ProfileViewManager(
@@ -1031,10 +1031,29 @@ describe('ProfileViewManager launch link', () => {
       () => {},
       onlineManager
     );
-    pvm.setLaunchUrl(link);
+    pvm.setLaunchUrl(link, ownerId);
     pvm.initialize();
     return { pvm, pm };
   }
+
+  it('loads the link in its own profile view even when another profile is active', async () => {
+    buildWithLaunch([LEGACY, PROFILE_A, PROFILE_B], 'profile-b', LINK, undefined, 'profile-a');
+    await settle();
+    const [viewA, viewB] = createdViews;
+
+    assert.strictEqual(viewA.webContents.loads[0][0], LINK);
+    assert.strictEqual(viewB.webContents.loads[0][0], 'https://teams.cloud.microsoft');
+  });
+
+  it('drops a link whose profile has no view, rather than load it in another', async () => {
+    buildWithLaunch([LEGACY, PROFILE_A, PROFILE_B], 'profile-b', LINK, undefined, 'profile-removed');
+    await settle();
+
+    const [viewA, viewB] = createdViews;
+    for (const view of [viewA, viewB]) {
+      assert.strictEqual(view.webContents.loads[0][0], 'https://teams.cloud.microsoft');
+    }
+  });
 
   it('loads the link in the active profile view and the profile page in the others', async () => {
     buildWithLaunch([LEGACY, PROFILE_A, PROFILE_B], 'profile-b', LINK);
@@ -1179,7 +1198,7 @@ describe('ProfileViewManager launch link', () => {
           () => {},
           slowManager
         );
-        pvm.setLaunchUrl(LINK);
+        pvm.setLaunchUrl(LINK, 'profile-a');
         pvm.initialize();
         return { pvm, finishSweep: (online = true) => finishSweep(online) };
       }
