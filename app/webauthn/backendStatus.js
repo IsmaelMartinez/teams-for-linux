@@ -78,6 +78,9 @@ const BROWSERS = [
   "brave-browser",
   "vivaldi-stable",
   "vivaldi",
+  // Pre-release channels last: they are picked only when nothing above is found.
+  "google-chrome-beta",
+  "microsoft-edge-beta",
 ];
 
 function isExecutable(file) {

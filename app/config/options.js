@@ -848,7 +848,7 @@ module.exports = {
           "webauthn.browserPath": {
             type: "string",
             describe:
-              "Browser for auth.webauthn.backend 'browser': an absolute path or a command on PATH. Empty (default) = the first of google-chrome-stable, google-chrome, microsoft-edge-stable, microsoft-edge, chromium, chromium-browser, brave-browser, vivaldi-stable, vivaldi found on PATH.",
+              "Browser for auth.webauthn.backend 'browser': an absolute path or a command on PATH. Empty (default) = the first of google-chrome-stable, google-chrome, microsoft-edge-stable, microsoft-edge, chromium, chromium-browser, brave-browser, vivaldi-stable, vivaldi, google-chrome-beta, microsoft-edge-beta found on PATH.",
           },
           "webauthn.extraOrigins": {
             type: "array",
