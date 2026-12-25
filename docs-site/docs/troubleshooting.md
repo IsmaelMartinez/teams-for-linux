@@ -313,6 +313,17 @@ Both locations sit ahead of `/usr/share/applications` in `XDG_DATA_DIRS`, so the
 
 ---
 
+#### Issue: "Pop out" button for shared content is missing
+
+**Description:** `media.meetingPopout.sharedContent` is on, but no "Pop out" button appears in a meeting.
+
+**Cause:** The feature uses undocumented parts of the Teams web app, which Microsoft can change at any time. When one of them is missing or stops working, the feature switches itself off until Teams is reloaded, and shared content stays in the meeting.
+
+**Solutions/Workarounds:**
+1. The button is only there while someone else shares content. In a narrow window, Teams moves it into the "More" menu.
+2. Reload Teams. If the button is still missing, open the developer tools and filter the console for `[MEETING_POPOUT]`. The line that starts with `Switched off until Teams is reloaded` names the part that changed.
+3. Report it with that line. [Teams internals used by the meeting pop-out](https://github.com/IsmaelMartinez/teams-for-linux/blob/main/app/browser/tools/README.md#teams-internals-used-by-the-meeting-pop-out) says what each part is for.
+
 ### Login and Authentication
 
 #### Issue: Unable to log in, stuck on a blank screen after entering credentials

@@ -18,6 +18,8 @@
  *   - The Document Picture-in-Picture popup (documentPictureInPicture.js):
  *     allowed with the same always-on-top window options as the root window.
  *
+ *   - The meeting pop-outs (meetingPopout.js): allowed as in the root window.
+ *
  *   - A direct Microsoft login popup, only when `interceptAuthPopup` takes it:
  *     auth recovery (authRecovery.js) does so when the originating profile's
  *     own session recently reported an auth failure, recovers THAT profile
@@ -51,6 +53,7 @@ const {
   isDocumentPictureInPictureRequest,
   documentPictureInPictureWindows,
 } = require("./documentPictureInPicture");
+const { isMeetingPopoutRequest, meetingPopoutResponse } = require("./meetingPopout");
 
 function createProfileWindowOpenHandler({
   config,
@@ -77,6 +80,9 @@ function createProfileWindowOpenHandler({
   return (details) => {
     if (isDocumentPictureInPictureRequest(details, config)) {
       return documentPictureInPictureWindows.windowOpenResponse(details);
+    }
+    if (isMeetingPopoutRequest(details, config)) {
+      return meetingPopoutResponse();
     }
     const url = typeof details?.url === "string" ? details.url : "";
     if (deepLinkRe?.test(url)) {

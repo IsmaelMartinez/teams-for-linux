@@ -141,12 +141,13 @@ globalThis.electronAPI = {
   onSelectSource: (callback) => {
     ipcRenderer.once("select-source", (_event, ...args) => callback(...args));
   },
-  // No page needs the PiP frame name, so it is not handed out. Defence in
-  // depth only: the name guards against cross-origin frames, which cannot
+  // No page needs the pop-outs' frame names, so they are not handed out. Defence in
+  // depth only: the names guard against cross-origin frames, which cannot
   // reach electronAPI anyway (GHSA-58j7-22f8-6xqp).
   getConfig: async () => {
     const pageConfig = await ipcRenderer.invoke("get-config");
     delete pageConfig.documentPictureInPictureFrameName;
+    delete pageConfig.meetingPopoutFramePrefix;
     return pageConfig;
   },
 
@@ -526,6 +527,7 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "dockIconRenderer", path: "./tools/dockIconRenderer", mainOnly: true, ipc: true },
       { name: "preventDeviceSwitching", path: "./tools/preventDeviceSwitching", mainOnly: false, ipc: false },
       { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", mainOnly: false, ipc: true },
+      { name: "meetingPopout", path: "./tools/meetingPopout", mainOnly: false, ipc: false },
       // Must stay last: it wraps getUserMedia around the other media tools so
       // its retry re-enters their constraint patches.
       { name: "audioDeviceRecovery", path: "./tools/audioDeviceRecovery", mainOnly: false, ipc: false }

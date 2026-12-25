@@ -50,8 +50,8 @@ describe('preload does not hand ipcRenderer to page script', () => {
 		assert.doesNotMatch(api, /^\s*send:\s*\(channel/m);
 	});
 
-	it('keeps the PiP frame name out of electronAPI.getConfig', () => {
-		assert.match(api, /const pageConfig = await ipcRenderer\.invoke\("get-config"\);\s*delete pageConfig\.documentPictureInPictureFrameName;\s*return pageConfig;/);
+	it('keeps the frame names of the pop-outs out of electronAPI.getConfig', () => {
+		assert.match(api, /const pageConfig = await ipcRenderer\.invoke\("get-config"\);\s*delete pageConfig\.documentPictureInPictureFrameName;\s*delete pageConfig\.meetingPopoutFramePrefix;\s*return pageConfig;/);
 	});
 
 	const browserDir = join(__dirname, '..', '..', 'app', 'browser');

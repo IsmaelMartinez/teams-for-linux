@@ -7,11 +7,11 @@
 // Only declared options are copied: the parsed config also holds yargs'
 // kebab-case alias of every option (`client-cert-password`) and, because the
 // loader runs `.env(true)` without a prefix, a key for every environment
-// variable of the process. The PiP frame name is the one runtime-only key the
-// preload needs; electronAPI.getConfig strips it before page script sees it.
+// variable of the process. The pop-outs' frame names are the runtime-only keys the
+// preload needs; electronAPI.getConfig strips them before page script sees them.
 const configOptions = require("./options");
 
-const RENDERER_KEYS = [...Object.keys(configOptions), "documentPictureInPictureFrameName"];
+const RENDERER_KEYS = [...Object.keys(configOptions), "documentPictureInPictureFrameName", "meetingPopoutFramePrefix"];
 
 const SECRET_PATHS = [
   ["mqtt", "password"],

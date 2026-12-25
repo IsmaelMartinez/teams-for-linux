@@ -2,6 +2,7 @@ const path = require("node:path");
 const { fileURLToPath } = require("node:url");
 const { isPermissionTrustedHost } = require("../helpers/teamsHosts");
 const { isSafeExternalUrl, schemeOf } = require("../helpers/externalUrl");
+const { isMeetingPopout } = require("../mainAppWindow/meetingPopout");
 const { normalizeOrigin } = require("../webauthn/originAllowlist");
 
 const APP_ROOT = path.join(__dirname, "..");
@@ -115,6 +116,11 @@ function schemeLabel(url) {
   return schemeOf(url)?.slice(0, -1) ?? "unknown";
 }
 
+// A fullscreen request names only the page's URL, about:blank for a meeting
+// pop-out, although Teams draws it and it can show nothing else.
+const isPopoutFullscreen = (webContents, permission) =>
+  permission === "fullscreen" && isMeetingPopout(webContents);
+
 function topLevelUrlOf(webContents) {
   try {
     return webContents?.getURL();
@@ -164,7 +170,7 @@ function installPermissionHandlers(config, app, defaultSession, getProfileUrls =
   const loggedDenials = new Set();
 
   const decide = (webContents, permission, details, requestingUrl) => {
-    const allowed = isPermissionAllowed(
+    const allowed = isPopoutFullscreen(webContents, permission) || isPermissionAllowed(
       {
         permission,
         isMainFrame: details?.isMainFrame,
