@@ -1,66 +1,90 @@
 /**
- * A link that arrives before the active profile's view exists.
+ * A link that arrives during startup, before the surface it belongs on exists.
  *
- * With multi-account on and the stored active profile living in a
- * WebContentsView, a link must not land on the root window (Profile 0) just
- * because the view, and the deep-link target getter that points at it, are not
- * there yet: that covers the launch argument and any second instance during
- * startup. The link is held, newest wins, and handed to the view manager as
- * that view's first load. "Not ready" is the condition, not "flag off": with
- * the flag off, or Profile 0 active, nothing is ever held.
+ * With multi-account on, a link belongs to the profile selected for the argv it
+ * came from: a WebContentsView, or the root window for Profile 0. There is one
+ * pending link, held with that profile's id until its surface takes it, so a
+ * later profile switch cannot move it to another account. A newer link replaces
+ * it; a removed profile's link is dropped. Without an owner (multi-account off,
+ * or no profile yet) nothing is ever held.
  *
  * @param {object} deps
- * @param {() => boolean} deps.shouldHold - True while multi-account is on, the
- *   active profile is a view, and that view is not wired up yet
  * @param {(url: string) => boolean} deps.isHttpsUrl - A view runs with the
- *   full preload, so only https links go there
- * @returns {{offer: (url: string) => boolean, offerOlder: (url: string) => boolean,
- *   release: () => string|null, take: () => string|null}}
+ *   full preload, so only https links are held for one
+ * @param {() => boolean} deps.viewsReady - True once the profile views are wired
+ * @param {() => string|null} deps.getRootProfileId - Profile 0's id, if any
+ * @param {(id: string) => boolean} deps.hasProfile
+ * @returns {{offer: (url: string, ownerId: string|null) => boolean,
+ *   setLaunchOwner: (ownerId: string|null) => void,
+ *   startRoot: (argvUrl: string|null) => string|null,
+ *   take: () => {url: string, ownerId: string}|null,
+ *   release: () => string|null}}
  */
-function createLaunchLinkHold({ shouldHold, isHttpsUrl }) {
-  let held = null;
+function createLaunchLinkHold({ isHttpsUrl, viewsReady, getRootProfileId, hasProfile }) {
+  let pending = null;
+  let launchOwnerId = null;
+  let rootStarted = false;
   let released = false;
 
+  const isRoot = (ownerId) => ownerId === getRootProfileId();
+
+  function offer(url, ownerId) {
+    pending = null;
+    if (!ownerId) return false;
+    const waiting = isRoot(ownerId)
+      ? !rootStarted
+      : !released && !viewsReady() && isHttpsUrl(url);
+    if (waiting) pending = { url, ownerId };
+    return waiting;
+  }
+
+  function takePending() {
+    const link = pending;
+    pending = null;
+    return link && hasProfile(link.ownerId) ? link : null;
+  }
+
   return {
-    /** Holds `url` when it belongs to the not-yet-ready view; true if held. */
-    offer(url) {
-      if (released || !isHttpsUrl(url) || !shouldHold()) return false;
-      held = url;
-      return true;
-    },
-
     /**
-     * Like `offer`, for a link older than anything already held (the launch
-     * argument, processed after startup awaits during which a second instance
-     * may have delivered a newer one): it never replaces a held link. True
-     * when the link belongs to the not-yet-ready view, held or dropped as
-     * older; false when it is for the root window as usual.
+     * Takes a link newer than any pending one. True when it is held; false
+     * when the caller should open it now.
      */
-    offerOlder(url) {
-      if (released || !isHttpsUrl(url) || !shouldHold()) return false;
-      held ??= url;
-      return true;
+    offer,
+
+    /**
+     * Records the profile selected for the launch argument, which is only
+     * processed after startup awaits, when another may be active.
+     */
+    setLaunchOwner(ownerId) {
+      launchOwnerId = ownerId;
     },
 
     /**
-     * Gives up on the view: nothing is held from now on, so links fall through
-     * to the root window. For when the view can never be built. Returns the
-     * link that was held, if any, for the caller to open there instead.
+     * Called as the root window's first load starts, with the launch argument's
+     * link. Returns the link that load should open, or null for the usual page.
+     * A link already pending is newer than the argument, which is then dropped.
+     */
+    startRoot(argvUrl) {
+      let direct = null;
+      if (!pending && argvUrl && !offer(argvUrl, launchOwnerId)) direct = argvUrl;
+      rootStarted = true;
+      if (pending && isRoot(pending.ownerId)) return takePending()?.url ?? null;
+      return direct;
+    },
+
+    /** Hands the pending link and its owner to the views, once. */
+    take: takePending,
+
+    /**
+     * Gives up on the views: nothing is held for one from now on, so links fall
+     * through to the root window. Returns the pending link, if any, for the
+     * caller to open there instead.
      *
      * @returns {string|null}
      */
     release() {
       released = true;
-      const url = held;
-      held = null;
-      return url;
-    },
-
-    /** Hands over the held link, once. */
-    take() {
-      const url = held;
-      held = null;
-      return url;
+      return takePending()?.url ?? null;
     },
   };
 }

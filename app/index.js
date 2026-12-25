@@ -39,6 +39,7 @@ const QuickChatManager = require("./quickChat");
 const ScreenSharingService = require("./screenSharing/service");
 const PartitionsManager = require("./partitions/manager");
 const ProfilesManager = require("./profilesManager");
+const { selectRequestedProfile } = require("./profilesManager/profileIdArg");
 const ProfileViewManager = require("./mainAppWindow/profileViewManager");
 const { PIP_FRAME_NAME } = require("./mainAppWindow/documentPictureInPicture");
 const { PROTOCOL_SCHEMES } = require("./mainAppWindow/protocolLink");
@@ -316,6 +317,18 @@ if (gotTheLock) {
 
   if (config.multiAccount?.enabled) {
     profilesManager.initialize();
+  }
+  // Before the views are built and the launch link is handled, both of which
+  // go by the active profile.
+  const launchProfile = selectRequestedProfile(process.argv, {
+    enabled: Boolean(config.multiAccount?.enabled),
+    profilesManager,
+  });
+  // The launch link is handled after startup awaits, during which a second
+  // instance may select another profile; it stays with this one.
+  if (config.multiAccount?.enabled) {
+    mainAppWindow.setLaunchLinkOwner(profilesManager.getActive()?.id ?? null);
+    if (launchProfile === "rejected") mainAppWindow.rejectLaunchLink();
   }
 
   idleMonitor.initialize();
@@ -797,12 +810,12 @@ async function handleAppReady() {
         mainAppWindow.setAuthRecoveryAuthStateListener((profileId, authState) =>
           profileViewManager.updateSwitcherAuthState(profileId, authState)
         );
-        // A link the app was launched with belongs to the active profile:
-        // hand it over as that view's first load (before initialize creates
-        // the views), and aim external links and Join Meeting at the active
-        // profile from here on.
-        const coldStartLink = mainAppWindow.takeColdStartLink();
-        if (coldStartLink) profileViewManager.setLaunchUrl(coldStartLink);
+        // A link that arrived during startup belongs to the profile selected
+        // then: hand it over as that view's first load (before initialize
+        // creates the views), and aim external links and Join Meeting at the
+        // active profile from here on.
+        const coldStart = mainAppWindow.takeColdStartLink();
+        if (coldStart) profileViewManager.setLaunchUrl(coldStart.url, coldStart.ownerId);
         mainAppWindow.setDeepLinkTarget(getControlWebContents);
         profileViewManager.initialize();
         const {

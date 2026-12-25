@@ -84,3 +84,89 @@ describe("buildProfilesMenu accelerators", () => {
     assert.strictEqual(items[0].accelerator, undefined);
   });
 });
+
+// Ctrl+Alt+PageDown / PageUp cycle through every profile in list order.
+describe("buildProfilesMenu cycle items", () => {
+  const PROFILES = [
+    { id: "a", name: "A", pinned: true },
+    { id: "b", name: "B" },
+    { id: "c", name: "C" },
+  ];
+
+  // `active` can change after the menu is built, as a switch from the pill would.
+  function cycling(profiles, activeId) {
+    const state = { activeId, switched: [] };
+    const menu = buildProfilesMenu({
+      profilesManager: {
+        list: () => profiles,
+        getActive: () => profiles.find((p) => p.id === state.activeId) || null,
+      },
+      switchProfile: (id) => {
+        state.switched.push(id);
+        state.activeId = id;
+      },
+    });
+    const item = (label) => menu.submenu.find((i) => i.label === label);
+    return { state, next: item("Next profile"), previous: item("Previous profile") };
+  }
+
+  test("Next walks every profile, pinned or not, and wraps to the first", () => {
+    const { state, next } = cycling(PROFILES, "a");
+
+    next.click();
+    next.click();
+    next.click();
+
+    assert.deepStrictEqual(state.switched, ["b", "c", "a"]);
+  });
+
+  test("Previous walks backwards and wraps to the last", () => {
+    const { state, previous } = cycling(PROFILES, "a");
+
+    previous.click();
+    previous.click();
+    previous.click();
+
+    assert.deepStrictEqual(state.switched, ["c", "b", "a"]);
+  });
+
+  test("the target follows the profile active at click time", () => {
+    const { state, next, previous } = cycling(PROFILES, "a");
+
+    state.activeId = "b";
+    next.click();
+    state.activeId = "b";
+    previous.click();
+
+    assert.deepStrictEqual(state.switched, ["c", "a"]);
+  });
+
+  for (const profiles of [[], [PROFILES[0]]]) {
+    test(`with ${profiles.length} profile(s) both are disabled and do nothing`, () => {
+      const { state, next, previous } = cycling(profiles, profiles[0]?.id);
+
+      next.click();
+      previous.click();
+
+      assert.strictEqual(next.enabled, false);
+      assert.strictEqual(previous.enabled, false);
+      assert.deepStrictEqual(state.switched, []);
+    });
+  }
+
+  for (const [platform, expected] of [
+    ["linux", ["CommandOrControl+Alt+PageDown", "CommandOrControl+Alt+PageUp"]],
+    ["darwin", [undefined, undefined]],
+  ]) {
+    test(`accelerators on ${platform}`, (t) => {
+      const original = process.platform;
+      Object.defineProperty(process, "platform", { value: platform });
+      t.after(() => Object.defineProperty(process, "platform", { value: original }));
+
+      const { next, previous } = cycling(PROFILES, "a");
+
+      assert.strictEqual(next.enabled, true);
+      assert.deepStrictEqual([next.accelerator, previous.accelerator], expected);
+    });
+  }
+});

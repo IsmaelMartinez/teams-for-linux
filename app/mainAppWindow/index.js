@@ -31,6 +31,7 @@ const attachSecondaryWindowMenu = require("../menus/secondaryWindowMenu");
 const { createLaunchLinkHold } = require("./launchLinkHold");
 const { resolveLaunchUrl } = require("./protocolLink");
 const { isHttpsUrl } = require("../profilesManager");
+const { selectRequestedProfile } = require("../profilesManager/profileIdArg");
 const os = require("node:os");
 const path = require("node:path");
 const { installProfileWindowOpenHandler } = require("./profileWindowOpenPolicy");
@@ -718,15 +719,10 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
     config.auth?.basic?.hosts,
   );
 
-  let url = processArgs(process.argv);
-  if (launchLinkHold.offerOlder(url)) {
-    // The link belongs in the active profile's view, which does not exist
-    // yet: it is held for the view manager's first load of that view (unless a
-    // second instance delivered a newer one during the awaits above, which
-    // stays), and the root window (Profile 0, hidden behind the view) starts
-    // on its usual page.
-    url = null;
-  }
+  // With multi-account, a link whose profile is a view is held for that view's
+  // first load and the root window starts on its usual page; a link a second
+  // instance delivered during the awaits above wins over the launch argument.
+  const url = launchLinkHold.startRoot(launchLinkRejected ? null : processArgs(process.argv));
   connectionManager.start(url, {
     window: window,
     config: config,
@@ -735,27 +731,43 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   applyAppConfiguration(config, window);
 };
 
-// Multi-account on and the stored active profile lives in a WebContentsView
-// rather than on the root window.
-function isActiveProfileOverlay() {
-  if (!config.multiAccount?.enabled || !profilesManagerRef) return false;
-  const active = profilesManagerRef.getActive();
-  return Boolean(active) && active.id !== profilesManagerRef.getLegacyProfile()?.id;
-}
-
-// A link that arrives while the active profile's view is not wired up yet
-// (the launch argument, or a second instance during startup) is held here
-// rather than sent to the root window; see `takeColdStartLink`.
+// A link that arrives during startup (the launch argument, or a second
+// instance) before its profile's surface exists is held here with that
+// profile's id; see `takeColdStartLink`.
 const launchLinkHold = createLaunchLinkHold({
-  shouldHold: () => !deepLinkTarget.isInstalled() && isActiveProfileOverlay(),
   isHttpsUrl,
+  viewsReady: () => deepLinkTarget.isInstalled(),
+  getRootProfileId: () => profilesManagerRef?.getLegacyProfile()?.id ?? null,
+  hasProfile: (id) => profilesManagerRef.list().some((p) => p.id === id),
 });
 
+let launchLinkRejected = false;
+
 /**
- * Hands over, once, the https link held back for the active profile's view,
- * or null when there is none.
+ * Multi-account: the launch arguments asked for a profile that does not exist,
+ * so their link is not opened under another one.
+ */
+exports.rejectLaunchLink = function rejectLaunchLink() {
+  launchLinkRejected = true;
+};
+
+// The profile a link arriving now belongs to; null with multi-account off.
+function linkOwnerId() {
+  if (!config?.multiAccount?.enabled) return null;
+  return profilesManagerRef?.getActive()?.id ?? null;
+}
+
+/**
+ * Multi-account: the profile selected for the launch arguments, recorded before
+ * a second instance can select another.
+ */
+exports.setLaunchLinkOwner = launchLinkHold.setLaunchOwner;
+
+/**
+ * Hands over, once, the https link held back for a profile's view and that
+ * profile's id, or null when there is none.
  *
- * @returns {string|null}
+ * @returns {{url: string, ownerId: string}|null}
  */
 exports.takeColdStartLink = launchLinkHold.take;
 
@@ -929,39 +941,62 @@ exports.setQuickChatManager = function (quickChatManager) {
   }
 };
 
+// Opens a second launch's link, at most one per 5 s. Returns the surface it was
+// opened on, or null when nothing was opened (no link, cooldown, or held).
+function openSecondInstanceLink(url) {
+  if (!url || !allowFurtherRequests) return null;
+  allowFurtherRequests = false;
+  setTimeout(() => {
+    allowFurtherRequests = true;
+  }, 5000);
+  // `loadURL` rejects with ERR_ABORTED whenever Teams redirects the
+  // navigation it started, and the main process exits on
+  // unhandledRejection. The error is dropped rather than logged because it
+  // carries the deep link, and with it the recipient or meeting.
+  // Resolved here, once, and handed down: the link stays on this surface
+  // even if the user switches profile while it waits.
+  // Startup gap: the profile's surface is not ready, so the link is held
+  // for its first load instead of landing on another profile.
+  if (launchLinkHold.offer(url, linkOwnerId())) return null;
+  const target = resolveDeepLinkTarget();
+  openDeepLink(url, target).catch(() => {
+    console.debug("[DEEPLINK] navigation failed");
+  });
+  return target;
+}
+
+// No window yet: keep the link for its profile's first load.
+function holdLinkForFirstLoad(args) {
+  if (!linkOwnerId()) return;
+  const url = resolveAllowedLink(args);
+  if (url) launchLinkHold.offer(url, linkOwnerId());
+}
+
 exports.onAppSecondInstance = function onAppSecondInstance(event, args) {
   console.debug("second-instance started");
+  // First, so a link in the same argv resolves to the requested profile. Not
+  // subject to the link cooldown below.
+  const profileRequest = selectRequestedProfile(args, {
+    enabled: Boolean(config?.multiAccount?.enabled),
+    profilesManager: profilesManagerRef,
+  });
   if (window && !window.isDestroyed()) {
     event.preventDefault();
-    const url = processArgs(args);
-    let target = null;
-    if (url && allowFurtherRequests) {
-      allowFurtherRequests = false;
-      setTimeout(() => {
-        allowFurtherRequests = true;
-      }, 5000);
-      // `loadURL` rejects with ERR_ABORTED whenever Teams redirects the
-      // navigation it started, and the main process exits on
-      // unhandledRejection. The error is dropped rather than logged because it
-      // carries the deep link, and with it the recipient or meeting.
-      // Resolved here, once, and handed down: the link stays on this surface
-      // even if the user switches profile while it waits.
-      // Startup gap: the active profile's view is not ready, so the link is
-      // held for its first load instead of landing on the root window.
-      if (!launchLinkHold.offer(url)) {
-        target = resolveDeepLinkTarget();
-        openDeepLink(url, target).catch(() => {
-          console.debug("[DEEPLINK] navigation failed");
-        });
-      }
-    }
+    // A rejected --profile-id takes its link with it: no load and no cooldown,
+    // and a link already held stays held.
+    const url = profileRequest === "rejected" ? null : processArgs(args);
+    let target = openSecondInstanceLink(url);
 
     restoreWindow();
     // restoreWindow focuses the root window; a profile's view needs the
     // keyboard focus itself or typing after the link lands goes nowhere.
+    // A requested profile's view needs it with or without a link.
+    if (profileRequest === "selected") target ??= resolveDeepLinkTarget();
     if (target && target !== window.webContents && !target.isDestroyed()) {
       target.focus();
     }
+  } else if (profileRequest !== "rejected") {
+    holdLinkForFirstLoad(args);
   }
 };
 
@@ -1125,12 +1160,16 @@ function restoreWindow() {
  * @returns {string|null} Processed URL to navigate to, or null if no valid URL found
  */
 function processArgs(args) {
-  const url = resolveLaunchUrl(args, config);
-  // The app loads this link itself, which no navigation event announces, so
-  // the navigation lock is asked here (navigationGuard.js, allowsLoad).
-  if (!url || !navigationGuard.allowsLoad(url)) return null;
-  window.show();
+  const url = resolveAllowedLink(args);
+  if (url) window.show();
   return url;
+}
+
+// The app loads this link itself, which no navigation event announces, so the
+// navigation lock is asked here (navigationGuard.js, allowsLoad).
+function resolveAllowedLink(args) {
+  const url = resolveLaunchUrl(args, config);
+  return url && navigationGuard.allowsLoad(url) ? url : null;
 }
 
 // Microsoft telemetry / beacon hosts that are not required for Teams to

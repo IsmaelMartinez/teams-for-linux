@@ -13,7 +13,7 @@ Manages the primary BrowserWindow that hosts the Teams web interface.
 - **[mediaReports.js](mediaReports.js)**: Which window has the camera on or is sharing, so that what the secondary window had on ends when its page closes, crashes or reloads
 - **[secondaryWindow.js](secondaryWindow.js)**: The opt-in second Teams window on the same session (`secondaryWindow.enabled`, [ADR-032](../../docs-site/docs/development/adr/032-secondary-window-for-calls.md)): lifecycle and which links open in it. `bindTeamsWindow` in `index.js` attaches the handlers both windows share
 - **[callRegistry.js](callRegistry.js)**: Which renderers are in a call (a set of webContents ids; "a call is active" means non-empty)
-- **[launchLinkHold.js](launchLinkHold.js)**: Holds a link that arrives before the active profile's view is ready, for that view's first load
+- **[launchLinkHold.js](launchLinkHold.js)**: Holds the one link that arrives during startup, with its profile's id, for that profile's first load
 - **[deferredDeepLink.js](deferredDeepLink.js)**: The one-slot holder for a link waiting out a call
 - **[msalCookiePersistence.js](msalCookiePersistence.js)**: Promotes the `msal.cache.encryption` session cookie to a persistent one so sign-in survives restarts. Installed once per session on the root window and on every multi-account profile view (#3183)
 - **[hiddenAuthWindow.js](hiddenAuthWindow.js)**: The hidden child window that carries the silent token refresh requests Teams makes from about:blank popups. Closes on first paint, a main-frame load failure, a rejected load or a 30 second timeout, cancels any download it starts, and logs only error codes, never the URL
@@ -92,21 +92,31 @@ launch link at cold start.
   (`setDeepLinkActivator`, the notification-click activator; a no-op for the
   already-active profile) and focuses it right before the fallback load or the
   compose focus.
-- Cold start and startup: while multi-account is on, the stored active profile
-  lives in a view and that view is not wired up yet, an https link (the launch
-  argument, or a second instance during startup) is held by `launchLinkHold`
-  rather than sent to the root window, and handed to
-  `ProfileViewManager.setLaunchUrl` as that view's first load. That load goes
+- Cold start and startup: with multi-account on, a link (the launch argument,
+  or a second instance during startup) belongs to the profile selected for the
+  argv it came from. While that profile's surface is not ready, `launchLinkHold`
+  keeps it, one at most, with the profile's id: a newer link replaces it, a
+  later `--profile-id` without a link changes only the visible profile, and a
+  removed profile's link is dropped. Profile 0's becomes the root window's
+  first load. Another profile's https link is handed to
+  `ProfileViewManager.setLaunchUrl` as that view's first load, even if the view
+  is in the background by then. That load goes
   through a per-view `ConnectionManager` (the root window's mechanism: waits for
   the network, treats the launcher's `ERR_ABORTED` redirect as success, retries
   a real failure on resume or `did-fail-load`, stopped when the view is
   destroyed, and dropped if a newer link opened in the view while it waited for the network: `noteDeepLink` bumps a per-view counter that the manager's `isStale` hook checks before loading); an ordinary profile start page is loaded once, without retry. The root window
   (Profile 0, hidden behind the view) starts on its usual page. With the flag
-  off, or Profile 0 active, nothing is held. If the views cannot be built (no
+  off, nothing is held. If the views cannot be built (no
   main window), `releaseStartupHold` stops the hold so later links reach the
   root window.
 - After a second-instance link the target's webContents is focused as well as
   the window, so typing after the link lands in the active profile.
+- `--profile-id=<uuid>` (`profilesManager/profileIdArg.js`) switches profile
+  before the link in the same argv is resolved: in `app/index.js` for a cold
+  start, in `onAppSecondInstance` for a running app, outside the 5 s link
+  cooldown. If multi-account is on and the flag names no profile, the link in
+  that argv is dropped, at cold start and later, without starting the cooldown
+  or disturbing a held link.
 
 ## Auth Recovery
 

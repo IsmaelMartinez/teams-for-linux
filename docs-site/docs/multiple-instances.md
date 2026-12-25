@@ -28,12 +28,45 @@ With the flag on, a **Profiles** menu appears in the application menu:
 - **Add profile…** — create a new account profile (name, optional custom URL, optional avatar initials and color).
 - **Switch to** — jump between profiles; each runs in its own isolated session (`persist:teams-profile-{uuid}`), so cookies, tokens, and storage never cross tenants.
 - **Manage profiles…** — rename or remove existing profiles, and turn each profile's **Notifications** and **Sound** on or off. A profile with notifications off still counts its unread in the tray badge and the switcher.
+- **Next profile** / **Previous profile** (`Ctrl+Alt+PageDown` / `Ctrl+Alt+PageUp`) — step through all profiles, pinned or not, in list order, wrapping at the ends. Disabled with fewer than two profiles.
 
 On first launch after enabling the flag, your existing session is migrated into a default **"My account"** profile, so you stay logged in with no re-authentication.
 
 :::note
-This feature is under active development. The tray badge and dock count aggregate across profiles (total unread, tooltip lists the top profiles), and a red dot on the switcher pill marks unread in another profile, with per-profile counts in its dropdown. With in-app sign-in recovery (`auth.reauthRecovery.enabled`), a blue dot on the pill and a **Sign-in needed** badge on its row mark a profile that landed on the sign-in page (including hosts in `auth.webLogin.extraHosts`, for tenants whose sign-in goes straight to their own provider). Clicking a notification switches to the profile it came from. Links opened from outside the app (an `msteams:` link, a browser redirector extension, a link given to a second launch) and **Join Meeting** (`Ctrl+J` or the tray) open in the profile you are currently using, not in Profile 0; the same goes for a link the app is launched with. **Return to Teams** switches back to the profile that joined (or, if that profile was removed, reloads the Teams home page in the active one). With in-app sign-in recovery (`auth.reauthRecovery.enabled`), a profile whose session expires is cleared and reloaded on its own; the other profiles, and any call in them, are left alone, and the mid-call prompt names the profile that needs you to sign in again. Expired sign-in cookies are cleaned for every profile at startup and after the computer wakes from sleep. A link a profile opens in a new window goes to your default browser, as in Profile 0, unless it is a Microsoft sign-in page or a site you trust in `urlHandling.navigationLock.extraOrigins` (add a third-party sign-in provider there if its sign-in window ends up in the browser, or if a **Navigation blocked** dialog names it). A window that opened on a link also cannot move on to a site you do not trust. Switch via the **bottom-left avatar pill**, the **Profiles** menu, or — after pinning a profile in **Manage profiles…** — the `Ctrl+Alt+1…5` keyboard shortcuts (up to 5 pinned profiles, slotted in list order; active while the app is focused; Linux/Windows). The switcher is mutually exclusive with Intune SSO (`auth.intune.enabled`) — see [Configuration](configuration.md#multi-account-profile-switcher-experimental). For the full design and roadmap, see [ADR-020](development/adr/020-multi-account-profile-switcher).
+This feature is under active development. The tray badge and dock count aggregate across profiles (total unread, tooltip lists the top profiles), and a red dot on the switcher pill marks unread in another profile, with per-profile counts in its dropdown. With in-app sign-in recovery (`auth.reauthRecovery.enabled`), a blue dot on the pill and a **Sign-in needed** badge on its row mark a profile that landed on the sign-in page (including hosts in `auth.webLogin.extraHosts`, for tenants whose sign-in goes straight to their own provider). Clicking a notification switches to the profile it came from. Links opened from outside the app (an `msteams:` link, a browser redirector extension, a link given to a second launch) and **Join Meeting** (`Ctrl+J` or the tray) open in the profile you are currently using, not in Profile 0; the same goes for a link the app is launched with. **Return to Teams** switches back to the profile that joined (or, if that profile was removed, reloads the Teams home page in the active one). With in-app sign-in recovery (`auth.reauthRecovery.enabled`), a profile whose session expires is cleared and reloaded on its own; the other profiles, and any call in them, are left alone, and the mid-call prompt names the profile that needs you to sign in again. Expired sign-in cookies are cleaned for every profile at startup and after the computer wakes from sleep. A link a profile opens in a new window goes to your default browser, as in Profile 0, unless it is a Microsoft sign-in page or a site you trust in `urlHandling.navigationLock.extraOrigins` (add a third-party sign-in provider there if its sign-in window ends up in the browser, or if a **Navigation blocked** dialog names it). A window that opened on a link also cannot move on to a site you do not trust. Switch via the **bottom-left avatar pill**, the **Profiles** menu, or — after pinning a profile in **Manage profiles…** — the `Ctrl+Alt+1…5` keyboard shortcuts (up to 5 pinned profiles, slotted in list order; active while the app is focused; Linux/Windows). The cycle chords work under the same conditions; on macOS use the menu items or the pill. The switcher is mutually exclusive with Intune SSO (`auth.intune.enabled`) — see [Configuration](configuration.md#multi-account-profile-switcher-experimental). For the full design and roadmap, see [ADR-020](development/adr/020-multi-account-profile-switcher).
 :::
+
+### Open a Given Profile (`--profile-id`)
+
+`--profile-id=<id>` opens the app on that profile. If the app is already running, it switches to the profile and brings the window forward. A Teams link on the same command line opens in that profile.
+
+The id is stored with the profile in `settings.json`, in the app's config directory. With `jq`:
+
+```bash
+jq -r '.app.profiles.list[] | "\(.id)  \(.name)"' ~/.config/teams-for-linux/settings.json
+```
+
+For Snap and Flatpak, use the config directory listed in [Troubleshooting](troubleshooting.md). Without `jq`, open the file and look for `"id"` next to each `"name"` under `app.profiles.list`.
+
+A launcher for one profile:
+
+```ini
+[Desktop Entry]
+Name=Teams (Acme)
+Exec=teams-for-linux --profile-id=0f8fad5b-d9cb-469f-a165-70867728950e %U
+Icon=teams-for-linux
+Terminal=false
+Type=Application
+Categories=Network;InstantMessaging;
+StartupWMClass=teams-for-linux
+```
+
+- Write it with `=`. The space-separated form (`--profile-id <id>`) is ignored.
+- It is a command-line flag only, not a `config.json` option. If given twice, the last one counts.
+- An id that matches no profile (including a malformed one or the space-separated form) does not switch profile, and a link on the same command line is not opened, so it cannot open under another account. It is noted once in the log, and never creates a profile. Removing and re-adding a profile gives it a new id, so update its launchers.
+- With `multiAccount.enabled` off the flag is ignored, noted once in the log, and a link opens as usual.
+- An app started with `--profile-id` returns to that profile when it restarts itself (for example after a config file change), because it restarts with the same arguments.
+- All launchers share one running app, so they also share its window, tray icon and window class. For separate windows, use separate instances instead.
 
 ## Separate Isolated Instances (Command Line)
 

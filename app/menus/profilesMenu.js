@@ -10,6 +10,32 @@
 // Manage is also disabled in that empty state — there is nothing to
 // manage yet.
 
+// Switches to the neighbour of the active profile in list order, wrapping at
+// both ends. Read at click time: the profile may have changed since the menu
+// was built.
+function cycleProfile(menus, step) {
+  const profiles = menus.profilesManager.list();
+  if (profiles.length < 2) return;
+  const activeId = menus.profilesManager.getActive()?.id;
+  const current = profiles.findIndex((p) => p.id === activeId);
+  const next = (current + step + profiles.length) % profiles.length;
+  menus.switchProfile(profiles[next].id);
+}
+
+// Ctrl+Alt+PageUp/PageDown: Linux desktops take Ctrl+Alt+Tab and the arrows,
+// and brackets collide with AltGr. Left off on macOS, which has no per-window
+// menu for the chord to fire from, while its tray menu would still show it.
+function cycleItem(menus, label, key, step, enabled) {
+  return {
+    label,
+    enabled,
+    ...(process.platform === "darwin"
+      ? {}
+      : { accelerator: `CommandOrControl+Alt+${key}` }),
+    click: () => cycleProfile(menus, step),
+  };
+}
+
 function buildProfilesMenu(menus) {
   const pm = menus.profilesManager;
   if (!pm) return null;
@@ -61,6 +87,8 @@ function buildProfilesMenu(menus) {
                 };
               }),
       },
+      cycleItem(menus, "Next profile", "PageDown", 1, list.length > 1),
+      cycleItem(menus, "Previous profile", "PageUp", -1, list.length > 1),
     ],
   };
 }

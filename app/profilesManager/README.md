@@ -102,3 +102,15 @@ surface and do not require allowlisting.
 - `app/login/index.js` (landed in Phase 1b) — migrates the login
   retry-state from a module-level boolean to a per-`webContents` `WeakMap`
   so a switch mid-401 does not look like a retry on the previous profile.
+
+## `--profile-id`
+
+`profileIdArg.js` parses `--profile-id=<uuid>` from argv and makes that profile
+active. It only ever calls `switch`, and logs one line without the value when it
+cannot. It returns `"selected"`, `"rejected"` (multi-account on, no such
+profile: the caller drops the link in the same argv) or `"none"` (no flag, or
+multi-account off).
+Only the `=` form works, because Chromium reorders the argv that a second launch
+hands to the running app. The flag is deliberately absent from
+`config/options.js`, so it cannot become a `config.json` setting; yargs accepts
+undeclared options silently, and `toRendererConfig` copies declared keys only.
