@@ -527,6 +527,7 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "dockIconRenderer", path: "./tools/dockIconRenderer", mainOnly: true, ipc: true },
       { name: "preventDeviceSwitching", path: "./tools/preventDeviceSwitching", mainOnly: false, ipc: false },
       { name: "documentPictureInPicture", path: "./tools/documentPictureInPicture", mainOnly: false, ipc: true },
+      // After documentPictureInPicture, whose requestWindow it wraps.
       { name: "meetingPopout", path: "./tools/meetingPopout", mainOnly: false, ipc: false },
       // Must stay last: it wraps getUserMedia around the other media tools so
       // its retry re-enters their constraint patches.

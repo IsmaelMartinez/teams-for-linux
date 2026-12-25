@@ -142,21 +142,25 @@ Replaces `window.documentPictureInPicture` so the Teams web Call Monitor ([MC146
 **Limitations**: user activation from a click in the popup does not reach the main window, as it does with native PiP, so gesture-gated APIs called from popup buttons (clipboard writes, fullscreen) may be refused. Chrome opens PiP automatically on tab switch through the `enterpictureinpicture` media session action, and Electron has no equivalent trigger. Wayland compositors may not honour always-on-top.
 
 #### [meetingPopout.js](meetingPopout.js) & [teamsWindowing.js](teamsWindowing.js)
-Opens the content shared in a meeting in a window of its own. Teams' web app contains the desktop app's code for this, switched off. The tool switches on Teams' own "Pop out" button; Teams opens and fills the window itself, and the call keeps running in the page it was joined in. The main process ([../../mainAppWindow/meetingPopout.js](../../mainAppWindow/meetingPopout.js)) lets the window through by a frame name prefix it picks at random each launch.
+Opens meetings, and the content shared in them, in windows of their own. Teams' web app contains the desktop app's code for this, switched off. The tool switches on Teams' own "Pop out" button for shared content and adds a "Meeting" button for the whole meeting, left of it. Teams opens and fills the windows itself, and the call keeps running in the main window's page. The main process ([../../mainAppWindow/meetingPopout.js](../../mainAppWindow/meetingPopout.js)) lets these windows through by a frame name prefix it picks at random each launch.
 
-**Configuration**: `media.meetingPopout.sharedContent` (default `false`)
-**Limitations**: the window belongs to the page with the call, so it closes when that is reloaded. Teams shows its own title bar and notices in it.
+**Configuration**: `media.meetingPopout.meeting` and `media.meetingPopout.sharedContent` (both default `false`)
+**Limitations**: the "Meeting" button is not translated. All windows belong to one page, so they close with it when it is reloaded. Teams shows its own title bar and notices in every window.
 
 ##### Teams internals used by the meeting pop-out
 
-All of them are in `teamsWindowing.js`. At start, the tool gives Teams two minutes to have them all. When one is missing or has no effect, it puts Teams' own settings back and logs one line that starts with `[MEETING_POPOUT] Switched off until Teams is reloaded:` and names the cause. For an error thrown inside Teams, that is only the error's type, as its text can contain ids.
+All of them are in `teamsWindowing.js`. At start, the tool gives Teams two minutes to have those the enabled options need. When one is missing or has no effect, it puts Teams' own settings back, removes its button and logs one line that starts with `[MEETING_POPOUT] Switched off until Teams is reloaded:` and names the cause. For an error thrown inside Teams, that is only the error's type, as its text can contain ids.
 
-| Internal | Used for | When it changes |
-|----------|----------|-----------------|
-| `coreSettings.get(category)` | Reading Teams' settings, to check that an override took effect | Off at start: `Teams no longer has: coreSettings.get` |
-| `coreSettings.ruleEngine.providers`, the one named `LocalStorageProvider` | Overriding settings in every window. Teams' own source for this during development; nothing is written to local storage | Off at start: `... coreSettings LocalStorageProvider`, or `Teams ignores the settings` |
-| Setting `calling.enableContentPopout` | Showing Teams' "Pop out" button | Off at start: `... calling.enableContentPopout` |
-| Setting `core.fcmOverlayAllowList` | The views that may open in a new window, here `stagecontent` | Off at start: `... core.fcmOverlayAllowList`. If only the view's name changed, "Pop out" opens no window and nothing is logged |
+| Internal | Needed by | Used for | When it changes |
+|----------|-----------|----------|-----------------|
+| `coreSettings.get(category)` | both | Reading Teams' settings, to check that an override took effect | Off at start: `Teams no longer has: coreSettings.get` |
+| `coreSettings.ruleEngine.providers`, the one named `LocalStorageProvider` | both | Overriding settings in every window. Teams' own source for this during development; nothing is written to local storage | Off at start: `... coreSettings LocalStorageProvider`, or `Teams ignores the settings` |
+| Setting `calling.enableContentPopout` | content | Showing Teams' "Pop out" button | Off at start: `... calling.enableContentPopout` |
+| Setting `core.fcmOverlayAllowList` | both | The views that may open in a new window: `stagecontent` for shared content, `calls` for the meeting, the latter only while popping out | Off at start: `... core.fcmOverlayAllowList`. If only a view's name changed: `Teams opened no window` |
+| `activeWindowsService.getActiveWindow` / `setActiveWindow` | meeting | Which call the main window shows, and returning it to the view before (`windowHistory`) | Off at start, or on click: `Teams does not say which call is shown`. Without a view before, a click only logs `Not popping out: ...` |
+| `entityCommanding.call.callById`, from the React component around the "More" button | meeting | Showing the call in a new window (`new`) or in the main one (`flush`) | Off when joining a meeting: `... entityCommanding.call.callById` |
+| `#hangup-button` | meeting | Knowing that a window shows the call | No "Meeting" button, nothing logged |
+| `#callingButtons-showMoreBtn`, `#popout-content-button`, `[data-overflow-item]` | meeting | Placing the "Meeting" button and copying its look | No "Meeting" button: `"More" not found in the meeting toolbar` |
 
 To look at them, open the DevTools console in the main window and start from:
 
@@ -164,15 +168,20 @@ To look at them, open the DevTools console in the main window and start from:
 const core = teamsForLinuxReactHandler._getTeams2CoreServices();
 core.coreSettings.get("calling").enableContentPopout; // true while the tool is on
 core.coreSettings.get("core").fcmOverlayAllowList;
+core.activeWindowsService.getActiveWindow("main").activeEntities.mainEntity.type; // "calls" in a meeting
 ```
 
 The unit tests fake Teams, so check changes in a real meeting, with a second participant who shares content:
 
-1. "Pop out" opens the shared content in its own window, and the meeting window shows the people.
-2. The content window stays open and keeps playing when the main window switches to a chat or the calendar.
-3. F11 makes the content window fullscreen.
-4. Closing the content window puts the content back into the meeting.
-5. When the sharing ends, the content window says so and closes on "Dismiss".
+1. "Meeting" opens the meeting in its own window and the main window shows the view before.
+2. "Pop out", there or in the main window, opens the shared content in its own window, and the meeting window shows the people.
+3. The content window stays open and keeps playing when the main window switches to a chat or the calendar.
+4. F11 makes both windows fullscreen.
+5. Closing the content window puts the content back into the meeting.
+6. When the sharing ends, the content window says so and closes on "Dismiss".
+7. Closing the meeting window returns the meeting to the main window. If Teams ignores that, the tool tries three times, then shows a notification.
+8. Leaving from the meeting window closes it, and the main window stays where it is.
+9. A Teams link clicked in either window opens in the main window and brings it forward, also when it was minimised.
 
 ### UI & Display
 

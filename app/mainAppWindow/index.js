@@ -1313,22 +1313,29 @@ function onBeforeSendHeadersHandler(detail, callback) {
 // the main window goes to the secondary one when it takes it.
 function openTeamsLink(url, opener, fromPopout) {
   if (!config.urlHandling.openMeetupJoinInApp || !navigationGuard.allowsLoad(url)) return;
-  if (opener !== window) {
+  if (opener === window && secondaryWindow?.openMeeting(url)) return;
+  if (fromPopout) {
+    openLinkFromPopout(url, opener.webContents);
+  } else if (opener === window) {
+    loadInWindow(url);
+  } else if (secondaryWindow.windowInCall) {
     // A full load would end the call there: route in the page, or wait for its end.
-    if (secondaryWindow.windowInCall) {
-      openDeepLink(url, opener.webContents).catch(() => console.debug("[SECONDARY_WINDOW] Link not opened"));
-    } else {
-      secondaryWindow.navigate(url);
-    }
-  } else if (!secondaryWindow?.openMeeting(url)) {
-    if (fromPopout) openLinkFromPopout(url, opener.webContents);
-    else loadInWindow(url);
+    openDeepLink(url, opener.webContents).catch(() => console.debug("[SECONDARY_WINDOW] Link not opened"));
+  } else {
+    secondaryWindow.navigate(url);
   }
 }
 
 // A meeting pop-out belongs to the page running the call, which a load could end.
+// That page's window may be minimised or hidden, so it is brought forward.
 function openLinkFromPopout(url, callPage) {
   openDeepLink(url, callPage).catch(() => console.debug("[MEETING_POPOUT] Link not opened"));
+  if (secondaryWindow?.owns(callPage)) {
+    secondaryWindow.open();
+    return;
+  }
+  restoreWindow();
+  if (callPage !== window.webContents) callPage.focus();
 }
 
 function getWindowIcon() {
