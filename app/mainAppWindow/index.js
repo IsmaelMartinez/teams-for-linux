@@ -61,6 +61,7 @@ const {
   lockDocumentPictureInPictureWindow,
 } = require("./documentPictureInPicture");
 const {
+  isMeetingPopout,
   isMeetingPopoutRequest,
   meetingPopoutResponse,
   setUpMeetingPopout,
@@ -116,6 +117,9 @@ function setupScreenSharing(selectedSource) {
 // the default browser instead of sharing the profile's session.
 function bindWindowOpenHandler(targetWebContents, loadTargetWebContents, activate) {
   installProfileWindowOpenHandler(targetWebContents, {
+    ...(isMeetingPopout(targetWebContents) && {
+      openLink: (url) => openLinkFromPopout(url, loadTargetWebContents),
+    }),
     config,
     loadTargetWebContents,
     activate,
@@ -1307,7 +1311,7 @@ function onBeforeSendHeadersHandler(detail, callback) {
 
 // A Teams link clicked in `opener` opens there, except that a meeting link from
 // the main window goes to the secondary one when it takes it.
-function openTeamsLink(url, opener) {
+function openTeamsLink(url, opener, fromPopout) {
   if (!config.urlHandling.openMeetupJoinInApp || !navigationGuard.allowsLoad(url)) return;
   if (opener !== window) {
     // A full load would end the call there: route in the page, or wait for its end.
@@ -1317,16 +1321,23 @@ function openTeamsLink(url, opener) {
       secondaryWindow.navigate(url);
     }
   } else if (!secondaryWindow?.openMeeting(url)) {
-    loadInWindow(url);
+    if (fromPopout) openLinkFromPopout(url, opener.webContents);
+    else loadInWindow(url);
   }
 }
 
-// `opener` is the window whose page asked: the main one or the secondary one.
+// A meeting pop-out belongs to the page running the call, which a load could end.
+function openLinkFromPopout(url, callPage) {
+  openDeepLink(url, callPage).catch(() => console.debug("[MEETING_POPOUT] Link not opened"));
+}
+
 function getWindowIcon() {
   return iconChooser && TrayIconChooser.windowImage(iconChooser.getFile());
 }
 
-function onNewWindow(details, opener) {
+// `opener` is the window whose page asked: the main one or the secondary one,
+// also for a link in one of its meeting pop-outs.
+function onNewWindow(details, opener, fromPopout = false) {
   // Must precede the about:blank handling below (auth breadcrumb and deny):
   // the Document PiP replacement opens an about:blank popup that Teams renders
   // its call controls into.
@@ -1355,7 +1366,7 @@ function onNewWindow(details, opener) {
   }
 
   if (new RegExp(config.urlHandling.meetupJoinRegEx).test(details.url)) {
-    openTeamsLink(details.url, opener);
+    openTeamsLink(details.url, opener, fromPopout);
     return { action: "deny" };
   } else if (
     details.url === "about:blank" ||
@@ -1453,7 +1464,7 @@ function guardChildWindows(webContents, teamsWindow) {
       lockDocumentPictureInPictureWindow(child.webContents);
     } else if (isMeetingPopoutRequest(details, config)) {
       setUpMeetingPopout(child.webContents, webContents);
-      child.webContents.setWindowOpenHandler((request) => onNewWindow(request, teamsWindow));
+      child.webContents.setWindowOpenHandler((request) => onNewWindow(request, teamsWindow, true));
       // With that policy it can open the same windows.
       guardChildWindows(child.webContents, teamsWindow);
     } else if (isInAppSignInUrl(details.url)) {

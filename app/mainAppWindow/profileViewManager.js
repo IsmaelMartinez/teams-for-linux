@@ -869,7 +869,11 @@ class ProfileViewManager {
       lockInAppSignInWindow(webContents);
       return;
     }
-    this.#bindWindowOpenHandler(webContents, owner.loadTarget, owner.activate);
+    // The root window's meeting pop-outs keep the policy it gave them
+    // (mainAppWindow/index.js).
+    if (!owner.root || !isMeetingPopoutRequest(details, this.#config)) {
+      this.#bindWindowOpenHandler(webContents, owner.loadTarget, owner.activate);
+    }
     this.#watchDescendants(webContents, owner);
   }
 

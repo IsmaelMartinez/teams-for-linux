@@ -509,8 +509,9 @@ describe('ProfileViewManager sender attribution wiring', () => {
   it('keeps a meeting pop-out on about:blank, with the profile policy for its links', () => {
     const { MEETING_POPOUT_FRAME_PREFIX } = require('../../app/mainAppWindow/meetingPopout');
     const bound = [];
+    const win = fakeWindow();
     const pvm = new ProfileViewManager(
-      fakeWindow(),
+      win,
       fakeProfilesManager([LEGACY, PROFILE_A]),
       { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {}, media: { meetingPopout: { sharedContent: true } } },
       () => {},
@@ -528,6 +529,15 @@ describe('ProfileViewManager sender attribution wiring', () => {
     assert.strictEqual(popout.webContents._on['will-navigate'].length, 1);
     assert.ok(bound.includes(popout.webContents));
     assert.deepStrictEqual(throttling, [false]);
+
+    // The root window's keeps the policy that window gave it.
+    const rootPopout = { webContents: new FakeWebContents() };
+    win.webContents.emit('did-create-window', rootPopout, {
+      url: 'about:blank?minWidth=1',
+      frameName: `${MEETING_POPOUT_FRAME_PREFIX}y`,
+    });
+    assert.ok(!bound.includes(rootPopout.webContents));
+    assert.strictEqual(pvm.resolveProfileId(rootPopout.webContents), 'profile-0');
   });
 
   it('a deep link loaded from a background profile activates that profile', () => {

@@ -117,7 +117,9 @@ function createProfileWindowOpenHandler({
  *           interceptAuthPopup?: (url: string) => boolean,
  *           isTrustedLink?: (url: string) => boolean,
  *           openExternally?: (url: string) => void,
- *           onBlocked?: (origin: string) => void }} deps
+ *           onBlocked?: (origin: string) => void,
+ *           openLink?: (url: string) => void }} deps - `openLink` replaces the
+ *   navigation for a window that belongs to a call, which that could end
  */
 // Fire-and-forget navigation into the originating profile view. The SPA
 // taking over the route rejects the load with ERR_ABORTED in normal use
@@ -187,6 +189,8 @@ function installProfileWindowOpenHandler(
     isTrustedLink,
     openExternally,
     onBlocked,
+    openLink = (url) =>
+      navigateDeepLink(loadTargetWebContents, url, config.platform?.chromeUserAgent),
   }
 ) {
   targetWebContents.setWindowOpenHandler(
@@ -202,7 +206,7 @@ function installProfileWindowOpenHandler(
         if (!allowsLoad(url)) return;
         // Deliberately not awaited: the window-open handler is synchronous,
         // and activation must not depend on the navigation resolving.
-        navigateDeepLink(loadTargetWebContents, url, config.platform?.chromeUserAgent);
+        openLink(url);
         activate?.();
       },
     })
