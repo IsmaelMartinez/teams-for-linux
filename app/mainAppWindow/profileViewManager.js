@@ -12,6 +12,7 @@ const {
   isDocumentPictureInPictureRequest,
   lockDocumentPictureInPictureWindow,
 } = require("./documentPictureInPicture");
+const { isMeetingPopoutRequest, setUpMeetingPopout } = require("./meetingPopout");
 const {
   isInAppSignInUrl,
   lockInAppSignInWindow,
@@ -817,9 +818,13 @@ class ProfileViewManager {
   // view or { root: true } for the root window (Profile 0, whose id is
   // mutable so descendants resolve through the map's root profile id).
   #watchDescendants(webContents, owner) {
-    webContents.on("did-create-window", (child, details) =>
-      this.#trackDescendant(child?.webContents, owner, details)
-    );
+    webContents.on("did-create-window", (child, details) => {
+      // The root window sets up its own (mainAppWindow/index.js).
+      if (!owner.root && isMeetingPopoutRequest(details, this.#config)) {
+        setUpMeetingPopout(child.webContents, webContents);
+      }
+      this.#trackDescendant(child?.webContents, owner, details);
+    });
     webContents.on("did-attach-webview", (_event, guest) =>
       this.#trackDescendant(guest, owner)
     );
@@ -864,7 +869,11 @@ class ProfileViewManager {
       lockInAppSignInWindow(webContents);
       return;
     }
-    this.#bindWindowOpenHandler(webContents, owner.loadTarget, owner.activate);
+    // The root window's meeting pop-outs keep the policy it gave them
+    // (mainAppWindow/index.js).
+    if (!owner.root || !isMeetingPopoutRequest(details, this.#config)) {
+      this.#bindWindowOpenHandler(webContents, owner.loadTarget, owner.activate);
+    }
     this.#watchDescendants(webContents, owner);
   }
 

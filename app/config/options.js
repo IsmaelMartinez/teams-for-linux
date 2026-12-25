@@ -518,6 +518,7 @@ module.exports = {
           macPerformanceMode: true,
           preventDeviceSwitching: false,
           documentPictureInPicture: true,
+          meetingPopout: { sharedContent: false },
           audioDeviceRecovery: { enabled: false },
         },
         describe:
@@ -611,6 +612,11 @@ module.exports = {
             type: "boolean",
             describe:
               "On Linux, keep audio working when devices appear or disappear while Teams is running, which Bluetooth headsets do every time PipeWire/PulseAudio switches them between the music (A2DP) and call (HFP) profiles. Checks the device list during calls and while the window has focus, and notifies Teams of changes (Chromium never does this on Linux for Bluetooth devices), waits a moment for a selected microphone or speaker that is missing mid-switch, and uses the system default if it does not come back. Off by default.",
+          },
+          "meetingPopout.sharedContent": {
+            type: "boolean",
+            describe:
+              "Show Teams' own \"Pop out\" button, which opens the content shared in a meeting in a window of its own. Relies on undocumented parts of Teams and switches itself off when they change. Off by default.",
           },
           // preventDeviceSwitching and documentPictureInPicture are documented
           // in the option's `describe` above; see the note in the

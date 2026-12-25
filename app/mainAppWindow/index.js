@@ -60,6 +60,12 @@ const {
   registerBackToCall,
   lockDocumentPictureInPictureWindow,
 } = require("./documentPictureInPicture");
+const {
+  isMeetingPopout,
+  isMeetingPopoutRequest,
+  meetingPopoutResponse,
+  setUpMeetingPopout,
+} = require("./meetingPopout");
 
 const DEFAULT_SCREEN_SHARING_THUMBNAIL_CONFIG = {
   enabled: true,
@@ -111,6 +117,9 @@ function setupScreenSharing(selectedSource) {
 // the default browser instead of sharing the profile's session.
 function bindWindowOpenHandler(targetWebContents, loadTargetWebContents, activate) {
   installProfileWindowOpenHandler(targetWebContents, {
+    ...(isMeetingPopout(targetWebContents) && {
+      openLink: (url) => openLinkFromPopout(url, loadTargetWebContents),
+    }),
     config,
     loadTargetWebContents,
     activate,
@@ -1302,7 +1311,7 @@ function onBeforeSendHeadersHandler(detail, callback) {
 
 // A Teams link clicked in `opener` opens there, except that a meeting link from
 // the main window goes to the secondary one when it takes it.
-function openTeamsLink(url, opener) {
+function openTeamsLink(url, opener, fromPopout) {
   if (!config.urlHandling.openMeetupJoinInApp || !navigationGuard.allowsLoad(url)) return;
   if (opener !== window) {
     // A full load would end the call there: route in the page, or wait for its end.
@@ -1312,17 +1321,31 @@ function openTeamsLink(url, opener) {
       secondaryWindow.navigate(url);
     }
   } else if (!secondaryWindow?.openMeeting(url)) {
-    loadInWindow(url);
+    if (fromPopout) openLinkFromPopout(url, opener.webContents);
+    else loadInWindow(url);
   }
 }
 
-// `opener` is the window whose page asked: the main one or the secondary one.
-function onNewWindow(details, opener) {
+// A meeting pop-out belongs to the page running the call, which a load could end.
+function openLinkFromPopout(url, callPage) {
+  openDeepLink(url, callPage).catch(() => console.debug("[MEETING_POPOUT] Link not opened"));
+}
+
+function getWindowIcon() {
+  return iconChooser && TrayIconChooser.windowImage(iconChooser.getFile());
+}
+
+// `opener` is the window whose page asked: the main one or the secondary one,
+// also for a link in one of its meeting pop-outs.
+function onNewWindow(details, opener, fromPopout = false) {
   // Must precede the about:blank handling below (auth breadcrumb and deny):
   // the Document PiP replacement opens an about:blank popup that Teams renders
   // its call controls into.
   if (isDocumentPictureInPictureRequest(details, config)) {
     return documentPictureInPictureWindows.windowOpenResponse(details);
+  }
+  if (isMeetingPopoutRequest(details, config)) {
+    return meetingPopoutResponse(getWindowIcon());
   }
 
   // Breadcrumb for diagnosing which shape of popup the "sign in again"
@@ -1343,7 +1366,7 @@ function onNewWindow(details, opener) {
   }
 
   if (new RegExp(config.urlHandling.meetupJoinRegEx).test(details.url)) {
-    openTeamsLink(details.url, opener);
+    openTeamsLink(details.url, opener, fromPopout);
     return { action: "deny" };
   } else if (
     details.url === "about:blank" ||
@@ -1432,21 +1455,31 @@ function onWindowClosed() {
   app.quit();
 }
 
+// Keeps the unsandboxed PiP window and meeting pop-outs on about:blank
+// (documentPictureInPicture.js, meetingPopout.js) and in-app sign-in popups on
+// their sign-in hosts (openerWebPreferences.js).
+function guardChildWindows(webContents, teamsWindow) {
+  webContents.on("did-create-window", (child, details) => {
+    if (isDocumentPictureInPictureRequest(details, config)) {
+      lockDocumentPictureInPictureWindow(child.webContents);
+    } else if (isMeetingPopoutRequest(details, config)) {
+      setUpMeetingPopout(child.webContents, webContents);
+      child.webContents.setWindowOpenHandler((request) => onNewWindow(request, teamsWindow, true));
+      // With that policy it can open the same windows.
+      guardChildWindows(child.webContents, teamsWindow);
+    } else if (isInAppSignInUrl(details.url)) {
+      lockInAppSignInWindow(child.webContents);
+    }
+  });
+}
+
 // What every window showing Teams on the root session needs: the main window
 // and the secondary one. App-wide and per-session handlers are not here.
 function bindTeamsWindow(teamsWindow) {
   const { webContents } = teamsWindow;
   webContents.setWindowOpenHandler((details) => onNewWindow(details, teamsWindow));
   bindNavigationGuard(webContents);
-  // Keep the unsandboxed PiP window on about:blank (documentPictureInPicture.js)
-  // and in-app sign-in popups on their sign-in hosts (openerWebPreferences.js).
-  webContents.on("did-create-window", (child, details) => {
-    if (isDocumentPictureInPictureRequest(details, config)) {
-      lockDocumentPictureInPictureWindow(child.webContents);
-    } else if (isInAppSignInUrl(details.url)) {
-      lockInAppSignInWindow(child.webContents);
-    }
-  });
+  guardChildWindows(webContents, teamsWindow);
   documentPictureInPictureWindows.watchOpener(webContents, config);
   webContents.on("did-finish-load", () => onDidFinishLoad(webContents));
   webContents.on("did-frame-finish-load", onDidFrameFinishLoad);

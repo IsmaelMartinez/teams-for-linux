@@ -2,6 +2,7 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
+const { EventEmitter } = require('node:events');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { isPermissionAllowed, installPermissionHandlers, buildLoopbackOrigins } = require('../../app/security/permissions');
@@ -205,6 +206,24 @@ describe('installPermissionHandlers', () => {
 		};
 	}
 	const page = (url) => ({ getURL: () => url });
+
+	it('lets a meeting pop-out, and no other about:blank window, go fullscreen', (t) => {
+		t.mock.method(console, 'warn', () => {});
+		const { setUpMeetingPopout } = require('../../app/mainAppWindow/meetingPopout');
+		const session = fakeSession();
+		installPermissionHandlers({ app: { url: 'https://teams.cloud.microsoft' } }, { on: () => {} }, session);
+		const contents = () => Object.assign(new EventEmitter(), page('about:blank?minWidth=1'), { setBackgroundThrottling: () => {} });
+		const popout = contents();
+		setUpMeetingPopout(popout, contents());
+		const ask = (webContents, permission) => {
+			let granted;
+			session.request(webContents, permission, (v) => { granted = v; }, { isMainFrame: true, requestingUrl: 'about:blank?minWidth=1' });
+			return granted;
+		};
+		assert.strictEqual(ask(popout, 'fullscreen'), true);
+		assert.strictEqual(ask(popout, 'notifications'), false);
+		assert.strictEqual(ask(contents(), 'fullscreen'), false);
+	});
 
 	it('installs on the default session and on sessions created later', () => {
 		const listeners = {};

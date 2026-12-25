@@ -141,6 +141,39 @@ Replaces `window.documentPictureInPicture` so the Teams web Call Monitor ([MC146
 **Configuration**: `media.documentPictureInPicture` (default `true`; set `false` to fall back to Electron's native, broken API)
 **Limitations**: user activation from a click in the popup does not reach the main window, as it does with native PiP, so gesture-gated APIs called from popup buttons (clipboard writes, fullscreen) may be refused. Chrome opens PiP automatically on tab switch through the `enterpictureinpicture` media session action, and Electron has no equivalent trigger. Wayland compositors may not honour always-on-top.
 
+#### [meetingPopout.js](meetingPopout.js) & [teamsWindowing.js](teamsWindowing.js)
+Opens the content shared in a meeting in a window of its own. Teams' web app contains the desktop app's code for this, switched off. The tool switches on Teams' own "Pop out" button; Teams opens and fills the window itself, and the call keeps running in the page it was joined in. The main process ([../../mainAppWindow/meetingPopout.js](../../mainAppWindow/meetingPopout.js)) lets the window through by a frame name prefix it picks at random each launch.
+
+**Configuration**: `media.meetingPopout.sharedContent` (default `false`)
+**Limitations**: the window belongs to the page with the call, so it closes when that is reloaded. Teams shows its own title bar and notices in it.
+
+##### Teams internals used by the meeting pop-out
+
+All of them are in `teamsWindowing.js`. At start, the tool gives Teams two minutes to have them all. When one is missing or has no effect, it puts Teams' own settings back and logs one line that starts with `[MEETING_POPOUT] Switched off until Teams is reloaded:` and names the cause. For an error thrown inside Teams, that is only the error's type, as its text can contain ids.
+
+| Internal | Used for | When it changes |
+|----------|----------|-----------------|
+| `coreSettings.get(category)` | Reading Teams' settings, to check that an override took effect | Off at start: `Teams no longer has: coreSettings.get` |
+| `coreSettings.ruleEngine.providers`, the one named `LocalStorageProvider` | Overriding settings in every window. Teams' own source for this during development; nothing is written to local storage | Off at start: `... coreSettings LocalStorageProvider`, or `Teams ignores the settings` |
+| Setting `calling.enableContentPopout` | Showing Teams' "Pop out" button | Off at start: `... calling.enableContentPopout` |
+| Setting `core.fcmOverlayAllowList` | The views that may open in a new window, here `stagecontent` | Off at start: `... core.fcmOverlayAllowList`. If only the view's name changed, "Pop out" opens no window and nothing is logged |
+
+To look at them, open the DevTools console in the main window and start from:
+
+```js
+const core = teamsForLinuxReactHandler._getTeams2CoreServices();
+core.coreSettings.get("calling").enableContentPopout; // true while the tool is on
+core.coreSettings.get("core").fcmOverlayAllowList;
+```
+
+The unit tests fake Teams, so check changes in a real meeting, with a second participant who shares content:
+
+1. "Pop out" opens the shared content in its own window, and the meeting window shows the people.
+2. The content window stays open and keeps playing when the main window switches to a chat or the calendar.
+3. F11 makes the content window fullscreen.
+4. Closing the content window puts the content back into the meeting.
+5. When the sharing ends, the content window says so and closes on "Dismiss".
+
 ### UI & Display
 
 #### [theme.js](theme.js)
@@ -251,6 +284,7 @@ Tools use consistent logging patterns with tool-specific prefixes:
 - `[CAMERA_ASPECT_RATIO]` for camera aspect ratio fixes
 - `[TRAY_DIAG]` for tray diagnostics
 - `[TOKEN_CACHE]` for authentication caching
+- `[MEETING_POPOUT]` for the meeting pop-out
 
 ### Error Handling
 Tools implement defensive programming practices since the Teams DOM can change without notice:

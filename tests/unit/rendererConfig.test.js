@@ -19,6 +19,7 @@ describe('toRendererConfig', () => {
 		clientCertPassword: 'cert-secret',
 		ssoBasicAuthPasswordCommand: 'pass show basic',
 		documentPictureInPictureFrameName: 'teams-for-linux-document-pip-x',
+		meetingPopoutFramePrefix: 'teams-for-linux-meeting-x-',
 	});
 
 	it('removes every credential, nested and flat', () => {
@@ -61,6 +62,7 @@ describe('toRendererConfig', () => {
 		assert.strictEqual(safe.app.url, 'https://teams.cloud.microsoft');
 		assert.strictEqual(safe.mqtt.enabled, true);
 		assert.strictEqual(safe.documentPictureInPictureFrameName, 'teams-for-linux-document-pip-x');
+		assert.strictEqual(safe.meetingPopoutFramePrefix, 'teams-for-linux-meeting-x-');
 	});
 
 	it('drops kebab-case aliases, environment keys and runtime-only keys', () => {

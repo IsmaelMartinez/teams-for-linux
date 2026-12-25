@@ -42,6 +42,7 @@ const ProfilesManager = require("./profilesManager");
 const { selectRequestedProfile } = require("./profilesManager/profileIdArg");
 const ProfileViewManager = require("./mainAppWindow/profileViewManager");
 const { PIP_FRAME_NAME } = require("./mainAppWindow/documentPictureInPicture");
+const { MEETING_POPOUT_FRAME_PREFIX } = require("./mainAppWindow/meetingPopout");
 const { PROTOCOL_SCHEMES } = require("./mainAppWindow/protocolLink");
 const TeamsControlService = require("./control/teamsControlService");
 const TeamsStateService = require("./control/teamsStateService");
@@ -133,6 +134,7 @@ const config = appConfig.startupConfig;
 config.appPath = path.join(__dirname, app.isPackaged ? "../../" : "");
 // Runtime-only: the per-launch PiP frame name reaches the browser tool through get-config.
 config.documentPictureInPictureFrameName = PIP_FRAME_NAME;
+config.meetingPopoutFramePrefix = MEETING_POPOUT_FRAME_PREFIX;
 
 CommandLineManager.addSwitchesAfterConfigLoad(config);
 

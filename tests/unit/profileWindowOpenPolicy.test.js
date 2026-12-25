@@ -229,6 +229,25 @@ describe('installProfileWindowOpenHandler', () => {
     assert.strictEqual(activated, 1);
   });
 
+  it('hands the link to openLink instead of loading it over a call', () => {
+    const popup = fakeWc();
+    const profileView = fakeWc();
+    const opened = [];
+    const install = (allowsLoad) =>
+      installProfileWindowOpenHandler(popup, {
+        config,
+        loadTargetWebContents: profileView,
+        allowsLoad,
+        openLink: (url) => opened.push(url),
+      });
+    install(() => true);
+    assert.deepStrictEqual(popup.handler({ url: meeting }), { action: 'deny' });
+    install(() => false);
+    popup.handler({ url: meeting });
+    assert.deepStrictEqual(opened, [meeting]);
+    assert.deepStrictEqual(profileView.loads, []);
+  });
+
   it('defaults the load target to the target itself', () => {
     const view = fakeWc();
     installProfileWindowOpenHandler(view, { config });

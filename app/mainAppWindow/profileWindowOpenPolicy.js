@@ -18,6 +18,8 @@
  *   - The Document Picture-in-Picture popup (documentPictureInPicture.js):
  *     allowed with the same always-on-top window options as the root window.
  *
+ *   - The meeting pop-outs (meetingPopout.js): allowed as in the root window.
+ *
  *   - A direct Microsoft login popup, only when `interceptAuthPopup` takes it:
  *     auth recovery (authRecovery.js) does so when the originating profile's
  *     own session recently reported an auth failure, recovers THAT profile
@@ -51,6 +53,7 @@ const {
   isDocumentPictureInPictureRequest,
   documentPictureInPictureWindows,
 } = require("./documentPictureInPicture");
+const { isMeetingPopoutRequest, meetingPopoutResponse } = require("./meetingPopout");
 
 function createProfileWindowOpenHandler({
   config,
@@ -77,6 +80,9 @@ function createProfileWindowOpenHandler({
   return (details) => {
     if (isDocumentPictureInPictureRequest(details, config)) {
       return documentPictureInPictureWindows.windowOpenResponse(details);
+    }
+    if (isMeetingPopoutRequest(details, config)) {
+      return meetingPopoutResponse();
     }
     const url = typeof details?.url === "string" ? details.url : "";
     if (deepLinkRe?.test(url)) {
@@ -111,7 +117,9 @@ function createProfileWindowOpenHandler({
  *           interceptAuthPopup?: (url: string) => boolean,
  *           isTrustedLink?: (url: string) => boolean,
  *           openExternally?: (url: string) => void,
- *           onBlocked?: (origin: string) => void }} deps
+ *           onBlocked?: (origin: string) => void,
+ *           openLink?: (url: string) => void }} deps - `openLink` replaces the
+ *   navigation for a window that belongs to a call, which that could end
  */
 // Fire-and-forget navigation into the originating profile view. The SPA
 // taking over the route rejects the load with ERR_ABORTED in normal use
@@ -181,6 +189,8 @@ function installProfileWindowOpenHandler(
     isTrustedLink,
     openExternally,
     onBlocked,
+    openLink = (url) =>
+      navigateDeepLink(loadTargetWebContents, url, config.platform?.chromeUserAgent),
   }
 ) {
   targetWebContents.setWindowOpenHandler(
@@ -196,7 +206,7 @@ function installProfileWindowOpenHandler(
         if (!allowsLoad(url)) return;
         // Deliberately not awaited: the window-open handler is synchronous,
         // and activation must not depend on the navigation resolving.
-        navigateDeepLink(loadTargetWebContents, url, config.platform?.chromeUserAgent);
+        void openLink(url);
         activate?.();
       },
     })
