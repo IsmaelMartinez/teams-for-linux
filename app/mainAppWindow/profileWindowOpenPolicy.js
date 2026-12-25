@@ -206,7 +206,7 @@ function installProfileWindowOpenHandler(
         if (!allowsLoad(url)) return;
         // Deliberately not awaited: the window-open handler is synchronous,
         // and activation must not depend on the navigation resolving.
-        openLink(url);
+        void openLink(url);
         activate?.();
       },
     })
