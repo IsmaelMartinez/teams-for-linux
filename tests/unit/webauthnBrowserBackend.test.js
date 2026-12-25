@@ -42,6 +42,18 @@ describe('findBrowser', () => {
     }
   });
 
+  it('finds the Chrome and Edge beta channels when no other browser is installed', () => {
+    for (const name of ['google-chrome-beta', 'microsoft-edge-beta']) {
+      const dir = tempBin([name]);
+      assert.strictEqual(findBrowser('', dir), path.join(dir, name));
+    }
+  });
+
+  it('prefers a stable browser over a beta one', () => {
+    const dir = tempBin(['google-chrome-beta', 'vivaldi']);
+    assert.strictEqual(findBrowser('', dir), path.join(dir, 'vivaldi'));
+  });
+
   it('looks a configured command name up on PATH', () => {
     const dir = tempBin(['my-chrome']);
     assert.strictEqual(findBrowser('my-chrome', dir), path.join(dir, 'my-chrome'));
