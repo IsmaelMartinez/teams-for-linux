@@ -113,6 +113,9 @@ class ProfileViewManager {
   // windows closed — when the profile is removed, so no surface keeps running
   // an account the user just deleted, and no id resolves to a gone profile.
   #descendants = new Map();
+  // The same for the root window (Profile 0), whose id is mutable, so they are
+  // not keyed by profile: Map<webContents.id, webContents>.
+  #rootDescendants = new Map();
   #handlers = null;
   #resizeHandler = null;
   // Held so dispose() (which runs on `closed`) can detach without touching the
@@ -454,6 +457,7 @@ class ProfileViewManager {
     this.#registry.clear();
     this.#viewMeta.clear();
     this.#descendants.clear();
+    this.#rootDescendants.clear();
     this.#viewGoneListeners.clear();
     this.#initialized = false;
   }
@@ -530,7 +534,12 @@ class ProfileViewManager {
   }
 
   #onRemove({ removedId, activeId }) {
-    this.#destroyView(removedId, { clearStorage: true });
+    // Read before the root profile id is re-derived below.
+    if (this.resolveProfileId(this.#window.webContents) === removedId) {
+      void this.#signOutRootWindow();
+    } else {
+      this.#destroyView(removedId, { clearStorage: true });
+    }
     // Re-derive the cached root profile id: removing Profile 0 must make
     // root-window senders unattributed again. One settings read on a rare
     // event, keeping the lookup path I/O-free.
@@ -551,6 +560,39 @@ class ProfileViewManager {
     delete this.#switcherAuthState[removedId];
     this.#pushSwitcherState();
     this.#pushSwitcherAuthState();
+  }
+
+  // Profile 0 has no view to destroy: it lives on the root window, which stays.
+  // So removing it ends its page, clears its storage and loads Teams again,
+  // which then asks for a sign-in. The page goes first, because a running Teams
+  // could write its tokens back after the clear.
+  async #signOutRootWindow() {
+    const { webContents } = this.#window;
+    for (const child of [...this.#rootDescendants.values()]) {
+      if (!child.isDestroyed()) child.close();
+    }
+    // Teams objects to unloading during a call. The removal is already
+    // confirmed, and closing a profile view does not ask either.
+    const allowUnload = (event) => event.preventDefault();
+    webContents.on("will-prevent-unload", allowUnload);
+    await this.#loadFirstPage(webContents, "about:blank");
+    if (webContents.isDestroyed()) return;
+    webContents.removeListener("will-prevent-unload", allowUnload);
+    // `app.partition` can put the root window on another session than the one
+    // the bootstrap reads its cookies from.
+    const sessions = new Set([
+      webContents.session,
+      session.fromPartition(LEGACY_PARTITION),
+    ]);
+    try {
+      await Promise.all([...sessions].map((s) => s.clearStorageData()));
+    } catch (error) {
+      console.warn("[ProfileViewManager] clearStorageData failed for Profile 0", {
+        message: error.message,
+      });
+    }
+    if (webContents.isDestroyed()) return;
+    await this.#loadFirstPage(webContents, this.#config.app.url);
   }
 
   // --- View lifecycle --------------------------------------------------
@@ -840,9 +882,11 @@ class ProfileViewManager {
     const id = webContents.id;
     if (owner.root) {
       this.#registry.registerRootDescendant(id);
-      webContents.once("destroyed", () =>
-        this.#registry.unregisterRootDescendant(id)
-      );
+      this.#rootDescendants.set(id, webContents);
+      webContents.once("destroyed", () => {
+        this.#registry.unregisterRootDescendant(id);
+        this.#rootDescendants.delete(id);
+      });
     } else {
       this.#registry.register(id, owner.profileId);
       let siblings = this.#descendants.get(owner.profileId);

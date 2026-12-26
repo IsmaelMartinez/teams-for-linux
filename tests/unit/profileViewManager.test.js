@@ -339,6 +339,53 @@ describe('ProfileViewManager sender attribution wiring', () => {
     assert.strictEqual(pvm.resolveProfileId(win.webContents), null);
   });
 
+  // Profile 0 lives on the root window, so there is no view to destroy.
+  async function removeProfileZero({ duringBlank } = {}) {
+    const profiles = [LEGACY, PROFILE_A];
+    const { win, pm } = build(profiles);
+    const order = [];
+    const root = win.webContents;
+    root.loadURL = async (url) => {
+      order.push(url);
+      if (url === 'about:blank') await duringBlank?.(root);
+    };
+    root.session.clearStorageData = async () => order.push('clear root session');
+    const popup = { webContents: new FakeWebContents() };
+    root.emit('did-create-window', popup);
+    profiles.splice(profiles.indexOf(LEGACY), 1);
+    pm.emit('remove', { removedId: 'profile-0', activeId: 'profile-a' });
+    await new Promise((resolve) => setImmediate(resolve));
+    return { order, popup, root };
+  }
+
+  it('removing Profile 0 ends its page, clears its storage, then loads the sign-in', async () => {
+    const { order } = await removeProfileZero();
+    assert.deepStrictEqual(order, ['about:blank', 'clear root session', 'https://teams.cloud.microsoft']);
+    assert.strictEqual(partitionSessions[LEGACY.partition].clearCalls, 1);
+    assert.strictEqual(partitionSessions[PROFILE_A.partition]?.clearCalls ?? 0, 0);
+  });
+
+  it('removing Profile 0 closes the popups its page opened', async () => {
+    const { popup } = await removeProfileZero();
+    assert.strictEqual(popup.webContents.closed, true);
+  });
+
+  it('removing Profile 0 does not let its page refuse to unload', async () => {
+    let prevented = false;
+    await removeProfileZero({
+      duringBlank: (root) => root.emit('will-prevent-unload', { preventDefault: () => { prevented = true; } }),
+    });
+    assert.strictEqual(prevented, true);
+  });
+
+  it('removing another profile leaves the root window and its storage alone', async () => {
+    const { win, pm } = build([LEGACY, PROFILE_A]);
+    pm.emit('remove', { removedId: 'profile-a', activeId: 'profile-0' });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(win.webContents.loads, undefined);
+    assert.strictEqual(partitionSessions[LEGACY.partition]?.clearCalls ?? 0, 0);
+  });
+
   it('registers materialized profile views and resolves their webContents', () => {
     const { pvm } = build([LEGACY, PROFILE_A]);
     // Views created at initialize: PROFILE_A's view + the switcher pill.
