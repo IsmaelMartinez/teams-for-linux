@@ -6,8 +6,6 @@
  * Generalized from app/webauthn/pinDialog.js so secret-input dialogs share a
  * single audited implementation instead of diverging copies (see
  * docs-site/docs/development/adr/024-smartcard-pkcs11-pin-dialog.md).
- * The WebAuthn PIN dialog is left on its own copy for now and migrates onto
- * this helper opportunistically; no new duplicate is introduced.
  *
  * Security properties (must not regress):
  * - contextIsolation: true, sandbox: true, nodeIntegration: false
@@ -36,6 +34,7 @@ const path = require("node:path");
 const pending = new Map();
 
 let handlersRegistered = false;
+const SECURE_PROMPT_CANCELLED = "secure prompt cancelled";
 
 // Settle the prompt owned by a dialog webContents. `kind` is "submit" (resolve
 // with the value), "cancel" (reject), or "error" (reject with a distinct
@@ -49,7 +48,7 @@ function settlePrompt(senderId, kind, value) {
   if (!entry.win.isDestroyed()) entry.win.close();
   if (kind === "submit") entry.resolve(value);
   else if (kind === "error") entry.reject(new Error("secure prompt failed to load"));
-  else entry.reject(new Error("secure prompt cancelled"));
+  else entry.reject(new Error(SECURE_PROMPT_CANCELLED));
 }
 
 function ensureHandlers() {
@@ -135,4 +134,4 @@ function showSecurePrompt({ title, heading, message, warning, submitLabel, cance
   });
 }
 
-module.exports = { showSecurePrompt };
+module.exports = { showSecurePrompt, SECURE_PROMPT_CANCELLED };
