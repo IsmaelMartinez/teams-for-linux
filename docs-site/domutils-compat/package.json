@@ -1,0 +1,11 @@
+{
+  "name": "domutils-compat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.mjs",
+  "dependencies": {
+    "domhandler": "^5.0.3",
+    "domutils-v4": "npm:domutils@^4.1.2"
+  }
+}
