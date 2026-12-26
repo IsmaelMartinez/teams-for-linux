@@ -1,12 +1,12 @@
 ---
 id: index
-title: Teams for Linux Documentation
-slug: /
+title: Documentation
+slug: /docs
 ---
 
-# Teams for Linux
+# Teams for Linux documentation
 
-A native Linux desktop wrapper around the Microsoft Teams web app, with the integration features the web client cannot provide on its own: system tray and notifications, custom backgrounds, screen sharing, multiple account profiles, certificate handling, Intune SSO, secure token storage, and an MQTT bridge for home automation.
+A desktop app for Linux, Windows and macOS that wraps the Microsoft Teams web app, with the integration features the web client cannot provide on its own: system tray and notifications, custom backgrounds, screen sharing, multiple account profiles, certificate handling, Intune SSO, secure token storage, and an MQTT bridge for home automation.
 
 :::info
 Independent project, not affiliated with Microsoft. Some behaviour is constrained by what the Teams web app exposes.
@@ -14,13 +14,13 @@ Independent project, not affiliated with Microsoft. Some behaviour is constraine
 
 ## Quick start
 
-Install the package for your distribution from the [Installation guide](installation.md), then launch:
+Install the package for your system from the [Installation guide](installation.md), then launch:
 
 ```bash
 teams-for-linux
 ```
 
-For a custom configuration, drop a JSON file at `~/.config/teams-for-linux/config.json`. The full schema lives in the [Configuration reference](configuration.md). A minimal example:
+For a custom configuration, create a JSON file at `~/.config/teams-for-linux/config.json` (Linux; [other locations](configuration.md#configuration-locations)). The full schema lives in the [Configuration reference](configuration.md). A minimal example:
 
 ```json
 {
@@ -42,7 +42,7 @@ If the app misbehaves, the [Troubleshooting guide](troubleshooting.md) covers th
 
 User-facing topics:
 
-- [Installation](installation.md) — package repositories and manual install for every supported distribution
+- [Installation](installation.md) — Linux package repositories, plus the Windows and macOS downloads
 - [Configuration](configuration.md) — every option, with defaults
 - [Multiple instances](multiple-instances.md) — running separate work and personal profiles side by side
 - [Screen sharing](screen-sharing.md) — Wayland and X11 setup, including portal selection

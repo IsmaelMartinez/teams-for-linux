@@ -1,0 +1,560 @@
+.home {
+  --indigo: #4b53bc;
+  --deep: #20244a;
+  --yellow: #ffc247;
+  --ground: #fff;
+  --ink: var(--ifm-font-color-base);
+  overflow-x: clip;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.home h1,
+.home h2,
+.home h3 {
+  text-wrap: balance;
+  color: inherit;
+}
+
+.home h2 {
+  font-size: clamp(1.75rem, 3.4vw, 2.6rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin: 0 0 1rem;
+}
+
+.home h3 {
+  font-size: 1.35rem;
+  line-height: 1.2;
+  margin: 0 0 0.5rem;
+}
+
+.home p {
+  max-width: 62ch;
+  margin: 0 0 1rem;
+}
+
+.home a:focus-visible,
+.home button:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 3px;
+}
+
+.inner,
+.heroInner {
+  width: min(1240px, 100% - max(10vw, 32px));
+  margin-inline: auto;
+}
+
+.band {
+  background: var(--ground);
+  color: var(--ink);
+  padding-block: clamp(3rem, 6vw, 5.5rem);
+}
+
+.band[id] {
+  scroll-margin-top: var(--ifm-navbar-height);
+}
+
+/* Hero */
+.hero {
+  position: relative;
+  background: var(--indigo);
+  color: #fff;
+  overflow: hidden;
+}
+
+.bergs,
+.ice {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  width: 100%;
+}
+
+.bergs {
+  height: 72%;
+}
+
+.ice {
+  height: 90px;
+  fill: var(--ground);
+}
+
+.heroInner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(1rem, 3vw, 3rem);
+  align-items: center;
+  padding-top: clamp(1.5rem, 3vw, 2.5rem);
+}
+
+.heroText {
+  padding-bottom: 90px;
+}
+
+.home h1 {
+  font-size: clamp(2.15rem, 4.4vw, 3.4rem);
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  margin: 0 0 1.25rem;
+}
+
+.heroText > p {
+  font-size: 1.15rem;
+}
+
+.home .unofficial {
+  font-size: 0.95rem;
+  margin: 1.25rem 0 0;
+}
+
+.scene {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 14px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+}
+
+.actions a,
+.download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0.6rem 1.4rem;
+  border-radius: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+
+.primary {
+  background: var(--yellow);
+  color: var(--deep);
+}
+
+.primary:hover {
+  background: #ffd47d;
+  color: var(--deep);
+}
+
+.secondary {
+  border: 2px solid currentColor;
+  color: inherit;
+}
+
+.secondary:hover {
+  background: #fff;
+  border-color: #fff;
+  color: var(--deep);
+}
+
+/* Install */
+.lead {
+  font-size: 1.15rem;
+}
+
+.platforms {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  grid-template-rows: auto 1fr;
+  gap: 1.25rem;
+  margin-top: 2rem;
+}
+
+.platforms > div {
+  border-radius: 20px;
+  padding: clamp(1.25rem, 2.6vw, 2.25rem);
+}
+
+.platforms h3 {
+  font-size: 1.75rem;
+}
+
+.platforms p:last-child {
+  margin: 1rem 0 0;
+}
+
+.linux {
+  display: flex;
+  flex-direction: column;
+  grid-row: span 2;
+  background: var(--deep);
+  color: #fff;
+}
+
+.linux a {
+  color: var(--yellow);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.linux dl {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  flex: 1;
+  margin: 1rem 0 0.5rem;
+}
+
+.linux dt,
+.linux dd {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  margin: 0;
+  border-top: 1px solid #474d80;
+}
+
+.linux dt {
+  font-weight: 600;
+}
+
+.linux dd > * {
+  min-width: 0;
+}
+
+.windows {
+  background: #cdeaf6;
+  color: var(--deep);
+}
+
+.mac {
+  background: var(--yellow);
+  color: var(--deep);
+}
+
+.windows a,
+.mac a {
+  color: var(--deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.windows .download,
+.mac .download {
+  display: flex;
+  background: var(--deep);
+  color: #fff;
+  text-decoration: none;
+}
+
+.windows .download:hover,
+.mac .download:hover {
+  background: var(--indigo);
+}
+
+.download + .download {
+  margin-top: 0.6rem;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  background: #14172f;
+  border-radius: 10px;
+  padding-left: 0.9rem;
+}
+
+.command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 0.4rem 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 0.875rem;
+}
+
+.command button {
+  flex: none;
+  min-width: 5.5rem;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: #3f457b;
+  color: #fff;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.command button:hover {
+  background: var(--indigo);
+}
+
+/* Features */
+.install {
+  padding-bottom: clamp(1rem, 2vw, 2rem);
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+  margin-top: 2rem;
+}
+
+.features svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 20px;
+  margin-bottom: 1.25rem;
+}
+
+.features p {
+  margin-bottom: 0.5rem;
+}
+
+.features a,
+.links a {
+  display: inline-block;
+  padding-block: 0.4rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+
+/* Automation */
+.dark {
+  background: var(--deep);
+  color: #fff;
+}
+
+.dark .links a {
+  color: var(--yellow);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(2rem, 6vw, 5rem);
+  align-items: center;
+}
+
+.demo {
+  background: #2c3163;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.demo svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.demo fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 1.25rem 1.5rem 0;
+  border: 0;
+}
+
+.demo legend {
+  float: left;
+  width: 100%;
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.demo button {
+  min-height: 44px;
+  padding: 0.4rem 1.1rem;
+  border: 2px solid #a9b1f2;
+  border-radius: 12px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.demo button[aria-pressed='true'] {
+  background: #fff;
+  border-color: #fff;
+  color: var(--deep);
+}
+
+.home .message {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  min-height: 3.5rem;
+  max-width: none;
+  margin: 0;
+  padding: 1rem 1.5rem 1.25rem;
+  font-size: 0.95rem;
+}
+
+.message span {
+  font-weight: 600;
+}
+
+.message code {
+  background: none;
+  border: 0;
+  color: var(--yellow);
+  overflow-wrap: anywhere;
+}
+
+/* Workplace */
+.workplace {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.workplace li {
+  padding: 1.1rem 0;
+  border-top: 2px solid var(--ifm-color-emphasis-300);
+}
+
+.workplace li:last-child {
+  border-bottom: 2px solid var(--ifm-color-emphasis-300);
+}
+
+.workplace a {
+  display: block;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+/* Community */
+.community {
+  background: var(--indigo);
+  color: #fff;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.community .inner {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  gap: 2rem;
+  align-items: end;
+}
+
+.communityText {
+  padding-bottom: clamp(3rem, 6vw, 5.5rem);
+}
+
+.community img {
+  display: block;
+  justify-self: end;
+  width: min(100%, 330px);
+  height: auto;
+  margin-bottom: -70px;
+}
+
+.community .links {
+  margin-top: 1.25rem;
+}
+
+.community .links a {
+  color: #fff;
+}
+
+[data-theme='dark'] .home {
+  --ground: var(--ifm-background-color);
+}
+
+[data-theme='dark'] .linux {
+  background: #262b52;
+}
+
+[data-theme='dark'] .hero,
+[data-theme='dark'] .community {
+  background: #3a419b;
+}
+
+[data-theme='dark'] .bergs {
+  opacity: 0.55;
+}
+
+@media (max-width: 996px) {
+  .heroInner,
+  .split,
+  .platforms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .heroText {
+    padding-bottom: 0;
+  }
+
+  .scene {
+    max-width: 640px;
+    margin-inline: auto;
+  }
+
+  .linux {
+    grid-row: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .features {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .ice {
+    height: 50px;
+  }
+
+  .linux dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .linux dt {
+    min-height: 0;
+    padding-top: 0.9rem;
+  }
+
+  .linux dd {
+    border: 0;
+    min-height: 52px;
+  }
+
+  .community .inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .communityText {
+    padding-bottom: 1.5rem;
+  }
+
+  .community img {
+    width: 220px;
+  }
+}

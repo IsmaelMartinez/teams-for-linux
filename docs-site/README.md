@@ -52,8 +52,10 @@ The documentation is automatically deployed to GitHub Pages when changes are pus
 docs-site/
 ├── docs/                 # Documentation pages (.md/.mdx)
 ├── src/
+│   ├── pages/index.tsx   # Home page
+│   ├── components/home/  # Home page sections, illustrations and styles
 │   └── css/
-│       └── custom.css    # Custom styling
+│       └── custom.css    # Site-wide theme
 ├── static/               # Static assets
 ├── docusaurus.config.ts  # Main configuration
 ├── sidebars.ts          # Navigation structure
