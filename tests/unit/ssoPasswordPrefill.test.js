@@ -108,6 +108,12 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
       },
     };
     const email = new HTMLInputElement();
+    email.matches = () => true;
+    const inputListeners = [];
+    const typeEmail = (value) => {
+      email.value = value;
+      for (const listener of inputListeners) listener({ isTrusted: true, target: email });
+    };
     const isForm = url.startsWith('https://login.') || url.startsWith('https://adfs.');
     const find = (sel) => {
       if (!isForm) return [];
@@ -127,6 +133,7 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
       },
       document: {
         documentElement: {},
+        addEventListener: (type, listener) => { if (type === 'input') inputListeners.push(listener); },
         querySelector: (sel) => find(sel)[0] ?? null,
         querySelectorAll: find,
       },
@@ -140,7 +147,7 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
     context.window = context;
     vm.createContext(context);
     const enableSignIn = () => { button.disabled = false; mutate(); };
-    return { url, close, enableSignIn, clickNext: () => button.click(), email, password, now: pageNow, watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
+    return { url, close, enableSignIn, clickNext: () => button.click(), email, typeEmail, password, now: pageNow, watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
   }
 
   const close = () => wc.mainFrame?.framesInSubtree[0].close();
@@ -291,15 +298,26 @@ describe('ssoPasswordPrefill auto-submit', () => {
   it('does not put the email back once the user has emptied it', async (t) => {
     const { go, wc } = setUp(t, { emailStep: true, autoSubmit: false, user: 'a@example.org' });
     go(LOGIN);
-    const [{ email, now }] = wc.mainFrame.framesInSubtree;
+    const [{ email, typeEmail, now }] = wc.mainFrame.framesInSubtree;
     await until(() => email.value === 'a@example.org');
     const start = now();
-    email.value = '';
-    await until(() => email.value === 'a@example.org'); // the page's own reset
     await until(() => now() - start > 2500);
     email.value = '';
+    await until(() => email.value === 'a@example.org'); // the page's own reset, however late
+    typeEmail('');
     await settle();
     assert.strictEqual(email.value, '');
+  });
+
+  it('does not click Next while the user types another email', async (t) => {
+    const { go, wc, nexts } = setUp(t, { emailStep: true, user: 'a@example.org' });
+    go(LOGIN);
+    const [{ email, typeEmail }] = wc.mainFrame.framesInSubtree;
+    await until(() => email.value === 'a@example.org');
+    typeEmail('b');
+    await settle();
+    assert.strictEqual(email.value, 'b');
+    assert.deepStrictEqual(nexts, []);
   });
 
   it('recognises a stay on Teams when extraHosts covers the Teams host too', async (t) => {

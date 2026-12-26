@@ -149,6 +149,14 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
     };
     const EMAIL_SEL = 'input[type=email], input[name=loginfmt], input[name=username], input[autocomplete=username], input[type=text][name*="email" i]';
 
+    // Real typing only: a page's reset fires no input event, and ours is untrusted.
+    if (USER && !NS.watchesEmail) {
+      NS.watchesEmail = true;
+      document.addEventListener('input', (e) => {
+        if (e.isTrusted && e.target.matches(EMAIL_SEL)) NS.emailTyped = true;
+      }, true);
+    }
+
     let email = USER ? 'no-field' : 'skipped';
     let emailFilled = false;
     const fillEmail = () => {
@@ -156,10 +164,9 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
       const el = Array.from(document.querySelectorAll(EMAIL_SEL)).find(editable);
       if (!el) return;
       if (el.value) { email = 'already-filled'; emailFilled = true; return; }
-      // A page can reset the field while it loads, so refill it for a moment.
-      // Later it was the user who emptied it. Shared by all scripts in the page.
-      NS.emailAt ??= performance.now();
-      if (performance.now() - NS.emailAt > 2000) return;
+      // A page can reset the field while it loads, so refill it, unless it was
+      // the user who emptied it.
+      if (NS.emailTyped) return;
       setValue(el, USER);
       email = 'filled';
       emailFilled = true;
@@ -202,7 +209,8 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
     let nextSeenAt = null;
     const clickNext = () => {
       // Email step only: advance once the email is in and no password field yet.
-      if (!AUTO || !emailFilled || findPwd() || NS.next || nextAttempts >= 6) return;
+      // Whoever types their own email also decides when it is complete.
+      if (!AUTO || !emailFilled || NS.emailTyped || findPwd() || NS.next || nextAttempts >= 6) return;
       const btn = Array.from(document.querySelectorAll(SUBMIT_SEL)).find(editable);
       if (!btn) return;
       // Only one click is made, so give the page time to attach its handler.
