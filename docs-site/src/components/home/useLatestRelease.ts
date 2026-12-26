@@ -48,7 +48,7 @@ export default function useLatestRelease(): Downloads {
       }
     }
 
-    load();
+    void load();
     return () => controller.abort();
   }, []);
 

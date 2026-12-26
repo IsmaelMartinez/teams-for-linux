@@ -22,7 +22,7 @@ const PEOPLE: Person[] = [
 
 function CallTile({x, y, wall, skin, hair, top, long}: Readonly<Person>): ReactNode {
   return (
-    <svg x={x} y={y} width={TILE.w} height={TILE.h} viewBox="0 0 218 128">
+    <svg x={x} y={y} width={TILE.w} height={TILE.h} viewBox="0 0 218 128" aria-hidden="true">
       <rect width="218" height="128" rx="8" fill={wall} />
       {long && <path d="M75 62c0-52 68-52 68 0v44H75z" fill={hair} />}
       <path d="M50 128c2-30 26-38 59-38s57 8 59 38z" fill={top} />

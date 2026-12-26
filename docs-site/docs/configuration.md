@@ -73,9 +73,11 @@ Create a `config.json` file with your desired settings:
 
 Place your `config.json` file in the appropriate location based on your installation type:
 
-- **Vanilla**: `~/.config/teams-for-linux/config.json`
+- **Linux (deb, rpm, AppImage, tar.gz)**: `~/.config/teams-for-linux/config.json`
 - **Snap**: `~/snap/teams-for-linux/current/.config/teams-for-linux/config.json`
 - **Flatpak**: `~/.var/app/com.github.IsmaelMartinez.teams_for_linux/config/teams-for-linux/config.json`
+- **Windows**: `%APPDATA%\teams-for-linux\config.json`
+- **macOS**: `~/Library/Application Support/teams-for-linux/config.json`
 
 > [!NOTE]
 > [yargs](https://www.npmjs.com/package/yargs) supports multiple configuration methods—refer to their documentation if you prefer using a configuration file over command-line arguments.

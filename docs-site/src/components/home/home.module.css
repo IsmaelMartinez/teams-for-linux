@@ -34,10 +34,21 @@
   margin: 0 0 1rem;
 }
 
-.home a:focus-visible,
-.home button:focus-visible {
-  outline: 3px solid var(--yellow);
+.home :focus-visible {
   outline-offset: 3px;
+}
+
+/* The site-wide focus ring takes its colour from --site-focus. */
+.hero,
+.linux,
+.dark,
+.community {
+  --site-focus: var(--yellow);
+}
+
+.windows,
+.mac {
+  --site-focus: var(--deep);
 }
 
 .inner,

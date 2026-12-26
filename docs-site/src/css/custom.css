@@ -28,6 +28,7 @@
   --ifm-table-border-color: #d9dcf1;
   --ifm-toc-border-color: #d9dcf1;
   --site-soft: #eceefb;
+  --site-focus: #4b53bc;
   --docusaurus-highlighted-code-line-bg: rgb(75 83 188 / 14%);
 }
 
@@ -48,6 +49,7 @@
   --ifm-table-border-color: #363c68;
   --ifm-toc-border-color: #363c68;
   --site-soft: #262b52;
+  --site-focus: #a9b1f2;
   --docusaurus-highlighted-code-line-bg: rgb(169 177 242 / 18%);
 }
 
@@ -75,6 +77,7 @@ html {
   --ifm-navbar-background-color: #4b53bc;
   --ifm-navbar-link-color: #fff;
   --ifm-navbar-link-hover-color: #ffc247;
+  --site-focus: #ffc247;
   border-bottom-color: transparent;
 }
 
@@ -91,6 +94,7 @@ html {
 .plugin-pages .navbar-sidebar {
   --ifm-navbar-background-color: var(--ifm-background-surface-color);
   --ifm-navbar-link-color: var(--ifm-font-color-base);
+  --site-focus: var(--ifm-color-primary);
 }
 
 .plugin-pages .navbar-sidebar .navbar__title,
@@ -184,6 +188,7 @@ html {
 /* Footer */
 .footer--dark {
   --ifm-footer-background-color: #20244a;
+  --site-focus: #ffc247;
 }
 
 [data-theme='dark'] .footer--dark {
@@ -191,8 +196,13 @@ html {
 }
 
 :focus-visible {
-  outline: 3px solid var(--ifm-color-primary);
+  outline: 3px solid var(--site-focus);
   outline-offset: 2px;
+}
+
+/* The search plugin sets its own ring, in the colour of the home navbar. */
+.navbar .navbar__search .navbar__search-input:focus {
+  outline: 3px solid var(--site-focus);
 }
 
 @media (max-width: 996px) {

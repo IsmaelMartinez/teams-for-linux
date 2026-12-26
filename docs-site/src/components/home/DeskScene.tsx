@@ -44,7 +44,7 @@ function Screen({scene}: Readonly<{scene: Scene}>): ReactNode {
             {x: 10, wall: '#ffc247', skin: '#8d5a3b', top: '#fff'},
             {x: 80, wall: '#8fd0ea', skin: '#f3c6a5', top: '#3f457b'},
           ].map(({x, wall, skin, top}) => (
-            <svg key={x} x={x} y="10" width="64" height="60" viewBox="0 0 64 60">
+            <svg key={x} x={x} y="10" width="64" height="60" viewBox="0 0 64 60" aria-hidden="true">
               <rect width="64" height="60" rx="5" fill={wall} />
               <path d="M10 60c0-18 10-22 22-22s22 4 22 22z" fill={top} />
               <circle cx="32" cy="27" r="12" fill={skin} />
