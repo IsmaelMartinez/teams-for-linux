@@ -329,9 +329,9 @@ describe('meetingPopout', () => {
 
     it('stays quiet when the call has just ended', async () => {
       await closeWithoutReturn();
-      setImmediate(() => activityHub.emit('call-disconnected'));
+      activityHub.emit('call-disconnected');
       await settle();
-      assert.ok(returns() <= 1);
+      assert.strictEqual(returns(), 0);
       assert.deepStrictEqual(win.notified, []);
 
       win = new FakeWindow();
@@ -349,6 +349,22 @@ describe('meetingPopout', () => {
       await settle();
       assert.strictEqual(returns(), 0);
     });
+  });
+
+  it('keeps the meeting in the main window when the new one is closed at once', async () => {
+    await start();
+    const { callById } = teams.entityCommanding.call;
+    teams.entityCommanding.call.callById = async (...args) => {
+      await callById(...args);
+      if (args[1].stateTransition === 'new') win.opened[0].popup.close();
+    };
+    await popOut();
+    win.tick();
+    assert.strictEqual(teams.windows.main.activeEntities.mainEntity.type, 'calls');
+    assert.deepStrictEqual(teams.commands.map(([, transition]) => transition), ['new', 'flush']);
+    assert.deepStrictEqual(win.notified, []);
+    assert.deepStrictEqual(warnings, []);
+    assert.ok(win.button, 'can be popped out again');
   });
 
   it('checks only the parts the enabled option needs', async () => {

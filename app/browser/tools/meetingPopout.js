@@ -28,6 +28,7 @@ const START_TIMEOUT_MS = 120_000;
 const SETTINGS_TIMEOUT_MS = 5_000;
 const WINDOW_TIMEOUT_MS = 10_000;
 const TOOLBAR_TICKS = 20;
+const RETURN_DELAY_MS = 300;
 const RETURN_TIMEOUT_MS = 4_000;
 const RETURN_ATTEMPTS = 3;
 // Teams' own ids for its windows.
@@ -202,7 +203,7 @@ class MeetingPopout {
       // its small call window.
       const meeting = this.#trackMeeting(popup, () => returnCall(commands, callId));
       // Teams leaves the new window empty for as long as the main one shows the call.
-      teams.showInMainWindow(previousView);
+      if (!popup.closed) teams.showInMainWindow(previousView);
       await this.#waitFor(() => popup.closed || isInCall(popup.document), WINDOW_TIMEOUT_MS);
       if (!popup.closed && !isInCall(popup.document)) {
         await this.#bringBack(meeting);
@@ -219,12 +220,14 @@ class MeetingPopout {
   #trackMeeting(popup, returnToMain) {
     const meeting = { popup, returnToMain, inCall: true };
     this.#meeting = meeting;
-    popup.addEventListener("pagehide", () => {
+    const onClosed = () => {
       this.#meeting = null;
-      // Teams has already emptied the window here, hence the polled state. The
-      // delay lets it finish removing the window first.
-      if (meeting.inCall) this.#win.setTimeout(() => this.#ensureReturned(meeting), 300);
-    });
+      // Teams has already emptied the window here, hence the polled state.
+      if (meeting.inCall) this.#ensureReturned(meeting);
+    };
+    // It can be closed before it is found here, and then gives no event any more.
+    if (popup.closed) onClosed();
+    else popup.addEventListener("pagehide", onClosed);
     return meeting;
   }
 
@@ -237,6 +240,9 @@ class MeetingPopout {
     const handle = activityHub.on("call-disconnected", () => (ended = true));
     const isSettled = () => ended || isInCall(this.#win.document);
     try {
+      // Lets Teams finish removing the window first.
+      await new Promise((resolve) => this.#win.setTimeout(resolve, RETURN_DELAY_MS));
+      if (ended) return;
       for (let attempt = 0; attempt < RETURN_ATTEMPTS; attempt++) {
         meeting.returnToMain();
         if (await this.#waitFor(isSettled, RETURN_TIMEOUT_MS)) return;
