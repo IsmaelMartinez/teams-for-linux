@@ -340,29 +340,63 @@ describe('ProfileViewManager sender attribution wiring', () => {
   });
 
   // Profile 0 lives on the root window, so there is no view to destroy.
-  async function removeProfileZero({ duringBlank } = {}) {
+  async function removeProfileZero({ duringBlank, activeId = 'profile-a', clear } = {}) {
     const profiles = [LEGACY, PROFILE_A];
     const { win, pm } = build(profiles);
+    pm.activeId = activeId;
     const order = [];
     const root = win.webContents;
     root.loadURL = async (url) => {
       order.push(url);
       if (url === 'about:blank') await duringBlank?.(root);
     };
-    root.session.clearStorageData = async () => order.push('clear root session');
+    root.session.clearStorageData = async () => {
+      order.push('clear root session');
+      await clear?.();
+    };
     const popup = { webContents: new FakeWebContents() };
     root.emit('did-create-window', popup);
     profiles.splice(profiles.indexOf(LEGACY), 1);
-    pm.emit('remove', { removedId: 'profile-0', activeId: 'profile-a' });
+    pm.emit('remove', { removedId: 'profile-0', activeId });
     await new Promise((resolve) => setImmediate(resolve));
-    return { order, popup, root };
+    return { order, popup, root, view: createdViews[0] };
   }
 
-  it('removing Profile 0 ends its page, clears its storage, then loads the sign-in', async () => {
+  it('removing Profile 0 ends its page, then clears its storage, and loads nothing behind the active profile', async () => {
     const { order } = await removeProfileZero();
-    assert.deepStrictEqual(order, ['about:blank', 'clear root session', 'https://teams.cloud.microsoft']);
+    assert.deepStrictEqual(order, ['about:blank', 'clear root session']);
     assert.strictEqual(partitionSessions[LEGACY.partition].clearCalls, 1);
     assert.strictEqual(partitionSessions[PROFILE_A.partition]?.clearCalls ?? 0, 0);
+  });
+
+  it('removing Profile 0 gives the focus its page load took back to the active profile', async () => {
+    let before;
+    const { view } = await removeProfileZero({
+      // Past the synchronous switch to the active profile, which focuses it too.
+      duringBlank: async () => { await null; before = createdViews[0].webContents.focusCalls ?? 0; },
+    });
+    assert.strictEqual(view.webContents.focusCalls, before + 1);
+  });
+
+  it('loads Teams in the blank root window once no profile covers it', async () => {
+    const teams = 'https://teams.cloud.microsoft';
+    const none = await removeProfileZero({ activeId: null });
+    assert.deepStrictEqual(none.order, ['about:blank', 'clear root session', teams]);
+
+    createdViews = [];
+    const { order, view } = await removeProfileZero();
+    view.destroyWebContents();
+    assert.deepStrictEqual(order, ['about:blank', 'clear root session', teams]);
+  });
+
+  it('removing Profile 0 clears its storage even if the window dies meanwhile', async (t) => {
+    t.mock.method(console, 'warn', () => {});
+    const { order } = await removeProfileZero({
+      duringBlank: (root) => { root._destroyed = true; throw new Error('destroyed'); },
+      clear: () => { throw new Error('nope'); },
+    });
+    assert.deepStrictEqual(order, ['about:blank', 'clear root session']);
+    assert.strictEqual(partitionSessions[LEGACY.partition].clearCalls, 1);
   });
 
   it('removing Profile 0 closes the popups its page opened', async () => {

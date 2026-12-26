@@ -116,6 +116,8 @@ class ProfileViewManager {
   // The same for the root window (Profile 0), whose id is mutable, so they are
   // not keyed by profile: Map<webContents.id, webContents>.
   #rootDescendants = new Map();
+  // Set once Profile 0 was removed and its page ended (#signOutRootWindow).
+  #rootIsBlank = false;
   #handlers = null;
   #resizeHandler = null;
   // Held so dispose() (which runs on `closed`) can detach without touching the
@@ -555,6 +557,7 @@ class ProfileViewManager {
       this.#hideAllOverlays();
       this.#raiseChrome();
       this.#setTitleOverride(null);
+      this.#loadBlankRoot();
     }
     // The removed profile's auth state goes with it: no row to mark anymore.
     delete this.#switcherAuthState[removedId];
@@ -563,11 +566,18 @@ class ProfileViewManager {
   }
 
   // Profile 0 has no view to destroy: it lives on the root window, which stays.
-  // So removing it ends its page, clears its storage and loads Teams again,
-  // which then asks for a sign-in. The page goes first, because a running Teams
-  // could write its tokens back after the clear.
+  // So removing it ends its page and clears its storage. The page goes first,
+  // because a running Teams could write its tokens back after the clear. The
+  // root window then stays blank behind the active profile: loading Teams there
+  // would let an automatic sign-in bring the account straight back.
   async #signOutRootWindow() {
     const { webContents } = this.#window;
+    // `app.partition` can put the root window on another session than the one
+    // the bootstrap reads its cookies from.
+    const sessions = new Set([
+      webContents.session,
+      session.fromPartition(LEGACY_PARTITION),
+    ]);
     for (const child of [...this.#rootDescendants.values()]) {
       if (!child.isDestroyed()) child.close();
     }
@@ -576,14 +586,11 @@ class ProfileViewManager {
     const allowUnload = (event) => event.preventDefault();
     webContents.on("will-prevent-unload", allowUnload);
     await this.#loadFirstPage(webContents, "about:blank");
-    if (webContents.isDestroyed()) return;
-    webContents.removeListener("will-prevent-unload", allowUnload);
-    // `app.partition` can put the root window on another session than the one
-    // the bootstrap reads its cookies from.
-    const sessions = new Set([
-      webContents.session,
-      session.fromPartition(LEGACY_PARTITION),
-    ]);
+    if (!webContents.isDestroyed()) {
+      webContents.removeListener("will-prevent-unload", allowUnload);
+      // The root window takes the focus when it navigates.
+      if (!this.#chromeExpanded && this.#window.isFocused()) this.#focusActive();
+    }
     try {
       await Promise.all([...sessions].map((s) => s.clearStorageData()));
     } catch (error) {
@@ -591,8 +598,15 @@ class ProfileViewManager {
         message: error.message,
       });
     }
-    if (webContents.isDestroyed()) return;
-    await this.#loadFirstPage(webContents, this.#config.app.url);
+    this.#rootIsBlank = true;
+    if (!this.#profilesManager.getActive()) this.#loadBlankRoot();
+  }
+
+  // Nothing covers the root window any more, so a blank one needs Teams again.
+  #loadBlankRoot() {
+    if (!this.#rootIsBlank || this.#window.isDestroyed()) return;
+    this.#rootIsBlank = false;
+    void this.#loadFirstPage(this.#window.webContents, this.#config.app.url);
   }
 
   // --- View lifecycle --------------------------------------------------
@@ -684,6 +698,7 @@ class ProfileViewManager {
       // Profile 0 now shows through, so hand the title back to it (#3068).
       if (this.#profilesManager.getActive()?.id === profileId) {
         this.#setTitleOverride(null);
+        this.#loadBlankRoot();
       }
       if (!wasTracked) return;
       for (const callback of this.#viewGoneListeners) {

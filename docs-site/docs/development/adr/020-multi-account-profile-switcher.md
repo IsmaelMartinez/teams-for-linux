@@ -168,7 +168,7 @@ The user sees exactly the same Teams view they had before the flag flipped. The 
 
 1. `Profiles → Manage…` opens a dialog listing all profiles with metadata and a remove action per row.
 2. The currently active profile and the last remaining profile cannot be removed — the UI disables the action with a tooltip explaining why.
-3. On confirmation, the profile's `persist:teams-profile-{uuid}` partition is cleared via `session.clearStorageData()` (cookies, tokens, cache, IndexedDB, service workers, localStorage); the `Profile` record is deleted from `settingsStore`; the `WebContentsView` is destroyed. Profile 0 has no view of its own: its popups are closed, the root window's page is ended, the `persist:teams-4-linux` partition is cleared the same way, and the root window loads Teams again at the sign-in page. Signing in there registers a new Profile 0.
+3. On confirmation, the profile's `persist:teams-profile-{uuid}` partition is cleared via `session.clearStorageData()` (cookies, tokens, cache, IndexedDB, service workers, localStorage); the `Profile` record is deleted from `settingsStore`; the `WebContentsView` is destroyed. Profile 0 has no view of its own: its popups are closed, the root window's page is ended, the `persist:teams-4-linux` partition is cleared the same way, and the root window stays blank behind the active profile. The next start loads Teams there again, signed out. Where sign-in is automatic (`auth.webLogin.autoSubmit`, integrated sign-in), that start signs the account in and registers a new Profile 0.
 4. Confirmation dialog text: "This will permanently delete this profile's login and local data. If you re-add this profile later, Teams will need to re-authenticate."
 
 ### What does not change for users who don't enable the flag
