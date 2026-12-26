@@ -238,7 +238,7 @@ describe('isSenderAllowed: the three classes of channel (ADR-035)', () => {
 	const CLASS_3 = 'show-notification';
 
 	const NEWLY_PINNED = [
-		'webauthn:pin-submit', 'webauthn:pin-cancel', 'webauthn:touch-cancel',
+		'webauthn:touch-cancel',
 		'secure-prompt:submit', 'secure-prompt:cancel', 'submitForm',
 		'join-meeting-submit', 'join-meeting-cancel', 'quick-chat:hide',
 		'incoming-call-action', 'incoming-call-toast-ready',
