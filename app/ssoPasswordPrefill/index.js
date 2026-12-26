@@ -103,7 +103,8 @@ const RENDERER_PRELUDE = `
     const SUBMIT_SEL = '#idSIButton9, input[type=submit], button[type=submit]';
     // The email step already holds the password field, invisible. Filling that one
     // would make Next look like Sign in.
-    const shown = (el) => el.getAttribute('aria-hidden') !== 'true' && getComputedStyle(el).opacity !== '0';
+    const shown = (el) => el.getAttribute('aria-hidden') !== 'true'
+      && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     const findPwd = () => Array.from(document.querySelectorAll('input[type=password]')).find((el) => editable(el) && shown(el));
     const findSignIn = (el) => {
       const btn = document.querySelector(SUBMIT_SEL)
@@ -447,10 +448,11 @@ function attach(window, config) {
 
   // A stay on Teams means the last sign-in worked, so the next one may submit
   // again. A short stop there does not: Teams also loads first when signed out.
+  // Judged on leaving Teams, as the sign-in can start on a page not known here.
   const trackSignIn = (url) => {
     if (isTeamsUrl(url)) {
       onTeamsSince ??= Date.now();
-    } else if (isLoginUrl(url, extraHosts)) {
+    } else {
       if (onTeamsSince !== null && Date.now() - onTeamsSince >= NEW_SIGN_IN_AFTER_MS) {
         submittedOrigins.clear();
       }

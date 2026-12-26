@@ -77,6 +77,8 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
     }
     const password = new HTMLInputElement();
     password.getAttribute = () => null;
+    // As on the Microsoft page: the field is there on the email step, unseen.
+    password.checkVisibility = () => !onEmailStep;
     let onEmailStep = emailStep;
     const observers = new Set();
     // A page's timers and observers end with it.
@@ -123,8 +125,6 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
         observe() { observers.add(this.#callback); }
         disconnect() { observers.delete(this.#callback); }
       },
-      // As on the Microsoft page: the field is there on the email step, unseen.
-      getComputedStyle: (el) => ({ opacity: el === password && onEmailStep ? '0' : '1' }),
       document: {
         documentElement: {},
         querySelector: (sel) => find(sel)[0] ?? null,
@@ -200,13 +200,35 @@ describe('ssoPasswordPrefill auto-submit', () => {
     assert.strictEqual(submissions.length, 1);
   });
 
+  it('counts only the time on Teams, not on a sign-in page it does not know', async (t) => {
+    const other = 'https://idp.example.org/mfa';
+    const { go, submissions, clock } = setUp(t);
+    go(LOGIN);
+    await until(() => submissions.length === 1);
+    go(TEAMS);
+    clock.now += 5000;
+    go(other);
+    clock.now += 3600_000;
+    go(LOGIN);
+    await settle();
+    assert.strictEqual(submissions.length, 1);
+
+    // A sign-in that starts on such a page after a stay on Teams is a new one.
+    go(TEAMS);
+    clock.now += 3600_000;
+    go(other);
+    go(LOGIN);
+    await until(() => submissions.length === 2);
+  });
+
   it('submits again once the session expires after a stay on Teams', async (t) => {
     const { go, wc, submissions, clock } = setUp(t, { afterSubmit: () => TEAMS });
     go(LOGIN);
     await until(() => wc.mainFrame.framesInSubtree[0].url === TEAMS);
     clock.now += 3600_000;
     go(LOGIN);
-    await until(() => submissions.length === 2);
+    await until(() => submissions.length > 1);
+    assert.strictEqual(submissions.length, 2);
   });
 
   it('still submits when several scripts in one page become ready together', async (t) => {
@@ -264,7 +286,8 @@ describe('ssoPasswordPrefill auto-submit', () => {
     go('https://teams.microsoft.com/v2/');
     clock.now += 3600_000;
     go(LOGIN);
-    await until(() => submissions.length === 2);
+    await until(() => submissions.length > 1);
+    assert.strictEqual(submissions.length, 2);
   });
 
   it('submits once on each host of a federated sign-in', async (t) => {
