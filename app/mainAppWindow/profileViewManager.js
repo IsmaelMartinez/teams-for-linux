@@ -365,6 +365,9 @@ class ProfileViewManager {
    * listener wired in `initialize()`) are wrapped by these guards.
    */
   async bootstrapProfileZeroIfNeeded() {
+    // Profile 0 was just removed, and its login cookies may still be there.
+    if (this.#rootIsBlank) return null;
+
     // Sync guard: skip if a legacy-partition profile already exists.
     // Checking for the legacy partition specifically (rather than "any
     // profile exists") means a user who already added other profiles
@@ -396,6 +399,8 @@ class ProfileViewManager {
         );
         return null;
       }
+
+      if (this.#rootIsBlank) return null; // removed during the read
 
       if (!hasAuthCookie(cookies)) {
         console.debug(

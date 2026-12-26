@@ -426,6 +426,35 @@ describe('ProfileViewManager sender attribution wiring', () => {
     assert.deepStrictEqual(order, ['about:blank', 'about:blank', 'clear root session']);
   });
 
+  it('does not register Profile 0 again while it is being removed', async (t) => {
+    const { session } = require('electron');
+    let answer;
+    t.mock.method(session, 'fromPartition', () => ({
+      cookies: { get: () => new Promise((resolve) => { answer = () => resolve([{ name: 'ESTSAUTH' }]); }) },
+      clearStorageData: async () => {},
+    }));
+    const profiles = [PROFILE_A];
+    const { pm, pvm } = build(profiles);
+    pm.activeId = PROFILE_A.id;
+    pm.bootstrapLegacyProfile = () => { profiles.push(LEGACY); return LEGACY; };
+
+    // Still reading the cookies when the removal comes.
+    const reading = pvm.bootstrapProfileZeroIfNeeded();
+    profiles.push(LEGACY);
+    pm.emit('add', LEGACY);
+    profiles.pop();
+    pm.emit('remove', { removedId: LEGACY.id, activeId: PROFILE_A.id });
+    assert.strictEqual(pvm.isRootBlank(), true);
+    answer();
+    assert.strictEqual(await reading, null);
+
+    // A Teams page that interrupts the removal.
+    answer = null;
+    assert.strictEqual(await pvm.bootstrapProfileZeroIfNeeded(), null);
+    assert.strictEqual(answer, null, 'the cookies are not even read');
+    assert.deepStrictEqual(profiles, [PROFILE_A]);
+  });
+
   it('waits for every storage to be cleared before Teams loads again', async (t) => {
     t.mock.method(console, 'warn', () => {});
     let finish;
