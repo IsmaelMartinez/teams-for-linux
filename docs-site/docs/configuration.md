@@ -396,7 +396,7 @@ Content other than `active` or `inactive` is logged as a warning and ignored, fa
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `auth.basic.user` | `string` | `""` | User to use for SSO basic auth |
-| `auth.basic.passwordCommand` | `string` | `""` | Command to execute to retrieve password for SSO basic auth |
+| `auth.basic.passwordCommand` | `string` | `""` | Command whose first stdout line is the password for SSO basic auth |
 | `auth.basic.hosts` | `array` | `[]` | Hostnames (or parent domains) allowed to receive these credentials or the login dialog, for example your ADFS host. Empty answers any HTTPS server that asks |
 
 The credentials answer an HTTP authentication challenge (Basic or NTLM), and any request the Teams page makes can raise one. Set `auth.basic.hosts` to the servers that should receive them, so no other server is answered:
