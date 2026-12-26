@@ -868,6 +868,70 @@ describe('DownloadManager', () => {
 		assert.deepStrictEqual(item._setSavePathCalls, [path.join(saveDir, 'report.pdf')]);
 	});
 
+	// Drives one download through a manager configured with `saveDirectory` and
+	// returns the save paths it set plus the warnings it logged.
+	function savePathsFor(t, saveDirectory) {
+		const warn = t.mock.method(console, 'warn', () => {});
+		const mkdir = t.mock.method(fs, 'mkdirSync', () => {});
+		const DownloadManager = require(downloadManagerPath);
+		const manager = new DownloadManager(enabledConfig({ download: { saveDirectory } }));
+		const fakeSession = makeFakeSession();
+		manager.initialize(fakeSession);
+		const items = ['a.pdf', 'b.pdf'].map((name) => makeFakeDownloadItem(name, '', { totalBytes: 100 }));
+		for (const item of items) fakeSession.emit('will-download', {}, item);
+		return {
+			paths: items.flatMap((item) => item._setSavePathCalls),
+			created: mkdir.mock.calls.map((call) => call.arguments[0]),
+			warnings: warn.mock.calls.map((call) => call.arguments.join(' ')),
+		};
+	}
+
+	function setSnapHome(t, value) {
+		const before = process.env.SNAP_REAL_HOME;
+		t.after(() => {
+			if (before === undefined) delete process.env.SNAP_REAL_HOME;
+			else process.env.SNAP_REAL_HOME = before;
+		});
+		if (value === undefined) delete process.env.SNAP_REAL_HOME;
+		else process.env.SNAP_REAL_HOME = value;
+	}
+
+	it('expands a leading ~ in saveDirectory to the home folder', (t) => {
+		setSnapHome(t, undefined);
+		const home = path.join(os.tmpdir(), 'dm-no-such-home');
+		t.mock.method(os, 'homedir', () => home);
+
+		const nested = savePathsFor(t, '~/Teams Files');
+		const dir = path.join(home, 'Teams Files');
+		assert.deepStrictEqual(nested.paths, [path.join(dir, 'a.pdf'), path.join(dir, 'b.pdf')]);
+		assert.deepStrictEqual(nested.created, [dir, dir]);
+		assert.deepStrictEqual(nested.warnings, []);
+	});
+
+	it('takes a bare ~ as the home folder itself', (t) => {
+		setSnapHome(t, undefined);
+		const home = path.join(os.tmpdir(), 'dm-no-such-home');
+		t.mock.method(os, 'homedir', () => home);
+		assert.deepStrictEqual(savePathsFor(t, '~').paths, [path.join(home, 'a.pdf'), path.join(home, 'b.pdf')]);
+	});
+
+	it('expands ~ to the real home folder inside a snap', (t) => {
+		const real = path.join(os.tmpdir(), 'dm-no-such-real-home');
+		setSnapHome(t, real);
+		assert.strictEqual(savePathsFor(t, '~/Downloads').paths[0], path.join(real, 'Downloads', 'a.pdf'));
+	});
+
+	for (const value of ['Downloads', './Downloads', '~someone/Downloads']) {
+		it(`ignores the relative saveDirectory ${value}, warning once without naming it`, (t) => {
+			const { paths, created, warnings } = savePathsFor(t, value);
+			assert.deepStrictEqual(paths, []);
+			assert.deepStrictEqual(created, []);
+			assert.strictEqual(warnings.length, 1);
+			assert.match(warnings[0], /absolute path/);
+			assert.ok(!warnings[0].includes(value));
+		});
+	}
+
 	it('does not apply saveDirectory to an already externally-managed item', (t) => {
 		const { fakeSession } = makeSaveDirManager(t);
 
