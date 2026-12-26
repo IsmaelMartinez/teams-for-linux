@@ -140,7 +140,7 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
     context.window = context;
     vm.createContext(context);
     const enableSignIn = () => { button.disabled = false; mutate(); };
-    return { url, close, enableSignIn, clickNext: () => button.click(), email, now: pageNow, watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
+    return { url, close, enableSignIn, clickNext: () => button.click(), email, password, now: pageNow, watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
   }
 
   const close = () => wc.mainFrame?.framesInSubtree[0].close();
@@ -245,6 +245,29 @@ describe('ssoPasswordPrefill auto-submit', () => {
     await until(() => submissions.length > 0);
     await settle();
     assert.deepStrictEqual(submissions, [{ url: LOGIN, password: 'secret' }]);
+  });
+
+  it('leaves the field to the user after submitting, even if another script is still filling', async (t) => {
+    // The page rejects the password in place, without a navigation.
+    const { go, wc, submissions } = setUp(t, { signInEnabled: false });
+    go(LOGIN);
+    const [frame] = wc.mainFrame.framesInSubtree;
+    await until(() => frame.password.value === 'secret');
+    // The second script fills late, as after a slow password command.
+    const run = frame.executeJavaScript;
+    let held;
+    frame.executeJavaScript = (script) => (script.includes('const PWD')
+      ? new Promise((resolve) => { held = () => resolve(run(script)); })
+      : run(script));
+    wc.emit('did-frame-navigate', {}, 'https://login.live.com/Me.htm');
+    await until(() => held);
+    frame.enableSignIn();
+    await until(() => submissions.length === 1);
+    frame.password.value = 'typed';
+    held();
+    await settle();
+    assert.strictEqual(frame.password.value, 'typed');
+    assert.strictEqual(submissions.length, 1);
   });
 
   it('does not take Next on the email step for Sign in, nor click it too early', async (t) => {

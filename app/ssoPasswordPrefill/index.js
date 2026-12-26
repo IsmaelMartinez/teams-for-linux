@@ -267,6 +267,7 @@ function buildPasswordFillScript(password, autoSubmit) {
     let ticks = 0;
     const done = () => { obs.disconnect(); clearInterval(iv); clearTimeout(t); resolve(!filled ? 'no-field' : (ready ? 'ready' : 'filled')); };
     const tick = () => {
+      if (NS.submitted) return done(); // from here on the field is the user's
       ticks += 1;
       const el = findPwd();
       if (!el) { if (filled) return done(); return; } // field gone after submit -> done
@@ -281,11 +282,11 @@ function buildPasswordFillScript(password, autoSubmit) {
       }
       if (ticks > 40) done(); // ~10s safety cap
     };
-    tick();
     const obs = new MutationObserver(tick);
     obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
     const iv = setInterval(tick, 250);
     const t = setTimeout(done, 10000);
+    tick();
   }))()`;
 }
 
@@ -297,8 +298,10 @@ function buildSignInScript() {
     const el = findPwd();
     if (!window.__ssoPrefill?.ready || !el || !el.value) return false;
     const btn = findSignIn(el);
-    if (btn) btn.click();
-    return !!btn;
+    if (!btn) return false;
+    window.__ssoPrefill.submitted = true;
+    btn.click();
+    return true;
   })()`;
 }
 
