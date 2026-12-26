@@ -60,8 +60,9 @@ const TEAMS = 'https://teams.cloud.microsoft/v2/';
 // A window whose pages run the real injected scripts. Every login page shows a
 // password form; clicking its button counts as a submission and, as the
 // Microsoft page does, loads whatever `afterSubmit` answers.
-function fakeWindow(afterSubmit) {
+function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false } = {}) {
   const submissions = [];
+  const nexts = [];
   let fills = 0;
   const wc = new EventEmitter();
 
@@ -75,32 +76,63 @@ function fakeWindow(afterSubmit) {
       dispatchEvent() {}
     }
     const password = new HTMLInputElement();
+    password.getAttribute = () => null;
+    let onEmailStep = emailStep;
+    const observers = new Set();
+    const mutate = () => { for (const callback of [...observers]) callback(); };
     const button = {
       offsetParent: {},
+      disabled: !signInEnabled,
+      focus() {},
+      // The observer clicks Next through a chain of mouse events.
+      dispatchEvent(event) { if (event.type === 'click') this.click(); },
       click: () => {
+        if (onEmailStep) {
+          nexts.push(password.value);
+          onEmailStep = false;
+          mutate();
+          return;
+        }
         submissions.push({ url, password: password.value });
         const next = afterSubmit(url);
         if (next) setImmediate(() => wc.go(next));
       },
     };
+    const email = new HTMLInputElement();
     const isForm = url.startsWith('https://login.') || url.startsWith('https://adfs.');
+    const find = (sel) => {
+      if (!isForm) return [];
+      if (sel === 'input[type=password]') return [password];
+      if (sel.includes('submit')) return [button];
+      return sel.includes('loginfmt') && onEmailStep ? [email] : [];
+    };
     const context = {
       HTMLInputElement,
-      Event: class {},
-      MutationObserver: class { observe() {} disconnect() {} },
+      Event: class { constructor(type) { this.type = type; } },
+      MouseEvent: class { constructor(type) { this.type = type; } },
+      MutationObserver: class {
+        #callback;
+        constructor(callback) { this.#callback = callback; }
+        observe() { observers.add(this.#callback); }
+        disconnect() { observers.delete(this.#callback); }
+      },
+      // As on the Microsoft page: the field is there on the email step, unseen.
+      getComputedStyle: (el) => ({ opacity: el === password && onEmailStep ? '0' : '1' }),
       document: {
         documentElement: {},
-        querySelector: (sel) => (isForm && sel.includes('submit') ? button : null),
-        querySelectorAll: (sel) => (isForm && sel === 'input[type=password]' ? [password] : []),
+        querySelector: (sel) => find(sel)[0] ?? null,
+        querySelectorAll: find,
       },
-      setInterval: (fn) => setInterval(fn, 1),
+      // 25 times faster than the real page.
+      setInterval: (fn, ms) => setInterval(fn, ms / 25),
       clearInterval,
-      setTimeout: () => 0,
-      clearTimeout: () => {},
+      setTimeout: (fn, ms) => setTimeout(fn, ms / 25),
+      clearTimeout,
     };
     context.window = context;
     vm.createContext(context);
-    return { url, executeJavaScript: async (script) => vm.runInContext(script, context) };
+    const enableSignIn = () => { button.disabled = false; mutate(); };
+    return { url, enableSignIn, watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
   }
 
   wc.go = (url) => {
@@ -108,19 +140,23 @@ function fakeWindow(afterSubmit) {
     wc.emit('did-navigate', {}, url);
     wc.emit('dom-ready');
   };
-  return { window: { webContents: wc }, submissions, go: wc.go, fills: () => fills };
+  return { window: { webContents: wc }, wc, submissions, nexts, go: wc.go, fills: () => fills };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 250));
+const ticks = () => new Promise((resolve) => setTimeout(resolve, 50));
+async function until(condition) {
+  while (!condition()) await new Promise((resolve) => setTimeout(resolve, 1));
+}
 
-function setUp(t, { autoSubmit = true, afterSubmit = () => null, extraHosts } = {}) {
+function setUp(t, { autoSubmit = true, afterSubmit = () => null, extraHosts, user, ...page } = {}) {
   t.mock.method(console, 'info', () => {});
   const clock = { now: 1_000_000 };
   t.mock.method(Date, 'now', () => clock.now);
-  const fake = fakeWindow(afterSubmit);
+  const fake = fakeWindow(afterSubmit, page);
   attach(fake.window, {
     app: { url: 'https://teams.cloud.microsoft' },
-    auth: { webLogin: { passwordCommand: 'echo secret', autoSubmit, extraHosts } },
+    auth: { webLogin: { user, passwordCommand: 'echo secret', autoSubmit, extraHosts } },
   });
   return { ...fake, clock };
 }
@@ -155,6 +191,40 @@ describe('ssoPasswordPrefill auto-submit', () => {
     const { go, submissions, clock } = setUp(t, { afterSubmit: () => TEAMS });
     go(LOGIN);
     await settle();
+    clock.now += 3600_000;
+    go(LOGIN);
+    await settle();
+    assert.strictEqual(submissions.length, 2);
+  });
+
+  it('still submits when several scripts in one page become ready together', async (t) => {
+    const { go, wc, submissions } = setUp(t, { signInEnabled: false });
+    go(LOGIN);
+    const [frame] = wc.mainFrame.framesInSubtree;
+    await until(() => frame.watchers() === 1);
+    // A sign-in frame inside the page starts a second fill script in it.
+    wc.emit('did-frame-navigate', {}, 'https://login.live.com/Me.htm');
+    await until(() => frame.watchers() === 2);
+    await ticks();
+    frame.enableSignIn();
+    await settle();
+    assert.deepStrictEqual(submissions, [{ url: LOGIN, password: 'secret' }]);
+  });
+
+  it('does not take Next on the email step for Sign in', async (t) => {
+    const { go, submissions, nexts } = setUp(t, { emailStep: true, user: 'a@example.org' });
+    go(LOGIN);
+    await settle();
+    await settle();
+    assert.deepStrictEqual(nexts, [''], 'the unseen password field is left alone');
+    assert.deepStrictEqual(submissions, [{ url: LOGIN, password: 'secret' }]);
+  });
+
+  it('recognises a stay on Teams when extraHosts covers the Teams host too', async (t) => {
+    const { go, submissions, clock } = setUp(t, { extraHosts: ['microsoft.com'] });
+    go(LOGIN);
+    await settle();
+    go('https://teams.microsoft.com/v2/');
     clock.now += 3600_000;
     go(LOGIN);
     await settle();

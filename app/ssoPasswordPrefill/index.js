@@ -101,7 +101,10 @@ const RENDERER_PRELUDE = `
       el.dispatchEvent(new Event('change', { bubbles: true }));
     };
     const SUBMIT_SEL = '#idSIButton9, input[type=submit], button[type=submit]';
-    const findPwd = () => Array.from(document.querySelectorAll('input[type=password]')).find(editable);
+    // The email step already holds the password field, invisible. Filling that one
+    // would make Next look like Sign in.
+    const shown = (el) => el.getAttribute('aria-hidden') !== 'true' && getComputedStyle(el).opacity !== '0';
+    const findPwd = () => Array.from(document.querySelectorAll('input[type=password]')).find((el) => editable(el) && shown(el));
     const findSignIn = (el) => {
       const btn = document.querySelector(SUBMIT_SEL)
         || (el.form && el.form.querySelector('button, input[type=submit]'));
@@ -229,7 +232,7 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
 
 // Resolves 'ready' as soon as Sign in may be clicked (autoSubmit only; the click
 // is buildSignInScript's), else 'filled' or 'no-field' once it stops watching.
-function buildPasswordFillScript(password, autoSubmit, gen) {
+function buildPasswordFillScript(password, autoSubmit) {
   // JSON.stringify safely encodes the password (quotes, backslashes, unicode,
   // newlines, `</script>`) as a JS string literal for embedding.
   //
@@ -258,7 +261,8 @@ function buildPasswordFillScript(password, autoSubmit, gen) {
       if (AUTO && stable >= 2 && findSignIn(el)) {
         ready = true;
         // Marks this document, so the click cannot land in one that replaced it.
-        NS.ready = ${JSON.stringify(gen)};
+        // Not per script: several can be ready at once, and any may click.
+        NS.ready = true;
         return done();
       }
       if (ticks > 40) done(); // ~10s safety cap
@@ -273,11 +277,11 @@ function buildPasswordFillScript(password, autoSubmit, gen) {
 
 // Clicks Sign in, if this is still the document that reported ready and its
 // password was not emptied since. Resolves whether it clicked.
-function buildSignInScript(gen) {
+function buildSignInScript() {
   return `(() => {
     ${RENDERER_PRELUDE}
     const el = findPwd();
-    if (window.__ssoPrefill?.ready !== ${JSON.stringify(gen)} || !el || !el.value) return false;
+    if (!window.__ssoPrefill?.ready || !el || !el.value) return false;
     const btn = findSignIn(el);
     if (btn) btn.click();
     return !!btn;
@@ -322,9 +326,13 @@ function attach(window, config) {
   };
 
   const teamsOrigin = originOf(config.app?.url);
+  // Teams hosts win over `extraHosts`, whose suffixes can cover them as well
+  // ("microsoft.com"). The configured URL does not: it may be a sign-in page.
   const isTeamsUrl = (url) => {
     const origin = originOf(url);
-    return !!origin && (origin === teamsOrigin || isTeamsHost(new URL(url).hostname));
+    if (!origin) return false;
+    if (isTeamsHost(new URL(url).hostname)) return true;
+    return origin === teamsOrigin && !isLoginUrl(url, extraHosts);
   };
 
   // All frames in the webContents (main + iframes). Teams renders the login in
@@ -402,11 +410,11 @@ function attach(window, config) {
       }
 
       const fill = await frame.executeJavaScript(
-        buildPasswordFillScript(password, autoSubmit, gen),
+        buildPasswordFillScript(password, autoSubmit),
         true,
       );
       if (fill === "ready") {
-        await submitOnce(frame, origin, gen);
+        await submitOnce(frame, origin);
         return;
       }
       console.info("[SSO_PREFILL] Credential filled", { result: fill });
@@ -415,11 +423,11 @@ function attach(window, config) {
     }
   }
 
-  async function submitOnce(frame, origin, gen) {
+  async function submitOnce(frame, origin) {
     if (submittedOrigins.has(origin)) return;
     // Before the click: the navigation it starts can drop the script's answer.
     submittedOrigins.add(origin);
-    const clicked = await frame.executeJavaScript(buildSignInScript(gen), true);
+    const clicked = await frame.executeJavaScript(buildSignInScript(), true);
     if (!clicked) submittedOrigins.delete(origin);
     console.info("[SSO_PREFILL] Credential filled", { submitted: clicked });
   }
@@ -427,13 +435,13 @@ function attach(window, config) {
   // A stay on Teams means the last sign-in worked, so the next one may submit
   // again. A short stop there does not: Teams also loads first when signed out.
   const trackSignIn = (url) => {
-    if (isLoginUrl(url, extraHosts)) {
+    if (isTeamsUrl(url)) {
+      onTeamsSince ??= Date.now();
+    } else if (isLoginUrl(url, extraHosts)) {
       if (onTeamsSince !== null && Date.now() - onTeamsSince >= NEW_SIGN_IN_AFTER_MS) {
         submittedOrigins.clear();
       }
       onTeamsSince = null;
-    } else if (isTeamsUrl(url)) {
-      onTeamsSince ??= Date.now();
     }
   };
 
