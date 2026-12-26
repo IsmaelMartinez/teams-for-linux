@@ -1,5 +1,31 @@
 # Changelog
 
+## [2.38.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.37.0...v2.38.0) (2026-12-26)
+
+
+### Features
+
+* **meetings:** open shared content in a window of its own ([#3415](https://github.com/IsmaelMartinez/teams-for-linux/issues/3415)) ([b2e8329](https://github.com/IsmaelMartinez/teams-for-linux/commit/b2e83291fab51597a65afd7d8a81520df834f6c5))
+* **multi-account:** cycle profiles from the keyboard and open one with --profile-id ([#3419](https://github.com/IsmaelMartinez/teams-for-linux/issues/3419)) ([5838690](https://github.com/IsmaelMartinez/teams-for-linux/commit/5838690bf313781f50b2b34a0aace14f4a738b01))
+* **secondaryWindow:** opt-in second Teams window for calls ([#3401](https://github.com/IsmaelMartinez/teams-for-linux/issues/3401)) ([b772ffc](https://github.com/IsmaelMartinez/teams-for-linux/commit/b772ffc99fe64d32da83d5b7420d31b0a1ff32d9))
+* **webauthn:** find Chrome and Edge beta for the browser backend ([#3421](https://github.com/IsmaelMartinez/teams-for-linux/issues/3421)) ([76febed](https://github.com/IsmaelMartinez/teams-for-linux/commit/76febed75708c992697951c4f0b0147c74581ea8))
+
+
+### Bug Fixes
+
+* **downloads:** expand ~ in download.saveDirectory and refuse relative paths ([#3424](https://github.com/IsmaelMartinez/teams-for-linux/issues/3424)) ([a11cd1f](https://github.com/IsmaelMartinez/teams-for-linux/commit/a11cd1fcd2c6aaf89ed327f9ea2fb4c25bd5b598))
+* **login:** submit the sign-in password only once per sign-in ([#3425](https://github.com/IsmaelMartinez/teams-for-linux/issues/3425)) ([1c9de33](https://github.com/IsmaelMartinez/teams-for-linux/commit/1c9de33359643ab365529dae3afd0ba2e36baa48))
+* **multi-account:** sign the original account out when it is removed ([#3426](https://github.com/IsmaelMartinez/teams-for-linux/issues/3426)) ([8e0f331](https://github.com/IsmaelMartinez/teams-for-linux/commit/8e0f331f4037175e1bc2ec99ac21fb97e8671748))
+
+
+### Documentation
+
+* **site:** add a home page and refresh the documentation theme ([#3432](https://github.com/IsmaelMartinez/teams-for-linux/issues/3432)) ([2770178](https://github.com/IsmaelMartinez/teams-for-linux/commit/2770178a8cd361444085a0eb8fcac2a20981e4cf))
+
+### Thanks
+
+Big thanks to @AdolfoCarneiro, @joakim-tjernlund, @jpenberthy, @schummar for contributing to this release.
+
 ## [2.37.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.36.0...v2.37.0) (2026-12-23)
 
 

@@ -1,6 +1,6 @@
 {
   "name": "teams-for-linux",
-  "version": "2.37.0",
+  "version": "2.38.0",
   "main": "app/index.js",
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
