@@ -410,6 +410,25 @@ describe('ProfileViewManager sender attribution wiring', () => {
     assert.strictEqual(partitionSessions[LEGACY.partition].clearCalls, 1);
   });
 
+  it('waits for every storage to be cleared before Teams loads again', async (t) => {
+    t.mock.method(console, 'warn', () => {});
+    let finish;
+    const { order } = await removeProfileZero({
+      activeId: null,
+      before: () => {
+        const { session } = require('electron');
+        t.mock.method(session, 'fromPartition', () => ({
+          clearStorageData: async () => { throw new Error('nope'); },
+        }));
+      },
+      clear: () => new Promise((resolve) => { finish = resolve; }),
+    });
+    assert.deepStrictEqual(order, ['about:blank', 'clear root session']);
+    finish();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(order.at(-1), 'https://teams.cloud.microsoft');
+  });
+
   it('removing Profile 0 closes the popups its page opened', async () => {
     const { popup } = await removeProfileZero();
     assert.strictEqual(popup.webContents.closed, true);

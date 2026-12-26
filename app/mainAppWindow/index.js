@@ -443,6 +443,7 @@ const authRecovery = createAuthRecovery({
   cleanAuthCookies: cleanExpiredAuthCookies,
   showMessageBox: (options) => dialog.showMessageBox(window, options),
   getActiveCallSenderIds: () => callRegistry.activeIds(),
+  isRootLeftBlank: () => Boolean(rootBlankCheck?.()),
 });
 
 // The root window's login popups (onBeforeRequestHandler, onNewWindow) run

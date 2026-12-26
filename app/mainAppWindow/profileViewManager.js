@@ -582,7 +582,7 @@ class ProfileViewManager {
       webContents.session,
       session.fromPartition(LEGACY_PARTITION),
     ]);
-    for (const child of [...this.#rootDescendants.values()]) {
+    for (const child of this.#rootDescendants.values()) {
       if (!child.isDestroyed()) child.close();
     }
     // Teams objects to unloading during a call. The removal is already
@@ -595,11 +595,13 @@ class ProfileViewManager {
       // The root window takes the focus when it navigates.
       if (!this.#chromeExpanded && this.#window.isFocused()) this.#focusActive();
     }
-    try {
-      await Promise.all([...sessions].map((s) => s.clearStorageData()));
-    } catch (error) {
+    // All of them: Teams must not load while one is still being cleared.
+    const results = await Promise.allSettled(
+      Array.from(sessions, (s) => s.clearStorageData())
+    );
+    for (const { reason } of results.filter((r) => r.status === "rejected")) {
       console.warn("[ProfileViewManager] clearStorageData failed for Profile 0", {
-        message: error.message,
+        message: reason?.message,
       });
     }
     this.#rootIsClearing = false;
