@@ -1314,7 +1314,7 @@ The cache management feature automatically cleans cache files when they grow too
 
 **Cleaned:**
 - Cache directories (main Cache, GPUCache, Code Cache)
-- Partition-specific cached data for your configured partition (e.g. `Partitions/teams-4-linux/{Cache,GPUCache,Code Cache}`)
+- Partition-specific cached data for your configured partition (e.g. `Partitions/teams-4-linux/{Cache,GPUCache,Code Cache}`) and for every multi-account profile
 - Temporary WAL/journal files that are known to cause token corruption
 
 **Preserved:**
