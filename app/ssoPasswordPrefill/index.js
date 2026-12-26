@@ -12,7 +12,7 @@
  *   (`auth.webLogin.passwordCommand`), e.g. `pass show teams`, so the app itself
  *   stores no secret,
  * - with `auth.webLogin.autoSubmit`, advances each step (clicks Next after the email,
- *   Sign in after the password), and
+ *   Sign in after the password, once per sign-in), and
  * - with `auth.webLogin.verifyMethod`, clicks the matching option on the "Verify your
  *   identity" MFA method-selection page (e.g. "Text").
  *
@@ -41,13 +41,16 @@
  */
 
 const { exec } = require("node:child_process");
-const { isPrefillLoginHost } = require("../helpers/teamsHosts");
+const { isPrefillLoginHost, isTeamsHost } = require("../helpers/teamsHosts");
 
 // How long the renderer observer watches for the password field / MFA options,
 // and how long the password command may run before being killed.
 const OBSERVER_TIMEOUT_MS = 20000;
 const COMMAND_TIMEOUT_MS = 15000;
 const COMMAND_MAX_BUFFER = 1024 * 1024;
+// How long the window has to stay on Teams before a return to the sign-in page
+// counts as a new sign-in. Signed out, Teams sends the window back in seconds.
+const NEW_SIGN_IN_AFTER_MS = 60000;
 
 /**
  * Whether a URL is a login page we may act on. Pure; exported for testing.
@@ -98,7 +101,16 @@ const RENDERER_PRELUDE = `
       el.dispatchEvent(new Event('change', { bubbles: true }));
     };
     const SUBMIT_SEL = '#idSIButton9, input[type=submit], button[type=submit]';
-    const findPwd = () => Array.from(document.querySelectorAll('input[type=password]')).find(editable);
+    // The email step already holds the password field, invisible. Filling that one
+    // would make Next look like Sign in.
+    const shown = (el) => el.getAttribute('aria-hidden') !== 'true'
+      && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const findPwd = () => Array.from(document.querySelectorAll('input[type=password]')).find((el) => editable(el) && shown(el));
+    const findSignIn = (el) => {
+      const btn = document.querySelector(SUBMIT_SEL)
+        || (el.form && el.form.querySelector('button, input[type=submit]'));
+      return btn && editable(btn) ? btn : null;
+    };
 `;
 
 // Runs in the login page's own context. Handles the current page: fills the
@@ -137,6 +149,14 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
     };
     const EMAIL_SEL = 'input[type=email], input[name=loginfmt], input[name=username], input[autocomplete=username], input[type=text][name*="email" i]';
 
+    // Real typing only: a page's reset fires no input event, and ours is untrusted.
+    if (USER && !NS.watchesEmail) {
+      NS.watchesEmail = true;
+      document.addEventListener('input', (e) => {
+        if (e.isTrusted && e.target.matches(EMAIL_SEL)) NS.emailTyped = true;
+      }, true);
+    }
+
     let email = USER ? 'no-field' : 'skipped';
     let emailFilled = false;
     const fillEmail = () => {
@@ -144,6 +164,9 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
       const el = Array.from(document.querySelectorAll(EMAIL_SEL)).find(editable);
       if (!el) return;
       if (el.value) { email = 'already-filled'; emailFilled = true; return; }
+      // A page can reset the field while it loads, so refill it, unless it was
+      // the user who emptied it.
+      if (NS.emailTyped) return;
       setValue(el, USER);
       email = 'filled';
       emailFilled = true;
@@ -183,11 +206,16 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
     // cap is hit (avoids runaway clicking).
     let next = 'skipped';
     let nextAttempts = 0;
+    let nextSeenAt = null;
     const clickNext = () => {
       // Email step only: advance once the email is in and no password field yet.
-      if (!AUTO || !emailFilled || findPwd() || NS.next || nextAttempts >= 6) return;
+      // Whoever types their own email also decides when it is complete.
+      if (!AUTO || !emailFilled || NS.emailTyped || findPwd() || NS.next || nextAttempts >= 6) return;
       const btn = Array.from(document.querySelectorAll(SUBMIT_SEL)).find(editable);
-      if (btn) { activate(btn); NS.next = true; nextAttempts += 1; next = 'clicked'; }
+      if (!btn) return;
+      // Only one click is made, so give the page time to attach its handler.
+      nextSeenAt ??= performance.now();
+      if (performance.now() - nextSeenAt >= 500) { activate(btn); NS.next = true; nextAttempts += 1; next = 'clicked'; }
     };
 
     let verify = VERIFY ? 'no-match' : 'skipped';
@@ -206,7 +234,7 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
     const state = (pwdFound) => ({ pwd: pwdFound, email, account, verify, next });
     tick();
     if (findPwd()) return resolve(state(true));
-    const finish = (pwdFound) => { obs.disconnect(); clearTimeout(t); clearInterval(iv); resolve(state(pwdFound)); };
+    const finish = (pwdFound) => { obs.disconnect(); clearInterval(t); clearInterval(iv); resolve(state(pwdFound)); };
     // Bail as soon as a newer-generation script has taken over, so this one
     // stops looping instead of running until OBSERVER_TIMEOUT_MS.
     const step = () => { if (superseded()) return finish(false); tick(); if (findPwd()) finish(true); };
@@ -215,10 +243,17 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
     // Timer retries cover the case where AAD enables the button late and fires
     // no further mutations for the observer to react to.
     const iv = setInterval(step, 500);
-    const t = setTimeout(() => finish(false), ${OBSERVER_TIMEOUT_MS});
+    // An email step that already holds the invisible password field turns into
+    // the password step without a navigation, however long the user takes, so
+    // keep watching such a page.
+    const t = setInterval(() => {
+      if (!document.querySelector('input[type=password]')) finish(false);
+    }, ${OBSERVER_TIMEOUT_MS});
   }))()`;
 }
 
+// Resolves 'ready' as soon as Sign in may be clicked (autoSubmit only; the click
+// is buildSignInScript's), else 'filled' or 'no-field' once it stops watching.
 function buildPasswordFillScript(password, autoSubmit) {
   // JSON.stringify safely encodes the password (quotes, backslashes, unicode,
   // newlines, `</script>`) as a JS string literal for embedding.
@@ -226,44 +261,56 @@ function buildPasswordFillScript(password, autoSubmit) {
   // Resilient fill: the AAD password page often mounts a beat after the field
   // appears and resets the input to empty during hydration, so a one-shot fill
   // gets wiped and Sign in submits blank ("Please enter your password"). We
-  // re-apply the value whenever it drifts from PWD, and only click Sign in once
+  // re-apply the value whenever it drifts from PWD, and only report ready once
   // the value has held for two consecutive ticks (~0.5s) — i.e. after AAD has
   // stopped resetting it.
   return `(() => new Promise((resolve) => {
     ${RENDERER_PRELUDE}
     const PWD = ${JSON.stringify(password)};
     const AUTO = ${JSON.stringify(!!autoSubmit)};
-    // Shared with any concurrent script in this document so Sign in is clicked
-    // at most once even if more than one fill script is injected.
     const NS = (window.__ssoPrefill = window.__ssoPrefill || {});
     let filled = false;
-    let signedIn = false;
+    let ready = false;
     let stable = 0;
     let ticks = 0;
-    const done = () => { obs.disconnect(); clearInterval(iv); clearTimeout(t); resolve(!filled ? 'no-field' : (signedIn ? 'filled-submitted' : 'filled')); };
+    const done = () => { obs.disconnect(); clearInterval(iv); clearTimeout(t); resolve(!filled ? 'no-field' : (ready ? 'ready' : 'filled')); };
     const tick = () => {
+      if (NS.submitted) return done(); // from here on the field is the user's
       ticks += 1;
       const el = findPwd();
       if (!el) { if (filled) return done(); return; } // field gone after submit -> done
       if (el.value !== PWD) { setValue(el, PWD); filled = true; stable = 0; }
       else { filled = true; stable += 1; }
-      if (AUTO && !signedIn && !NS.signIn && stable >= 2) {
-        const btn = document.querySelector(SUBMIT_SEL)
-          || (el.form && el.form.querySelector('button, input[type=submit]'));
-        if (btn && editable(btn)) {
-          btn.click();
-          NS.signIn = true;
-          signedIn = true;
-        }
+      if (AUTO && stable >= 2 && findSignIn(el)) {
+        ready = true;
+        // Marks this document, so the click cannot land in one that replaced it.
+        // Not per script: several can be ready at once, and any may click.
+        NS.ready = true;
+        return done();
       }
       if (ticks > 40) done(); // ~10s safety cap
     };
-    tick();
     const obs = new MutationObserver(tick);
     obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
     const iv = setInterval(tick, 250);
     const t = setTimeout(done, 10000);
+    tick();
   }))()`;
+}
+
+// Clicks Sign in, if this is still the document that reported ready and its
+// password was not emptied since. Resolves whether it clicked.
+function buildSignInScript() {
+  return `(() => {
+    ${RENDERER_PRELUDE}
+    const el = findPwd();
+    if (!window.__ssoPrefill?.ready || !el || !el.value) return false;
+    const btn = findSignIn(el);
+    if (!btn) return false;
+    window.__ssoPrefill.submitted = true;
+    btn.click();
+    return true;
+  })()`;
 }
 
 /**
@@ -287,12 +334,30 @@ function attach(window, config) {
   const wc = window.webContents;
   let generation = 0;
 
+  // Origins whose Sign in was already clicked in the current sign-in. A page
+  // that comes back asking for the password has rejected it, and submitting it
+  // again on every reload can lock the account. Kept here because a flag in the
+  // page is lost with each reload. Per origin, since a federated sign-in can go
+  // through two.
+  const submittedOrigins = new Set();
+  let onTeamsSince = null;
+
   const originOf = (url) => {
     try {
       return new URL(url).origin;
     } catch {
       return null;
     }
+  };
+
+  const teamsOrigin = originOf(config.app?.url);
+  // Teams hosts win over `extraHosts`, whose suffixes can cover them as well
+  // ("microsoft.com"). The configured URL does not: it may be a sign-in page.
+  const isTeamsUrl = (url) => {
+    const origin = originOf(url);
+    if (!origin) return false;
+    if (isTeamsHost(new URL(url).hostname)) return true;
+    return origin === teamsOrigin && !isLoginUrl(url, extraHosts);
   };
 
   // All frames in the webContents (main + iframes). Teams renders the login in
@@ -341,6 +406,10 @@ function attach(window, config) {
       });
 
       if (!command || !result.pwd) return;
+      if (submittedOrigins.has(origin)) {
+        console.info("[SSO_PREFILL] Password was already submitted once, leaving the page to the user");
+        return;
+      }
 
       const password = firstLine(await runPasswordCommand(command));
       if (gen !== generation) return;
@@ -369,11 +438,38 @@ function attach(window, config) {
         buildPasswordFillScript(password, autoSubmit),
         true,
       );
+      if (fill === "ready") {
+        await submitOnce(frame, origin);
+        return;
+      }
       console.info("[SSO_PREFILL] Credential filled", { result: fill });
     } catch (error) {
       console.error("[SSO_PREFILL] Prefill failed", { code: error.code });
     }
   }
+
+  async function submitOnce(frame, origin) {
+    if (submittedOrigins.has(origin)) return;
+    // Before the click: the navigation it starts can drop the script's answer.
+    submittedOrigins.add(origin);
+    const clicked = await frame.executeJavaScript(buildSignInScript(), true);
+    if (!clicked) submittedOrigins.delete(origin);
+    console.info("[SSO_PREFILL] Credential filled", { submitted: clicked });
+  }
+
+  // A stay on Teams means the last sign-in worked, so the next one may submit
+  // again. A short stop there does not: Teams also loads first when signed out.
+  // Judged on leaving Teams, as the sign-in can start on a page not known here.
+  const trackSignIn = (url) => {
+    if (isTeamsUrl(url)) {
+      onTeamsSince ??= Date.now();
+    } else {
+      if (onTeamsSince !== null && Date.now() - onTeamsSince >= NEW_SIGN_IN_AFTER_MS) {
+        submittedOrigins.clear();
+      }
+      onTeamsSince = null;
+    }
+  };
 
   const onNav = () => {
     generation += 1;
@@ -398,7 +494,10 @@ function attach(window, config) {
   };
 
   wc.on("dom-ready", onNav);
-  wc.on("did-navigate", onNav);
+  wc.on("did-navigate", (_e, url) => {
+    trackSignIn(url);
+    onNav();
+  });
   // Subframe navigations don't fire did-navigate; catch login iframes too.
   wc.on("did-frame-navigate", (_e, url) => {
     if (isLoginUrl(url, extraHosts)) onNav();
