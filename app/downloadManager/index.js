@@ -1,5 +1,6 @@
 const { Notification, shell } = require("electron");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { hasAnyDomainSuffix } = require("../helpers/teamsHosts");
 
@@ -47,6 +48,24 @@ function looksLikePolicyBlock(url, receivedBytes) {
   const host = getHostname(url);
   if (!host) return false;
   return hasAnyDomainSuffix(host, POLICY_HOST_HINTS);
+}
+
+// The configured `saveDirectory` as an absolute path, or null when it is unset
+// or unusable. A relative path would be created wherever the app happened to be
+// started, so it is refused. A leading `~` is the home folder; inside a snap
+// HOME is the snap's private folder, so the real one is used.
+function resolveSaveDirectory(saveDirectory) {
+  if (typeof saveDirectory !== "string" || saveDirectory.trim() === "") {
+    return null;
+  }
+  if (saveDirectory === "~" || ["~/", `~${path.sep}`].includes(saveDirectory.slice(0, 2))) {
+    return path.join(process.env.SNAP_REAL_HOME || os.homedir(), saveDirectory.slice(1));
+  }
+  if (path.isAbsolute(saveDirectory)) return saveDirectory;
+  console.warn(
+    "[DownloadManager] Ignoring download.saveDirectory: it must be an absolute path or start with ~/",
+  );
+  return null;
 }
 
 // Mirror Chromium's default "name (1).ext" de-duplication, which forcing a
@@ -113,6 +132,7 @@ class DownloadManager {
   #jobEmitter;
   #launcherEmitter;
   #session = null;
+  #saveDirectory = null;
   // Hold strong references to live `Notification` instances so the V8 garbage
   // collector doesn't reap them — and their click/close listeners — between
   // `show()` and the user actually interacting with the toast. Entries are
@@ -173,6 +193,8 @@ class DownloadManager {
       return;
     }
     this.#session = targetSession;
+    // Resolved once, so an unusable value is reported once and not per download.
+    this.#saveDirectory = resolveSaveDirectory(this.#config.download.saveDirectory);
     targetSession.on("will-download", this.#onWillDownload.bind(this));
   }
 
@@ -291,6 +313,7 @@ class DownloadManager {
    *   the ask option wins when both are set.)
    * - `download.saveDirectory`: a fixed directory to drop files into without
    *   prompting. The filename Electron derived from the response is preserved.
+   *   See `resolveSaveDirectory` for which values are accepted.
    *
    * Any failure here is swallowed: a bad config value must never abort the
    * download, it just falls back to Electron's default location.
@@ -301,10 +324,8 @@ class DownloadManager {
       // Leave savePath unset so Electron prompts. Nothing to do.
       return;
     }
-    const saveDirectory = download.saveDirectory;
-    if (typeof saveDirectory !== "string" || saveDirectory.trim() === "") {
-      return;
-    }
+    const saveDirectory = this.#saveDirectory;
+    if (!saveDirectory) return;
     try {
       const filename = item.getFilename?.() ?? "download";
       // Create the directory if missing — otherwise setSavePath into a
