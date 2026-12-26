@@ -194,11 +194,15 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
     // cap is hit (avoids runaway clicking).
     let next = 'skipped';
     let nextAttempts = 0;
+    let nextSeenAt = null;
     const clickNext = () => {
       // Email step only: advance once the email is in and no password field yet.
       if (!AUTO || !emailFilled || findPwd() || NS.next || nextAttempts >= 6) return;
       const btn = Array.from(document.querySelectorAll(SUBMIT_SEL)).find(editable);
-      if (btn) { activate(btn); NS.next = true; nextAttempts += 1; next = 'clicked'; }
+      if (!btn) return;
+      // Only one click is made, so give the page time to attach its handler.
+      nextSeenAt ??= performance.now();
+      if (performance.now() - nextSeenAt >= 500) { activate(btn); NS.next = true; nextAttempts += 1; next = 'clicked'; }
     };
 
     let verify = VERIFY ? 'no-match' : 'skipped';
@@ -217,7 +221,7 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
     const state = (pwdFound) => ({ pwd: pwdFound, email, account, verify, next });
     tick();
     if (findPwd()) return resolve(state(true));
-    const finish = (pwdFound) => { obs.disconnect(); clearTimeout(t); clearInterval(iv); resolve(state(pwdFound)); };
+    const finish = (pwdFound) => { obs.disconnect(); clearInterval(t); clearInterval(iv); resolve(state(pwdFound)); };
     // Bail as soon as a newer-generation script has taken over, so this one
     // stops looping instead of running until OBSERVER_TIMEOUT_MS.
     const step = () => { if (superseded()) return finish(false); tick(); if (findPwd()) finish(true); };
@@ -226,7 +230,12 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
     // Timer retries cover the case where AAD enables the button late and fires
     // no further mutations for the observer to react to.
     const iv = setInterval(step, 500);
-    const t = setTimeout(() => finish(false), ${OBSERVER_TIMEOUT_MS});
+    // An email step that already holds the invisible password field turns into
+    // the password step without a navigation, however long the user takes, so
+    // keep watching such a page.
+    const t = setInterval(() => {
+      if (!document.querySelector('input[type=password]')) finish(false);
+    }, ${OBSERVER_TIMEOUT_MS});
   }))()`;
 }
 

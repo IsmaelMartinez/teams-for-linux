@@ -60,7 +60,7 @@ const TEAMS = 'https://teams.cloud.microsoft/v2/';
 // A window whose pages run the real injected scripts. Every login page shows a
 // password form; clicking its button counts as a submission and, as the
 // Microsoft page does, loads whatever `afterSubmit` answers.
-function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false } = {}) {
+function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, nextReadyAfter = 0, speed = 5 } = {}) {
   const submissions = [];
   const nexts = [];
   let fills = 0;
@@ -79,6 +79,8 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false } = {
     password.getAttribute = () => null;
     let onEmailStep = emailStep;
     const observers = new Set();
+    const pageNow = () => performance.now() * speed;
+    const loadedAt = pageNow();
     const mutate = () => { for (const callback of [...observers]) callback(); };
     const button = {
       offsetParent: {},
@@ -88,6 +90,7 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false } = {
       dispatchEvent(event) { if (event.type === 'click') this.click(); },
       click: () => {
         if (onEmailStep) {
+          if (pageNow() - loadedAt < nextReadyAfter) return;
           nexts.push(password.value);
           onEmailStep = false;
           mutate();
@@ -123,16 +126,17 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false } = {
         querySelector: (sel) => find(sel)[0] ?? null,
         querySelectorAll: find,
       },
-      // 25 times faster than the real page.
-      setInterval: (fn, ms) => setInterval(fn, ms / 25),
+      // `speed` times faster than the real page.
+      performance: { now: pageNow },
+      setInterval: (fn, ms) => setInterval(fn, ms / speed),
       clearInterval,
-      setTimeout: (fn, ms) => setTimeout(fn, ms / 25),
+      setTimeout: (fn, ms) => setTimeout(fn, ms / speed),
       clearTimeout,
     };
     context.window = context;
     vm.createContext(context);
     const enableSignIn = () => { button.disabled = false; mutate(); };
-    return { url, enableSignIn, watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
+    return { url, enableSignIn, clickNext: () => button.click(), watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
   }
 
   wc.go = (url) => {
@@ -143,10 +147,15 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false } = {
   return { window: { webContents: wc }, wc, submissions, nexts, go: wc.go, fills: () => fills };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 250));
-const ticks = () => new Promise((resolve) => setTimeout(resolve, 50));
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Long enough for one more fill and click, to show that none follows.
+const settle = () => wait(400);
 async function until(condition) {
-  while (!condition()) await new Promise((resolve) => setTimeout(resolve, 1));
+  const deadline = performance.now() + 10_000;
+  while (!condition()) {
+    if (performance.now() > deadline) throw new Error(`timed out waiting for ${condition}`);
+    await wait(1);
+  }
 }
 
 function setUp(t, { autoSubmit = true, afterSubmit = () => null, extraHosts, user, ...page } = {}) {
@@ -167,19 +176,16 @@ describe('ssoPasswordPrefill auto-submit', () => {
     // Bounded, so the endless loop this guards against still ends the test.
     const { go, submissions, fills } = setUp(t, { afterSubmit: () => (reloads++ < 5 ? LOGIN : null) });
     go(LOGIN);
+    await until(() => submissions.length > 0);
     await settle();
     assert.deepStrictEqual(submissions, [{ url: LOGIN, password: 'secret' }]);
-    const before = fills();
-    go(LOGIN);
-    await settle();
-    assert.strictEqual(submissions.length, 1);
-    assert.strictEqual(fills(), before, 'the rejected password is not filled in again');
+    assert.strictEqual(fills(), 1, 'the rejected password is not filled in again');
   });
 
   it('does not count a short stop on Teams as a new sign-in', async (t) => {
     const { go, submissions, clock } = setUp(t);
     go(LOGIN);
-    await settle();
+    await until(() => submissions.length === 1);
     go(TEAMS);
     clock.now += 5000;
     go(LOGIN);
@@ -188,47 +194,56 @@ describe('ssoPasswordPrefill auto-submit', () => {
   });
 
   it('submits again once the session expires after a stay on Teams', async (t) => {
-    const { go, submissions, clock } = setUp(t, { afterSubmit: () => TEAMS });
+    const { go, wc, submissions, clock } = setUp(t, { afterSubmit: () => TEAMS });
     go(LOGIN);
-    await settle();
+    await until(() => wc.mainFrame.framesInSubtree[0].url === TEAMS);
     clock.now += 3600_000;
     go(LOGIN);
-    await settle();
-    assert.strictEqual(submissions.length, 2);
+    await until(() => submissions.length === 2);
   });
 
   it('still submits when several scripts in one page become ready together', async (t) => {
-    const { go, wc, submissions } = setUp(t, { signInEnabled: false });
+    // Slower, so the first script is still watching when the second starts.
+    const { go, wc, submissions } = setUp(t, { signInEnabled: false, speed: 2 });
     go(LOGIN);
     const [frame] = wc.mainFrame.framesInSubtree;
     await until(() => frame.watchers() === 1);
     // A sign-in frame inside the page starts a second fill script in it.
     wc.emit('did-frame-navigate', {}, 'https://login.live.com/Me.htm');
     await until(() => frame.watchers() === 2);
-    await ticks();
+    await wait(500);
     frame.enableSignIn();
+    await until(() => submissions.length > 0);
     await settle();
     assert.deepStrictEqual(submissions, [{ url: LOGIN, password: 'secret' }]);
   });
 
-  it('does not take Next on the email step for Sign in', async (t) => {
-    const { go, submissions, nexts } = setUp(t, { emailStep: true, user: 'a@example.org' });
+  it('does not take Next on the email step for Sign in, nor click it too early', async (t) => {
+    const { go, submissions, nexts } = setUp(t, { emailStep: true, user: 'a@example.org', nextReadyAfter: 400 });
     go(LOGIN);
-    await settle();
+    await until(() => submissions.length > 0);
     await settle();
     assert.deepStrictEqual(nexts, [''], 'the unseen password field is left alone');
     assert.deepStrictEqual(submissions, [{ url: LOGIN, password: 'secret' }]);
   });
 
-  it('recognises a stay on Teams when extraHosts covers the Teams host too', async (t) => {
-    const { go, submissions, clock } = setUp(t, { extraHosts: ['microsoft.com'] });
+  it('still fills the password when the user takes long over the email step', async (t) => {
+    const { go, wc, fills } = setUp(t, { emailStep: true, autoSubmit: false, speed: 50 });
     go(LOGIN);
-    await settle();
+    await wait(500); // 25 seconds for the page, past the observer's 20
+    assert.strictEqual(fills(), 0);
+    wc.mainFrame.framesInSubtree[0].clickNext();
+    await until(() => fills() === 1);
+  });
+
+  it('recognises a stay on Teams when extraHosts covers the Teams host too', async (t) => {
+    const { go, submissions, clock } = setUp(t, { extraHosts: ['microsoft.com'], speed: 50 });
+    go(LOGIN);
+    await until(() => submissions.length === 1);
     go('https://teams.microsoft.com/v2/');
     clock.now += 3600_000;
     go(LOGIN);
-    await settle();
-    assert.strictEqual(submissions.length, 2);
+    await until(() => submissions.length === 2);
   });
 
   it('submits once on each host of a federated sign-in', async (t) => {
@@ -238,7 +253,7 @@ describe('ssoPasswordPrefill auto-submit', () => {
       afterSubmit: (url) => (url === LOGIN ? adfs : null),
     });
     go(LOGIN);
-    await settle();
+    await until(() => submissions.length === 2);
     await settle();
     assert.deepStrictEqual(submissions.map((s) => s.url), [LOGIN, adfs]);
   });
@@ -246,11 +261,10 @@ describe('ssoPasswordPrefill auto-submit', () => {
   it('fills on every page and never submits with autoSubmit off', async (t) => {
     const { go, submissions, fills } = setUp(t, { autoSubmit: false });
     go(LOGIN);
-    await settle();
-    const first = fills();
+    await until(() => fills() === 1);
     go(LOGIN);
+    await until(() => fills() === 2);
     await settle();
-    assert.ok(first > 0 && fills() > first);
     assert.strictEqual(submissions.length, 0);
   });
 });
