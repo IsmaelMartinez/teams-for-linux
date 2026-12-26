@@ -68,6 +68,10 @@ function hasAuthCookie(cookies) {
   );
 }
 
+// Ending the page of a removed Profile 0 (#signOutRootWindow).
+const BLANK_RETRIES = 2;
+const BLANK_RETRY_DELAY_MS = 100;
+
 /**
  * ProfileViewManager — Phase 1c.1 of the multi-account profile switcher
  * (ADR-020). Owns the per-profile `WebContentsView` overlays that sit on
@@ -595,9 +599,16 @@ class ProfileViewManager {
     const allowUnload = (event) => event.preventDefault();
     webContents.on("will-prevent-unload", allowUnload);
     // Another navigation can interrupt the load, and Teams would keep running.
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      await this.#loadFirstPage(webContents, "about:blank");
-      if (webContents.isDestroyed() || webContents.getURL() === "about:blank") break;
+    const pageHasEnded = () => webContents.isDestroyed() || webContents.getURL() === "about:blank";
+    await this.#loadFirstPage(webContents, "about:blank");
+    for (let retry = 0; retry < BLANK_RETRIES && !pageHasEnded(); retry += 1) {
+      // Until that navigation is through, a new load fails at once.
+      await new Promise((resolve) => setTimeout(resolve, BLANK_RETRY_DELAY_MS));
+      // The window can close during the wait.
+      if (!pageHasEnded()) await this.#loadFirstPage(webContents, "about:blank");
+    }
+    if (!pageHasEnded()) {
+      console.warn("[ProfileViewManager] Profile 0's page did not end before its storage was cleared");
     }
     if (!webContents.isDestroyed()) {
       webContents.removeListener("will-prevent-unload", allowUnload);

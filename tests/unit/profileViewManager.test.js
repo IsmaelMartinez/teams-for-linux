@@ -413,8 +413,9 @@ describe('ProfileViewManager sender attribution wiring', () => {
     assert.strictEqual(partitionSessions[LEGACY.partition].clearCalls, 1);
   });
 
-  it('ends the page of Profile 0 again if another navigation interrupted it, before clearing', async (t) => {
+  it('waits before ending the page of Profile 0 again if another navigation interrupted it', async (t) => {
     t.mock.method(console, 'debug', () => {});
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     let interrupted = false;
     const { order } = await removeProfileZero({
       duringBlank: () => {
@@ -423,7 +424,25 @@ describe('ProfileViewManager sender attribution wiring', () => {
         throw Object.assign(new Error('aborted'), { code: 'ERR_ABORTED' });
       },
     });
+    assert.deepStrictEqual(order, ['about:blank'], 'a load right away would fail too');
+    t.mock.timers.tick(100);
+    await new Promise((resolve) => setImmediate(resolve));
     assert.deepStrictEqual(order, ['about:blank', 'about:blank', 'clear root session']);
+  });
+
+  it('clears the storage of Profile 0 and warns if its page never ends', async (t) => {
+    t.mock.method(console, 'debug', () => {});
+    const warn = t.mock.method(console, 'warn', () => {});
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { order } = await removeProfileZero({
+      duringBlank: () => { throw Object.assign(new Error('failed'), { code: 'ERR_FAILED' }); },
+    });
+    for (let i = 0; i < 2; i += 1) {
+      t.mock.timers.tick(100);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.deepStrictEqual(order, ['about:blank', 'about:blank', 'about:blank', 'clear root session']);
+    assert.strictEqual(warn.mock.callCount(), 1);
   });
 
   it('does not register Profile 0 again while it is being removed', async (t) => {
