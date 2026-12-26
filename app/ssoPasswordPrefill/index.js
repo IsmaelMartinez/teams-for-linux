@@ -155,6 +155,10 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
       const el = Array.from(document.querySelectorAll(EMAIL_SEL)).find(editable);
       if (!el) return;
       if (el.value) { email = 'already-filled'; emailFilled = true; return; }
+      // A page can reset the field while it loads, so refill it for a moment.
+      // Later it was the user who emptied it. Shared by all scripts in the page.
+      NS.emailAt ??= performance.now();
+      if (performance.now() - NS.emailAt > 2000) return;
       setValue(el, USER);
       email = 'filled';
       emailFilled = true;

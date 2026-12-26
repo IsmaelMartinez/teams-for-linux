@@ -79,6 +79,10 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
     password.getAttribute = () => null;
     let onEmailStep = emailStep;
     const observers = new Set();
+    // A page's timers and observers end with it.
+    const timers = [];
+    const keep = (timer) => { timers.push(timer); return timer; };
+    const close = () => { timers.forEach(clearInterval); observers.clear(); };
     const pageNow = () => performance.now() * speed;
     const loadedAt = pageNow();
     const mutate = () => { for (const callback of [...observers]) callback(); };
@@ -128,23 +132,25 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
       },
       // `speed` times faster than the real page.
       performance: { now: pageNow },
-      setInterval: (fn, ms) => setInterval(fn, ms / speed),
+      setInterval: (fn, ms) => keep(setInterval(fn, ms / speed)),
       clearInterval,
-      setTimeout: (fn, ms) => setTimeout(fn, ms / speed),
+      setTimeout: (fn, ms) => keep(setTimeout(fn, ms / speed)),
       clearTimeout,
     };
     context.window = context;
     vm.createContext(context);
     const enableSignIn = () => { button.disabled = false; mutate(); };
-    return { url, enableSignIn, clickNext: () => button.click(), watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
+    return { url, close, enableSignIn, clickNext: () => button.click(), email, now: pageNow, watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
   }
 
+  const close = () => wc.mainFrame?.framesInSubtree[0].close();
   wc.go = (url) => {
+    close();
     wc.mainFrame = { framesInSubtree: [page(url)] };
     wc.emit('did-navigate', {}, url);
     wc.emit('dom-ready');
   };
-  return { window: { webContents: wc }, wc, submissions, nexts, go: wc.go, fills: () => fills };
+  return { window: { webContents: wc }, wc, close, submissions, nexts, go: wc.go, fills: () => fills };
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -163,6 +169,7 @@ function setUp(t, { autoSubmit = true, afterSubmit = () => null, extraHosts, use
   const clock = { now: 1_000_000 };
   t.mock.method(Date, 'now', () => clock.now);
   const fake = fakeWindow(afterSubmit, page);
+  t.after(fake.close);
   attach(fake.window, {
     app: { url: 'https://teams.cloud.microsoft' },
     auth: { webLogin: { user, passwordCommand: 'echo secret', autoSubmit, extraHosts } },
@@ -234,6 +241,20 @@ describe('ssoPasswordPrefill auto-submit', () => {
     assert.strictEqual(fills(), 0);
     wc.mainFrame.framesInSubtree[0].clickNext();
     await until(() => fills() === 1);
+  });
+
+  it('does not put the email back once the user has emptied it', async (t) => {
+    const { go, wc } = setUp(t, { emailStep: true, autoSubmit: false, user: 'a@example.org' });
+    go(LOGIN);
+    const [{ email, now }] = wc.mainFrame.framesInSubtree;
+    await until(() => email.value === 'a@example.org');
+    const start = now();
+    email.value = '';
+    await until(() => email.value === 'a@example.org'); // the page's own reset
+    await until(() => now() - start > 2500);
+    email.value = '';
+    await settle();
+    assert.strictEqual(email.value, '');
   });
 
   it('recognises a stay on Teams when extraHosts covers the Teams host too', async (t) => {
