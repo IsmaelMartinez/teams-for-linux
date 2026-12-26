@@ -923,7 +923,7 @@ module.exports = {
           "webLogin.autoSubmit": {
             type: "boolean",
             describe:
-              "Automatically advance the web sign-in: click Next after the email and Sign in after the password. Off by default so you review and submit yourself.",
+              "Automatically advance the web sign-in: click Next after the email and Sign in after the password. The password is submitted once per sign-in; if the page asks for it again, the rest is left to you. Off by default so you review and submit yourself.",
           },
           "webLogin.verifyMethod": {
             type: "string",

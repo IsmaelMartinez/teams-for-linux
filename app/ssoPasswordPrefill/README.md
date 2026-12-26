@@ -25,6 +25,13 @@ touches that dialog; it only fills the browser login form.
   script), and clicks the **MFA option** whose label starts with
   `auth.webLogin.verifyMethod` on the "Verify your identity" page. All clicks retry
   briefly (Microsoft wires handlers after render) and are retry-capped.
+- Sign in is clicked **once per sign-in** for each login origin. A page that asks
+  for the password again has rejected it, so the module neither fills nor submits
+  it a second time: doing so on every reload could lock the account. The count
+  lives in the main process, because a flag in the page is lost with each reload,
+  and starts over when the main window returns to sign-in after at least a minute
+  on Teams, or when the app restarts. A sign-in inside a frame of the Teams page
+  does not start it over.
 - Only once a password field exists does it run `auth.webLogin.passwordCommand`, take
   the **first line** of stdout, and set it as the field value (via the native
   value setter so React/Angular register the change).
