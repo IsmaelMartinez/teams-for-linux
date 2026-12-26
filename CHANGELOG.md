@@ -22,6 +22,10 @@
 
 * **site:** add a home page and refresh the documentation theme ([#3432](https://github.com/IsmaelMartinez/teams-for-linux/issues/3432)) ([2770178](https://github.com/IsmaelMartinez/teams-for-linux/commit/2770178a8cd361444085a0eb8fcac2a20981e4cf))
 
+### Thanks
+
+Big thanks to @AdolfoCarneiro, @joakim-tjernlund, @jpenberthy, @schummar for contributing to this release.
+
 ## [2.37.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.36.0...v2.37.0) (2026-12-23)
 
 
