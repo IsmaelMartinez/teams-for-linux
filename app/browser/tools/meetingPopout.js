@@ -223,7 +223,7 @@ class MeetingPopout {
     const onClosed = () => {
       this.#meeting = null;
       // Teams has already emptied the window here, hence the polled state.
-      if (meeting.inCall) this.#ensureReturned(meeting);
+      if (meeting.inCall) void this.#ensureReturned(meeting);
     };
     // It can be closed before it is found here, and then gives no event any more.
     if (popup.closed) onClosed();
