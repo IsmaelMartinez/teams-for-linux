@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Documentation Window module provides in-app access to the Teams for Linux documentation hosted at https://ismaelmartinez.github.io/teams-for-linux/.
+The Documentation Window module provides in-app access to the Teams for Linux documentation hosted at https://ismaelmartinez.github.io/teams-for-linux/docs.
 
 ## Features
 

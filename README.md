@@ -8,7 +8,7 @@
 [![Known Vulnerabilities](https://snyk.io//test/github/IsmaelMartinez/teams-for-linux/badge.svg?targetFile=package.json)](https://snyk.io//test/github/IsmaelMartinez/teams-for-linux?targetFile=package.json)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=IsmaelMartinez_teams-for-linux&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=IsmaelMartinez_teams-for-linux)
 
-**Unofficial Microsoft Teams client for Linux** — a native desktop app that wraps the Teams web version with enhanced Linux integration.
+**Unofficial Microsoft Teams desktop app for Linux, Windows and macOS** — it wraps the Teams web version and adds desktop integration, with Linux as the main platform.
 
 ✅ **System notifications**  
 ✅ **System tray integration** (badge support varies by desktop environment)  

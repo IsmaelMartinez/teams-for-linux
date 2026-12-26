@@ -5,8 +5,8 @@ import type * as Preset from '@docusaurus/preset-classic';
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
 const config: Config = {
-  title: 'Teams for Linux Documentation',
-  tagline: 'Unofficial Microsoft Teams client for Linux - Documentation',
+  title: 'Teams for Linux',
+  tagline: 'Unofficial Microsoft Teams desktop app for Linux, Windows and macOS',
   favicon: 'img/favicon.ico',
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
@@ -54,11 +54,15 @@ const config: Config = {
           // Remove this to remove the "edit this page" links.
           editUrl:
             'https://github.com/IsmaelMartinez/teams-for-linux/tree/main/docs-site/',
-          routeBasePath: '/', // Serve the docs at the site's root
+          // Docs keep their root-level URLs; the home page is src/pages/index.tsx
+          routeBasePath: '/',
         },
         blog: false, // Disable blog for this documentation site
         theme: {
-          customCss: './src/css/custom.css',
+          customCss: [
+            require.resolve('@fontsource-variable/figtree/index.css'),
+            './src/css/custom.css',
+          ],
         },
       } satisfies Preset.Options,
     ],
@@ -102,13 +106,15 @@ const config: Config = {
         fontFamily: 'var(--ifm-font-family-base)',
       },
     },
-    // Replace with your project's social card
-    image: 'img/docusaurus-social-card.jpg',
+    image: 'img/social-card.png',
+    colorMode: {
+      respectPrefersColorScheme: true,
+    },
     navbar: {
       title: 'Teams for Linux',
       logo: {
-        alt: 'Teams for Linux Logo',
-        src: 'img/logo.svg',
+        alt: '',
+        src: 'img/logo.png',
       },
       hideOnScroll: true,
       items: [
@@ -119,11 +125,19 @@ const config: Config = {
           label: 'Documentation',
         },
         {
+          to: '/installation',
+          position: 'left',
+          label: 'Install',
+        },
+        {
+          to: '/troubleshooting',
+          position: 'left',
+          label: 'Help',
+        },
+        {
           href: 'https://github.com/IsmaelMartinez/teams-for-linux',
           label: 'GitHub',
           position: 'right',
-          className: 'header-github-link',
-          'aria-label': 'GitHub repository',
         },
         {
           href: 'https://github.com/IsmaelMartinez/teams-for-linux/releases',
@@ -145,8 +159,12 @@ const config: Config = {
           title: 'Documentation',
           items: [
             {
-              label: 'Getting Started',
-              to: '/',
+              label: 'Overview',
+              to: '/docs',
+            },
+            {
+              label: 'Installation',
+              to: '/installation',
             },
             {
               label: 'Configuration',
@@ -169,6 +187,10 @@ const config: Config = {
               label: 'Matrix space',
               href: 'https://matrix.to/#/#teams-for-linux-space:matrix.org',
             },
+            {
+              label: 'Contributing',
+              to: '/development/contributing',
+            },
           ],
         },
         {
@@ -183,13 +205,17 @@ const config: Config = {
               href: 'https://github.com/IsmaelMartinez/teams-for-linux/releases',
             },
             {
+              label: 'Privacy',
+              to: '/privacy',
+            },
+            {
               label: 'License',
               href: 'https://github.com/IsmaelMartinez/teams-for-linux/blob/main/LICENSE.md',
             },
           ],
         },
       ],
-      copyright: `Copyright © ${new Date().getFullYear()} Teams for Linux Contributors. Built with Docusaurus.`,
+      copyright: `Copyright © ${new Date().getFullYear()} Teams for Linux Contributors. Not affiliated with Microsoft.`,
     },
     prism: {
       theme: prismThemes.github,

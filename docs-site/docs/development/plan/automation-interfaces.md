@@ -18,7 +18,7 @@ Everything here is opt-in. Both interfaces are off by default, and anything that
 
 ## Next, In Order
 
-1. **Home Assistant entities for the call and status commands**: answer and decline buttons, and a status selector. The commands themselves were added in [#3405](https://github.com/IsmaelMartinez/teams-for-linux/pull/3405).
+1. **Home Assistant entities for the call and status commands**: answer and decline buttons, and a status selector ([#3427](https://github.com/IsmaelMartinez/teams-for-linux/issues/3427)). The commands themselves were added in [#3405](https://github.com/IsmaelMartinez/teams-for-linux/pull/3405).
 2. **MQTT as an adapter on `app/control`** ([ADR-037](../adr/037-automation-contract.md)). Today MQTT has its own dispatch and publishing code. Sharing the control and state services means a feature is written once and bound twice.
 
 ## Candidates, Only When Asked

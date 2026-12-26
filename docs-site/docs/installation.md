@@ -1,9 +1,9 @@
 # Installation Guide
 
-Multiple installation methods are available for Teams for Linux across different Linux distributions.
+Teams for Linux runs on Linux, [Windows](#windows) and [macOS](#macos). Linux has several installation methods, depending on your distribution.
 
 :::info About Teams for Linux
-**Unofficial Microsoft Teams client for Linux** — a native desktop app that wraps the Teams web version with enhanced Linux integration including system notifications, tray integration, custom backgrounds, screen sharing, and multiple account profiles.
+**Unofficial Microsoft Teams desktop app** that wraps the Teams web version with desktop integration including system notifications, tray integration, custom backgrounds, screen sharing, and multiple account profiles.
 :::
 
 ## Quick Installation
@@ -234,6 +234,24 @@ tar -xzf teams-for-linux_*.tar.gz
 cd teams-for-linux/
 ./teams-for-linux
 ```
+
+## Windows
+
+1. Go to the [latest release](https://github.com/IsmaelMartinez/teams-for-linux/releases/latest).
+2. Download `teams-for-linux-Setup-<version>.exe`. It is built for 64-bit (x64) Windows.
+3. Run the installer.
+
+The installer is not signed with a Windows code-signing certificate, so Windows may warn about an unknown publisher. [Verify the download](#verify-a-download) first if you want to confirm where the file came from.
+
+## macOS
+
+1. Go to the [latest release](https://github.com/IsmaelMartinez/teams-for-linux/releases/latest).
+2. Download the disk image for your Mac:
+   - **Apple silicon** (M1 and later): `teams-for-linux-<version>-arm64.dmg`
+   - **Intel**: `teams-for-linux-<version>.dmg`
+3. Open it and copy the app to your Applications folder.
+
+The builds are not notarized by Apple, so macOS blocks the first launch. Open **System Settings → Privacy & Security** and click **Open Anyway**. You do this once per installed version. If macOS says the app is damaged instead, see [macOS refuses to open the app](troubleshooting.md#issue-macos-refuses-to-open-the-app-unverified-developer-or-damaged).
 
 ## First Launch
 
