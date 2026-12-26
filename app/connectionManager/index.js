@@ -18,6 +18,9 @@ let _ConnectionManager_needsReload = new WeakMap();
 // Optional `start()` hook: true when something newer than the URL being started
 // has taken over the page, so its initial load must not go ahead (see refresh()).
 let _ConnectionManager_isStale = new WeakMap();
+// Optional `start()` hook: true while the page was emptied on purpose, so
+// neither a resume nor a user reload may load Teams into it.
+let _ConnectionManager_isLeftBlank = new WeakMap();
 
 class ConnectionManager {
   // Set once service workers have been cleared after an ERR_FAILED, so a failure
@@ -49,6 +52,7 @@ class ConnectionManager {
     _ConnectionManager_refreshTimeout.set(this, null);
     _ConnectionManager_needsReload.set(this, false);
     _ConnectionManager_isStale.set(this, options.isStale);
+    _ConnectionManager_isLeftBlank.set(this, options.isLeftBlank);
 
     // Bind methods to preserve 'this' context
     const boundRefresh = this.debouncedRefresh.bind(this);
@@ -100,6 +104,12 @@ class ConnectionManager {
     return this.window && !this.window.isDestroyed();
   }
 
+  #isLeftBlank() {
+    if (!_ConnectionManager_isLeftBlank.get(this)?.()) return false;
+    console.debug("[CONNECTION] Page is blank on purpose, load skipped");
+    return true;
+  }
+
   // `force` is for an explicit user reload (menu, Ctrl+R): it bypasses the
   // healthy-page check below.
   async refresh(force = false) {
@@ -107,6 +117,8 @@ class ConnectionManager {
       console.warn("Window is not available. Cannot refresh.");
       return;
     }
+
+    if (this.#isLeftBlank()) return;
 
     // Prevent concurrent refresh operations
     const isRefreshing = _ConnectionManager_isRefreshing.get(this);
@@ -145,6 +157,9 @@ class ConnectionManager {
         console.error(`[CONNECTION] No internet connection after ${waitedSeconds()}s`);
         return;
       }
+
+      // It may have been emptied during the wait.
+      if (this.#isLeftBlank()) return;
 
       // The connectivity sweep can take a while; a newer link may have opened in
       // this page meanwhile, and loading the older URL now would undo it. Only

@@ -24,16 +24,19 @@ function installElectronMock() {
 
 // loadURL advances the mocked clock by loadMs before settling, standing in for
 // a page load that takes that long.
-function managerWithFakeWindow({ loadMs, loadError }) {
+function managerWithFakeWindow({ loadMs, loadError, isLeftBlank }) {
 	const ConnectionManager = require('../../app/connectionManager');
 	const manager = new ConnectionManager();
 	let url = '';
 	let reloads = 0;
+	const titles = [];
+	const loads = [];
 	const window = {
 		isDestroyed: () => false,
-		setTitle() {},
+		setTitle: (title) => titles.push(title),
 		reload() { reloads += 1; },
-		async loadURL() {
+		async loadURL(target) {
+			loads.push(target);
 			mock.timers.tick(loadMs);
 			if (loadError) throw loadError;
 		},
@@ -48,11 +51,12 @@ function managerWithFakeWindow({ loadMs, loadError }) {
 	manager.refresh = () => {};
 	manager.start('https://teams.cloud.microsoft', {
 		window,
+		isLeftBlank,
 		config: { app: { url: 'https://teams.cloud.microsoft' }, platform: {} },
 	});
 	manager.refresh = realRefresh;
 	manager.isOnline = async () => true;
-	return { manager, setUrl: (value) => { url = value; }, reloadCount: () => reloads };
+	return { manager, setUrl: (value) => { url = value; }, reloadCount: () => reloads, titles, loads };
 }
 
 describe('ConnectionManager initial page load timing', () => {
@@ -135,6 +139,31 @@ describe('ConnectionManager initial page load timing', () => {
 		mock.timers.tick(1000);
 		await new Promise((r) => setImmediate(r));
 		assert.strictEqual(reloadCount(), 0, 'a redirected load must not schedule a reload');
+	});
+
+	it('loads nothing into a page left blank on purpose, not even on a user reload', async () => {
+		let titles;
+		let loads;
+		let setUrl;
+		({ manager, titles, loads, setUrl } = managerWithFakeWindow({ loadMs: 0, isLeftBlank: () => true }));
+		setUrl('about:blank');
+		await manager.refresh();
+		await manager.refresh(true);
+		assert.deepStrictEqual(loads, []);
+		assert.deepStrictEqual(titles, []);
+	});
+
+	it('gives up a load when the page is emptied during the wait for the network', async () => {
+		let blank = false;
+		let loads;
+		({ manager, loads } = managerWithFakeWindow({ loadMs: 0, isLeftBlank: () => blank }));
+		manager.isOnline = async () => { blank = true; return true; };
+		await manager.refresh();
+		assert.deepStrictEqual(loads, []);
+		blank = false;
+		manager.isOnline = async () => true;
+		await manager.refresh();
+		assert.deepStrictEqual(loads, ['https://teams.cloud.microsoft']);
 	});
 
 	it('reports how long the connectivity check waited before giving up', async () => {

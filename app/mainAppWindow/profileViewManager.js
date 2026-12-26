@@ -116,8 +116,10 @@ class ProfileViewManager {
   // The same for the root window (Profile 0), whose id is mutable, so they are
   // not keyed by profile: Map<webContents.id, webContents>.
   #rootDescendants = new Map();
-  // Set once Profile 0 was removed and its page ended (#signOutRootWindow).
+  // From the removal of Profile 0 until Teams is loaded on the root window again
+  // (#signOutRootWindow); it must not be while the storage is being cleared.
   #rootIsBlank = false;
+  #rootIsClearing = false;
   #handlers = null;
   #resizeHandler = null;
   // Held so dispose() (which runs on `closed`) can detach without touching the
@@ -557,7 +559,7 @@ class ProfileViewManager {
       this.#hideAllOverlays();
       this.#raiseChrome();
       this.#setTitleOverride(null);
-      this.#loadBlankRoot();
+      this.#loadBlankRootIfShown();
     }
     // The removed profile's auth state goes with it: no row to mark anymore.
     delete this.#switcherAuthState[removedId];
@@ -572,6 +574,8 @@ class ProfileViewManager {
   // would let an automatic sign-in bring the account straight back.
   async #signOutRootWindow() {
     const { webContents } = this.#window;
+    this.#rootIsBlank = true;
+    this.#rootIsClearing = true;
     // `app.partition` can put the root window on another session than the one
     // the bootstrap reads its cookies from.
     const sessions = new Set([
@@ -598,13 +602,19 @@ class ProfileViewManager {
         message: error.message,
       });
     }
-    this.#rootIsBlank = true;
-    if (!this.#profilesManager.getActive()) this.#loadBlankRoot();
+    this.#rootIsClearing = false;
+    this.#loadBlankRootIfShown();
   }
 
-  // Nothing covers the root window any more, so a blank one needs Teams again.
-  #loadBlankRoot() {
-    if (!this.#rootIsBlank || this.#window.isDestroyed()) return;
+  /** Whether the root window is blank because Profile 0 was removed. */
+  isRootBlank() {
+    return this.#rootIsBlank;
+  }
+
+  // With no live view over it, a blank root window needs Teams again.
+  #loadBlankRootIfShown() {
+    if (!this.#rootIsBlank || this.#rootIsClearing || this.#window.isDestroyed()) return;
+    if (this.#views.has(this.#profilesManager.getActive()?.id)) return;
     this.#rootIsBlank = false;
     void this.#loadFirstPage(this.#window.webContents, this.#config.app.url);
   }
@@ -698,7 +708,7 @@ class ProfileViewManager {
       // Profile 0 now shows through, so hand the title back to it (#3068).
       if (this.#profilesManager.getActive()?.id === profileId) {
         this.#setTitleOverride(null);
-        this.#loadBlankRoot();
+        this.#loadBlankRootIfShown();
       }
       if (!wasTracked) return;
       for (const callback of this.#viewGoneListeners) {
@@ -1024,6 +1034,7 @@ class ProfileViewManager {
       );
       this.#raiseChrome();
       this.#setTitleOverride(null);
+      this.#loadBlankRootIfShown();
       return;
     }
     this.#applyBounds(view);

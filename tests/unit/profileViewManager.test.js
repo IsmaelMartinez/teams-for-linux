@@ -340,9 +340,9 @@ describe('ProfileViewManager sender attribution wiring', () => {
   });
 
   // Profile 0 lives on the root window, so there is no view to destroy.
-  async function removeProfileZero({ duringBlank, activeId = 'profile-a', clear } = {}) {
+  async function removeProfileZero({ duringBlank, activeId = 'profile-a', clear, before } = {}) {
     const profiles = [LEGACY, PROFILE_A];
-    const { win, pm } = build(profiles);
+    const { win, pm, pvm } = build(profiles);
     pm.activeId = activeId;
     const order = [];
     const root = win.webContents;
@@ -357,9 +357,12 @@ describe('ProfileViewManager sender attribution wiring', () => {
     const popup = { webContents: new FakeWebContents() };
     root.emit('did-create-window', popup);
     profiles.splice(profiles.indexOf(LEGACY), 1);
+    before?.();
+    assert.strictEqual(pvm.isRootBlank(), false);
     pm.emit('remove', { removedId: 'profile-0', activeId });
+    assert.strictEqual(pvm.isRootBlank(), true, 'from the start, not only once cleared');
     await new Promise((resolve) => setImmediate(resolve));
-    return { order, popup, root, view: createdViews[0] };
+    return { order, popup, root, pvm, view: createdViews[0] };
   }
 
   it('removing Profile 0 ends its page, then clears its storage, and loads nothing behind the active profile', async () => {
@@ -384,9 +387,17 @@ describe('ProfileViewManager sender attribution wiring', () => {
     assert.deepStrictEqual(none.order, ['about:blank', 'clear root session', teams]);
 
     createdViews = [];
-    const { order, view } = await removeProfileZero();
+    const { order, view, pvm } = await removeProfileZero();
+    assert.strictEqual(pvm.isRootBlank(), true);
     view.destroyWebContents();
     assert.deepStrictEqual(order, ['about:blank', 'clear root session', teams]);
+    assert.strictEqual(pvm.isRootBlank(), false);
+
+    for (const when of ['before', 'clear']) {
+      createdViews = [];
+      const died = await removeProfileZero({ [when]: () => createdViews[0].destroyWebContents() });
+      assert.deepStrictEqual(died.order, ['about:blank', 'clear root session', teams], `view died: ${when}`);
+    }
   });
 
   it('removing Profile 0 clears its storage even if the window dies meanwhile', async (t) => {

@@ -735,6 +735,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   connectionManager.start(url, {
     window: window,
     config: config,
+    isLeftBlank: () => Boolean(rootBlankCheck?.()),
   });
 
   applyAppConfiguration(config, window);
@@ -820,6 +821,18 @@ exports.setDeepLinkUrlResolver = function setDeepLinkUrlResolver(resolve) {
  */
 exports.setDeepLinkTargetedHook = function setDeepLinkTargetedHook(hook) {
   deepLinkTargetedHook = typeof hook === 'function' ? hook : null;
+};
+
+let rootBlankCheck = null;
+
+/**
+ * Multi-account: tells whether the root window is blank because Profile 0 was
+ * removed, so its connection manager does not load Teams there again.
+ *
+ * @param {() => boolean} check
+ */
+exports.setRootBlankCheck = function setRootBlankCheck(check) {
+  rootBlankCheck = check;
 };
 
 /**
