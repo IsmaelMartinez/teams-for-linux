@@ -928,6 +928,11 @@ class ProfileViewManager {
   // not inherited. Id captured up front — same reasoning as the view itself.
   #trackDescendant(webContents, owner, details) {
     if (!webContents || typeof webContents.id !== "number") return;
+    // Requested by Profile 0's page just before its removal ended it.
+    if (owner.root && this.#rootIsBlank) {
+      webContents.close();
+      return;
+    }
     const id = webContents.id;
     if (owner.root) {
       this.#registry.registerRootDescendant(id);

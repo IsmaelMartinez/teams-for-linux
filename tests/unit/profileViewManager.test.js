@@ -498,6 +498,20 @@ describe('ProfileViewManager sender attribution wiring', () => {
     assert.strictEqual(popup.webContents.closed, true);
   });
 
+  it('closes a popup of Profile 0 that only opens once its removal has started', async () => {
+    const late = { webContents: new FakeWebContents() };
+    await removeProfileZero({ duringBlank: (root) => root.emit('did-create-window', late) });
+    assert.strictEqual(late.webContents.closed, true);
+
+    // Teams is loaded in the root window again: its popups are welcome.
+    createdViews = [];
+    const { root, pvm } = await removeProfileZero({ activeId: null });
+    assert.strictEqual(pvm.isRootBlank(), false);
+    const popup = { webContents: new FakeWebContents() };
+    root.emit('did-create-window', popup);
+    assert.notStrictEqual(popup.webContents.closed, true);
+  });
+
   it('removing Profile 0 does not let its page refuse to unload', async () => {
     let prevented = false;
     await removeProfileZero({
