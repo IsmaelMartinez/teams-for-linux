@@ -32,6 +32,7 @@ class FakeWebContents {
         },
       },
     };
+    this.navigationHistory = { clear: () => { this.historyCleared = true; } };
     this._once = {};
     this._on = {};
     this._destroyed = false;
@@ -337,6 +338,180 @@ describe('ProfileViewManager sender attribution wiring', () => {
     profiles.splice(profiles.indexOf(LEGACY), 1);
     pm.emit('remove', { removedId: 'profile-0', activeId: 'profile-a' });
     assert.strictEqual(pvm.resolveProfileId(win.webContents), null);
+  });
+
+  // Profile 0 lives on the root window, so there is no view to destroy.
+  async function removeProfileZero({ duringBlank, activeId = 'profile-a', clear, before } = {}) {
+    const profiles = [LEGACY, PROFILE_A];
+    const { win, pm, pvm } = build(profiles);
+    pm.activeId = activeId;
+    const order = [];
+    const root = win.webContents;
+    root.loadURL = async (url) => {
+      order.push(url);
+      if (url === 'about:blank') await duringBlank?.(root);
+      root.url = url;
+    };
+    root.session.clearStorageData = async () => {
+      order.push('clear root session');
+      await clear?.();
+    };
+    const popup = { webContents: new FakeWebContents() };
+    root.emit('did-create-window', popup);
+    profiles.splice(profiles.indexOf(LEGACY), 1);
+    before?.();
+    assert.strictEqual(pvm.isRootBlank(), false);
+    pm.emit('remove', { removedId: 'profile-0', activeId });
+    assert.strictEqual(pvm.isRootBlank(), true, 'from the start, not only once cleared');
+    await new Promise((resolve) => setImmediate(resolve));
+    return { order, popup, root, pvm, view: createdViews[0] };
+  }
+
+  it('removing Profile 0 ends its page, then clears its storage, and loads nothing behind the active profile', async () => {
+    const { order, root } = await removeProfileZero();
+    assert.deepStrictEqual(order, ['about:blank', 'clear root session']);
+    assert.strictEqual(root.historyCleared, true, 'no way back to its page');
+    assert.strictEqual(partitionSessions[LEGACY.partition].clearCalls, 1);
+    assert.strictEqual(partitionSessions[PROFILE_A.partition]?.clearCalls ?? 0, 0);
+  });
+
+  it('removing Profile 0 gives the focus its page load took back to the active profile', async () => {
+    let before;
+    const { view } = await removeProfileZero({
+      // Past the synchronous switch to the active profile, which focuses it too.
+      duringBlank: async () => { await null; before = createdViews[0].webContents.focusCalls ?? 0; },
+    });
+    assert.strictEqual(view.webContents.focusCalls, before + 1);
+  });
+
+  it('loads Teams in the blank root window once no profile covers it', async () => {
+    const teams = 'https://teams.cloud.microsoft';
+    const none = await removeProfileZero({ activeId: null });
+    assert.deepStrictEqual(none.order, ['about:blank', 'clear root session', teams]);
+
+    createdViews = [];
+    const { order, view, pvm } = await removeProfileZero();
+    assert.strictEqual(pvm.isRootBlank(), true);
+    view.destroyWebContents();
+    assert.deepStrictEqual(order, ['about:blank', 'clear root session', teams]);
+    assert.strictEqual(pvm.isRootBlank(), false);
+
+    for (const when of ['before', 'clear']) {
+      createdViews = [];
+      const died = await removeProfileZero({ [when]: () => createdViews[0].destroyWebContents() });
+      assert.deepStrictEqual(died.order, ['about:blank', 'clear root session', teams], `view died: ${when}`);
+    }
+  });
+
+  it('removing Profile 0 clears its storage even if the window dies meanwhile', async (t) => {
+    t.mock.method(console, 'warn', () => {});
+    const { order } = await removeProfileZero({
+      duringBlank: (root) => { root._destroyed = true; throw new Error('destroyed'); },
+      clear: () => { throw new Error('nope'); },
+    });
+    assert.deepStrictEqual(order, ['about:blank', 'clear root session']);
+    assert.strictEqual(partitionSessions[LEGACY.partition].clearCalls, 1);
+  });
+
+  it('waits before ending the page of Profile 0 again if another navigation interrupted it', async (t) => {
+    t.mock.method(console, 'debug', () => {});
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let interrupted = false;
+    const { order } = await removeProfileZero({
+      duringBlank: () => {
+        if (interrupted) return;
+        interrupted = true;
+        throw Object.assign(new Error('aborted'), { code: 'ERR_ABORTED' });
+      },
+    });
+    assert.deepStrictEqual(order, ['about:blank'], 'a load right away would fail too');
+    t.mock.timers.tick(100);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual(order, ['about:blank', 'about:blank', 'clear root session']);
+  });
+
+  it('clears the storage of Profile 0 and warns if its page never ends', async (t) => {
+    t.mock.method(console, 'debug', () => {});
+    const warn = t.mock.method(console, 'warn', () => {});
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { order } = await removeProfileZero({
+      duringBlank: () => { throw Object.assign(new Error('failed'), { code: 'ERR_FAILED' }); },
+    });
+    for (let i = 0; i < 2; i += 1) {
+      t.mock.timers.tick(100);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.deepStrictEqual(order, ['about:blank', 'about:blank', 'about:blank', 'clear root session']);
+    assert.strictEqual(warn.mock.callCount(), 1);
+  });
+
+  it('does not register Profile 0 again while it is being removed', async (t) => {
+    const { session } = require('electron');
+    let answer;
+    t.mock.method(session, 'fromPartition', () => ({
+      cookies: { get: () => new Promise((resolve) => { answer = () => resolve([{ name: 'ESTSAUTH' }]); }) },
+      clearStorageData: async () => {},
+    }));
+    const profiles = [PROFILE_A];
+    const { pm, pvm } = build(profiles);
+    pm.activeId = PROFILE_A.id;
+    pm.bootstrapLegacyProfile = () => { profiles.push(LEGACY); return LEGACY; };
+
+    // Still reading the cookies when the removal comes.
+    const reading = pvm.bootstrapProfileZeroIfNeeded();
+    profiles.push(LEGACY);
+    pm.emit('add', LEGACY);
+    profiles.pop();
+    pm.emit('remove', { removedId: LEGACY.id, activeId: PROFILE_A.id });
+    assert.strictEqual(pvm.isRootBlank(), true);
+    answer();
+    assert.strictEqual(await reading, null);
+
+    // A Teams page that interrupts the removal.
+    answer = null;
+    assert.strictEqual(await pvm.bootstrapProfileZeroIfNeeded(), null);
+    assert.strictEqual(answer, null, 'the cookies are not even read');
+    assert.deepStrictEqual(profiles, [PROFILE_A]);
+  });
+
+  it('waits for every storage to be cleared before Teams loads again', async (t) => {
+    t.mock.method(console, 'warn', () => {});
+    let finish;
+    const { order } = await removeProfileZero({
+      activeId: null,
+      before: () => {
+        const { session } = require('electron');
+        t.mock.method(session, 'fromPartition', () => ({
+          clearStorageData: async () => { throw new Error('nope'); },
+        }));
+      },
+      clear: () => new Promise((resolve) => { finish = resolve; }),
+    });
+    assert.deepStrictEqual(order, ['about:blank', 'clear root session']);
+    finish();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(order.at(-1), 'https://teams.cloud.microsoft');
+  });
+
+  it('removing Profile 0 closes the popups its page opened', async () => {
+    const { popup } = await removeProfileZero();
+    assert.strictEqual(popup.webContents.closed, true);
+  });
+
+  it('removing Profile 0 does not let its page refuse to unload', async () => {
+    let prevented = false;
+    await removeProfileZero({
+      duringBlank: (root) => root.emit('will-prevent-unload', { preventDefault: () => { prevented = true; } }),
+    });
+    assert.strictEqual(prevented, true);
+  });
+
+  it('removing another profile leaves the root window and its storage alone', async () => {
+    const { win, pm } = build([LEGACY, PROFILE_A]);
+    pm.emit('remove', { removedId: 'profile-a', activeId: 'profile-0' });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(win.webContents.loads, undefined);
+    assert.strictEqual(partitionSessions[LEGACY.partition]?.clearCalls ?? 0, 0);
   });
 
   it('registers materialized profile views and resolves their webContents', () => {

@@ -121,6 +121,25 @@ test("Return to Teams does not apply a removed profile's snapshot to the active 
   assert.strictEqual(viewB.loads[1].url, CONFIG.app.url, "the discarded snapshot stays gone");
 });
 
+test("Return to Teams leaves the root window alone once Profile 0 was removed from it", async (t) => {
+  const root = new FakeWebContents("https://teams.cloud.microsoft/a");
+  const view = new FakeWebContents("https://teams.cloud.microsoft/b");
+  const { nav, state } = build(t, root);
+
+  await nav.join(MEETING);
+  nav.forget(root); // its window stays, unlike a profile view
+  state.target = view;
+  await nav.returnToTeams();
+  assert.deepStrictEqual(root.loads, []);
+  assert.strictEqual(view.loads[0].url, CONFIG.app.url);
+
+  // Another surface's snapshot is not affected.
+  await nav.join(MEETING);
+  nav.forget(root);
+  await nav.returnToTeams();
+  assert.strictEqual(view.loads[1].url, "https://teams.cloud.microsoft/b");
+});
+
 test("a second join from a meeting page keeps the first snapshot, as before", async (t) => {
   const view = new FakeWebContents("https://teams.cloud.microsoft/chat");
   const { nav } = build(t, view);

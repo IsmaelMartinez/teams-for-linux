@@ -1,6 +1,5 @@
 const { DeferredDeepLink } = require("./deferredDeepLink");
 
-const isGone = (target) => !target || target.isDestroyed();
 
 /**
  * Opens Teams deep links on one surface: the root window's webContents, or,
@@ -22,6 +21,8 @@ const isGone = (target) => !target || target.isDestroyed();
  * @param {() => boolean} [deps.isMultiAccount] - Whether multi-account is on.
  *   The rechecks after the probe and the destroyed-target drop exist for
  *   profile views; with it off the sequence is the single window's, as before.
+ * @param {(webContents: object) => boolean} [deps.isLeftBlank] - Multi-account:
+ *   whether a webContents is the root window, blank because Profile 0 was removed
  * @param {(webContents: object) => void} [deps.onTargeted] - Told each time a
  *   link takes a webContents, so an older link still loading there can yield
  * @param {(webContents: object) => string} [deps.getTeamsUrl] - The Teams URL
@@ -44,7 +45,9 @@ function createDeepLinkOpener({
   getTeamsUrl = () => getConfig().app.url,
   onTargeted = () => {},
   isMultiAccount = () => false,
+  isLeftBlank = () => false,
 }) {
+  const isGone = (target) => !target || target.isDestroyed() || isLeftBlank(target);
   // Bumped per `open` call: after its await, only the newest call may fall back.
   let generation = 0;
 

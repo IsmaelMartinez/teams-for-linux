@@ -840,6 +840,11 @@ async function handleAppReady() {
         mainAppWindow.setDeepLinkActivator(activateProfile);
         mainAppWindow.setCallProfileActivator(activateProfile);
         mainAppWindow.setDeepLinkTargetedHook((wc) => profileViewManager.noteDeepLink(wc));
+        mainAppWindow.setRootBlankCheck(() => profileViewManager.isRootBlank());
+        // After the view manager's own listener, which blanks the root window.
+        profilesManager.on("remove", () => {
+          if (profileViewManager.isRootBlank()) mainAppWindow.forgetMeetingOnRoot();
+        });
         mainAppWindow.setDeepLinkUrlResolver((wc) => profileViewManager.getStartUrl(wc));
         notificationService.setProfileActivator(activateProfile);
         customNotificationManager.setProfileActivator(activateProfile);

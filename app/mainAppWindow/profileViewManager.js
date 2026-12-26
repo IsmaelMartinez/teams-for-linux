@@ -68,6 +68,10 @@ function hasAuthCookie(cookies) {
   );
 }
 
+// Ending the page of a removed Profile 0 (#signOutRootWindow).
+const BLANK_RETRIES = 2;
+const BLANK_RETRY_DELAY_MS = 100;
+
 /**
  * ProfileViewManager — Phase 1c.1 of the multi-account profile switcher
  * (ADR-020). Owns the per-profile `WebContentsView` overlays that sit on
@@ -113,6 +117,13 @@ class ProfileViewManager {
   // windows closed — when the profile is removed, so no surface keeps running
   // an account the user just deleted, and no id resolves to a gone profile.
   #descendants = new Map();
+  // The same for the root window (Profile 0), whose id is mutable, so they are
+  // not keyed by profile: Map<webContents.id, webContents>.
+  #rootDescendants = new Map();
+  // From the removal of Profile 0 until Teams is loaded on the root window again
+  // (#signOutRootWindow); it must not be while the storage is being cleared.
+  #rootIsBlank = false;
+  #rootIsClearing = false;
   #handlers = null;
   #resizeHandler = null;
   // Held so dispose() (which runs on `closed`) can detach without touching the
@@ -358,6 +369,9 @@ class ProfileViewManager {
    * listener wired in `initialize()`) are wrapped by these guards.
    */
   async bootstrapProfileZeroIfNeeded() {
+    // Profile 0 was just removed, and its login cookies may still be there.
+    if (this.#rootIsBlank) return null;
+
     // Sync guard: skip if a legacy-partition profile already exists.
     // Checking for the legacy partition specifically (rather than "any
     // profile exists") means a user who already added other profiles
@@ -389,6 +403,8 @@ class ProfileViewManager {
         );
         return null;
       }
+
+      if (this.#rootIsBlank) return null; // removed during the read
 
       if (!hasAuthCookie(cookies)) {
         console.debug(
@@ -454,6 +470,7 @@ class ProfileViewManager {
     this.#registry.clear();
     this.#viewMeta.clear();
     this.#descendants.clear();
+    this.#rootDescendants.clear();
     this.#viewGoneListeners.clear();
     this.#initialized = false;
   }
@@ -530,7 +547,12 @@ class ProfileViewManager {
   }
 
   #onRemove({ removedId, activeId }) {
-    this.#destroyView(removedId, { clearStorage: true });
+    // Read before the root profile id is re-derived below.
+    if (this.resolveProfileId(this.#window.webContents) === removedId) {
+      void this.#signOutRootWindow();
+    } else {
+      this.#destroyView(removedId, { clearStorage: true });
+    }
     // Re-derive the cached root profile id: removing Profile 0 must make
     // root-window senders unattributed again. One settings read on a rare
     // event, keeping the lookup path I/O-free.
@@ -546,11 +568,79 @@ class ProfileViewManager {
       this.#hideAllOverlays();
       this.#raiseChrome();
       this.#setTitleOverride(null);
+      this.#loadBlankRootIfShown();
     }
     // The removed profile's auth state goes with it: no row to mark anymore.
     delete this.#switcherAuthState[removedId];
     this.#pushSwitcherState();
     this.#pushSwitcherAuthState();
+  }
+
+  // Profile 0 has no view to destroy: it lives on the root window, which stays.
+  // So removing it ends its page and clears its storage. The page goes first,
+  // because a running Teams could write its tokens back after the clear. The
+  // root window then stays blank behind the active profile: loading Teams there
+  // would let an automatic sign-in bring the account straight back.
+  async #signOutRootWindow() {
+    const { webContents } = this.#window;
+    this.#rootIsBlank = true;
+    this.#rootIsClearing = true;
+    // `app.partition` can put the root window on another session than the one
+    // the bootstrap reads its cookies from.
+    const sessions = new Set([
+      webContents.session,
+      session.fromPartition(LEGACY_PARTITION),
+    ]);
+    for (const child of this.#rootDescendants.values()) {
+      if (!child.isDestroyed()) child.close();
+    }
+    // Teams objects to unloading during a call. The removal is already
+    // confirmed, and closing a profile view does not ask either.
+    const allowUnload = (event) => event.preventDefault();
+    webContents.on("will-prevent-unload", allowUnload);
+    // Another navigation can interrupt the load, and Teams would keep running.
+    const pageHasEnded = () => webContents.isDestroyed() || webContents.getURL() === "about:blank";
+    await this.#loadFirstPage(webContents, "about:blank");
+    for (let retry = 0; retry < BLANK_RETRIES && !pageHasEnded(); retry += 1) {
+      // Until that navigation is through, a new load fails at once.
+      await new Promise((resolve) => setTimeout(resolve, BLANK_RETRY_DELAY_MS));
+      // The window can close during the wait.
+      if (!pageHasEnded()) await this.#loadFirstPage(webContents, "about:blank");
+    }
+    if (!pageHasEnded()) {
+      console.warn("[ProfileViewManager] Profile 0's page did not end before its storage was cleared");
+    }
+    if (!webContents.isDestroyed()) {
+      webContents.removeListener("will-prevent-unload", allowUnload);
+      // Going back would load the removed account's Teams again.
+      webContents.navigationHistory.clear();
+      // The root window takes the focus when it navigates.
+      if (!this.#chromeExpanded && this.#window.isFocused()) this.#focusActive();
+    }
+    // All of them: Teams must not load while one is still being cleared.
+    const results = await Promise.allSettled(
+      Array.from(sessions, (s) => s.clearStorageData())
+    );
+    for (const { reason } of results.filter((r) => r.status === "rejected")) {
+      console.warn("[ProfileViewManager] clearStorageData failed for Profile 0", {
+        message: reason?.message,
+      });
+    }
+    this.#rootIsClearing = false;
+    this.#loadBlankRootIfShown();
+  }
+
+  /** Whether the root window is blank because Profile 0 was removed. */
+  isRootBlank() {
+    return this.#rootIsBlank;
+  }
+
+  // With no live view over it, a blank root window needs Teams again.
+  #loadBlankRootIfShown() {
+    if (!this.#rootIsBlank || this.#rootIsClearing || this.#window.isDestroyed()) return;
+    if (this.#views.has(this.#profilesManager.getActive()?.id)) return;
+    this.#rootIsBlank = false;
+    void this.#loadFirstPage(this.#window.webContents, this.#config.app.url);
   }
 
   // --- View lifecycle --------------------------------------------------
@@ -642,6 +732,7 @@ class ProfileViewManager {
       // Profile 0 now shows through, so hand the title back to it (#3068).
       if (this.#profilesManager.getActive()?.id === profileId) {
         this.#setTitleOverride(null);
+        this.#loadBlankRootIfShown();
       }
       if (!wasTracked) return;
       for (const callback of this.#viewGoneListeners) {
@@ -840,9 +931,11 @@ class ProfileViewManager {
     const id = webContents.id;
     if (owner.root) {
       this.#registry.registerRootDescendant(id);
-      webContents.once("destroyed", () =>
-        this.#registry.unregisterRootDescendant(id)
-      );
+      this.#rootDescendants.set(id, webContents);
+      webContents.once("destroyed", () => {
+        this.#registry.unregisterRootDescendant(id);
+        this.#rootDescendants.delete(id);
+      });
     } else {
       this.#registry.register(id, owner.profileId);
       let siblings = this.#descendants.get(owner.profileId);
@@ -965,6 +1058,7 @@ class ProfileViewManager {
       );
       this.#raiseChrome();
       this.#setTitleOverride(null);
+      this.#loadBlankRootIfShown();
       return;
     }
     this.#applyBounds(view);

@@ -61,7 +61,9 @@ exactly once and route through whichever dialog is currently visible.
      § "Remove a profile" wording, verbatim).
    - On confirm, main calls `ProfilesManager.remove(id)`. The
      `ProfileViewManager.#destroyView` listener (already wired in 1c.1)
-     destroys the `WebContentsView` and clears the partition's storage.
+     destroys the `WebContentsView` and clears the partition's storage. For
+     Profile 0, which lives on the root window, it ends the root
+     window's page and clears its storage instead.
 5. On `manage-profile-close` or window-`closed`, the dialog tears down its
    `ProfilesManager` event subscriptions and the next `show()` recreates
    the window.

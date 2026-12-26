@@ -156,6 +156,8 @@ function resetMidCallState(state) {
  *   Shows the mid-call prompt, parented to the root window
  * @param {() => Iterable<number>} deps.getActiveCallSenderIds - Ids of the
  *   webContents in a call (callRegistry.js), mapped to surfaces here
+ * @param {() => boolean} [deps.isRootLeftBlank] - Multi-account: the root window
+ *   is blank because Profile 0 was removed
  * @param {() => number} [deps.now]
  * @param {Function} [deps.setTimer] - setTimeout
  * @param {Function} [deps.runSoon] - setImmediate
@@ -167,6 +169,7 @@ function createAuthRecovery({
   cleanAuthCookies,
   showMessageBox,
   getActiveCallSenderIds,
+  isRootLeftBlank = () => false,
   now = Date.now,
   setTimer = setTimeout,
   runSoon = setImmediate,
@@ -485,6 +488,12 @@ function createAuthRecovery({
     }
   }
 
+  // Removing a profile destroys its view. Profile 0's window stays, and is left
+  // blank instead: a recovery there would sign the removed account in again.
+  function isGone(surface, target) {
+    return target.isDestroyed() || (surface === ROOT_SURFACE && isRootLeftBlank());
+  }
+
   /**
    * Clears the surface's stale auth state (localStorage tokens + cookies) and
    * reloads it on its start page to force a fresh interactive login. Unless
@@ -494,7 +503,7 @@ function createAuthRecovery({
   async function recover(surface, origin) {
     const target = webContentsOf(surface);
     const url = startUrlOf(surface);
-    if (!target || target.isDestroyed() || !url) {
+    if (!target || !url || isGone(surface, target)) {
       console.info('[AUTH_RECOVERY] Recovery target is gone, skipped', ...logContext(surface));
       return;
     }
@@ -527,7 +536,7 @@ function createAuthRecovery({
 
     await cleanAuthCookies(target.session, true);
     // The profile can be removed while its cookies were being cleaned.
-    if (target.isDestroyed()) return;
+    if (isGone(surface, target)) return;
     // A call can start during the clean; the reload would end it.
     if (deferToCall(surface, origin)) return;
 

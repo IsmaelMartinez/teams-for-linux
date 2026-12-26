@@ -117,6 +117,7 @@ function build({ reauth = true } = {}) {
     setTimer: (fn, ms) => h.timers.push({ fn, ms }),
     runSoon: (fn) => h.soon.push(fn),
     getActiveCallSenderIds: () => h.calls.activeIds(),
+    isRootLeftBlank: () => h.rootLeftBlank === true,
   });
   // What mainAppWindow/index.js does on the teams-call-* events and on the
   // root window's did-navigate (its callSender): with multi-account a call
@@ -1000,5 +1001,34 @@ describe('auth state exposure for the switcher (ADR-020)', () => {
     h.recovery.onNavigated(h.recovery.ROOT_SURFACE, LOGIN_URL);
     await h.runPending();
     assert.deepStrictEqual(h.authStates, []);
+  });
+});
+
+describe('authRecovery after Profile 0 was removed', () => {
+  // Its window stays, blank, so a recovery there would sign it in again.
+  it('drops a recovery that was still waiting', async () => {
+    const h = withProfiles(build());
+    h.recovery.triggerPopupRecovery(ROOT_SURFACE, 'test');
+    h.rootLeftBlank = true;
+    await h.runPending();
+    assert.ok(untouched(h.root));
+  });
+
+  it('does not reload once the removal comes in the middle of a recovery', async () => {
+    const h = withProfiles(build());
+    h.onForceClean = () => { h.rootLeftBlank = true; };
+    h.recovery.triggerPopupRecovery(ROOT_SURFACE, 'test');
+    await h.runPending();
+    assert.strictEqual(h.root.executed.length, 1, 'the recovery had started');
+    assert.deepStrictEqual(h.root.loads, []);
+  });
+
+  it('still recovers a profile view', async () => {
+    const h = withProfiles(build());
+    const view = h.addView('pa');
+    h.rootLeftBlank = true;
+    h.recovery.triggerPopupRecovery('pa', 'test');
+    await h.runPending();
+    assert.strictEqual(view.loads.length, 1);
   });
 });

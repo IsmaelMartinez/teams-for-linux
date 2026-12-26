@@ -443,6 +443,7 @@ const authRecovery = createAuthRecovery({
   cleanAuthCookies: cleanExpiredAuthCookies,
   showMessageBox: (options) => dialog.showMessageBox(window, options),
   getActiveCallSenderIds: () => callRegistry.activeIds(),
+  isRootLeftBlank: () => Boolean(rootBlankCheck?.()),
 });
 
 // The root window's login popups (onBeforeRequestHandler, onNewWindow) run
@@ -490,6 +491,7 @@ const { open: openDeepLink, deferred: deferredDeepLink } = createDeepLinkOpener(
   getTeamsUrl: getDeepLinkTeamsUrl,
   onTargeted: (webContents) => deepLinkTargetedHook?.(webContents),
   isMultiAccount: () => Boolean(config.multiAccount?.enabled),
+  isLeftBlank: (webContents) => webContents === window?.webContents && Boolean(rootBlankCheck?.()),
   resolveTarget: resolveDeepLinkTarget,
   getConfig: () => config,
   // Any call in any profile holds the link: deliberately conservative.
@@ -735,6 +737,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   connectionManager.start(url, {
     window: window,
     config: config,
+    isLeftBlank: () => Boolean(rootBlankCheck?.()),
   });
 
   applyAppConfiguration(config, window);
@@ -820,6 +823,23 @@ exports.setDeepLinkUrlResolver = function setDeepLinkUrlResolver(resolve) {
  */
 exports.setDeepLinkTargetedHook = function setDeepLinkTargetedHook(hook) {
   deepLinkTargetedHook = typeof hook === 'function' ? hook : null;
+};
+
+let rootBlankCheck = null;
+
+/**
+ * Multi-account: tells whether the root window is blank because Profile 0 was
+ * removed, so its connection manager does not load Teams there again.
+ *
+ * @param {() => boolean} check
+ */
+exports.setRootBlankCheck = function setRootBlankCheck(check) {
+  rootBlankCheck = check;
+};
+
+/** Multi-account: Return to Teams must not go back to a removed Profile 0. */
+exports.forgetMeetingOnRoot = function forgetMeetingOnRoot() {
+  menus?.forgetMeetingOnRoot();
 };
 
 /**
@@ -1066,6 +1086,9 @@ function onDidFinishLoad(webContents) {
     console.debug(`[CONNECTION] Skipping script injection on non-Teams page: ${currentUrl.split("?")[0]}`);
     return;
   }
+
+  // Profile 0 was just removed and its page is on the way out.
+  if (rootBlankCheck?.()) return;
 
   if (reloadIfSignedOut(webContents, config.app.url, config.platform.chromeUserAgent)) {
     return;

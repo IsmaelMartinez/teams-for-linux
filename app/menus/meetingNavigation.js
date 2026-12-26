@@ -109,6 +109,16 @@ class MeetingNavigation {
     }
   }
 
+  /**
+   * Drops the snapshot taken on a surface that outlives its account: the root
+   * window stays when Profile 0 is removed, so isDestroyed() does not tell.
+   */
+  forget(webContents) {
+    if (this.#preJoinTarget !== webContents) return;
+    this.#preJoinUrl = null;
+    this.#preJoinTarget = null;
+  }
+
   async returnToTeams() {
     const config = this.#getConfig();
     try {
