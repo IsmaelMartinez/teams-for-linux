@@ -589,7 +589,11 @@ class ProfileViewManager {
     // confirmed, and closing a profile view does not ask either.
     const allowUnload = (event) => event.preventDefault();
     webContents.on("will-prevent-unload", allowUnload);
-    await this.#loadFirstPage(webContents, "about:blank");
+    // Another navigation can interrupt the load, and Teams would keep running.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await this.#loadFirstPage(webContents, "about:blank");
+      if (webContents.isDestroyed() || webContents.getURL() === "about:blank") break;
+    }
     if (!webContents.isDestroyed()) {
       webContents.removeListener("will-prevent-unload", allowUnload);
       // Going back would load the removed account's Teams again.

@@ -350,6 +350,7 @@ describe('ProfileViewManager sender attribution wiring', () => {
     root.loadURL = async (url) => {
       order.push(url);
       if (url === 'about:blank') await duringBlank?.(root);
+      root.url = url;
     };
     root.session.clearStorageData = async () => {
       order.push('clear root session');
@@ -410,6 +411,19 @@ describe('ProfileViewManager sender attribution wiring', () => {
     });
     assert.deepStrictEqual(order, ['about:blank', 'clear root session']);
     assert.strictEqual(partitionSessions[LEGACY.partition].clearCalls, 1);
+  });
+
+  it('ends the page of Profile 0 again if another navigation interrupted it, before clearing', async (t) => {
+    t.mock.method(console, 'debug', () => {});
+    let interrupted = false;
+    const { order } = await removeProfileZero({
+      duringBlank: () => {
+        if (interrupted) return;
+        interrupted = true;
+        throw Object.assign(new Error('aborted'), { code: 'ERR_ABORTED' });
+      },
+    });
+    assert.deepStrictEqual(order, ['about:blank', 'about:blank', 'clear root session']);
   });
 
   it('waits for every storage to be cleared before Teams loads again', async (t) => {
