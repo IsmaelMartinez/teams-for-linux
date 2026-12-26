@@ -90,7 +90,7 @@ Architecture Decision Records capture important architectural decisions along wi
 - Support for Microsoft Identity Broker versions ≤ 2.0.1 and > 2.0.1
 - PII sanitization with zero dependencies, UUIDs correlatable for debugging
 - Graph API token reuse needs no app registration or admin consent, but caps scopes at what Teams web already holds (`/me/presence` returns 403)
-- Three 2026 advisories (GHSA-3vg9, GHSA-6xpg, GHSA-58j7) closed by moving trust out of the shared renderer world; a navigation lock in front of the preload is the remaining follow-up
+- Three 2026 advisories (GHSA-3vg9, GHSA-6xpg, GHSA-58j7) closed by moving trust out of the shared renderer world; the navigation lock in front of the preload followed in [#3274](https://github.com/IsmaelMartinez/teams-for-linux/pull/3274)
 
 ### Screen Sharing
 
