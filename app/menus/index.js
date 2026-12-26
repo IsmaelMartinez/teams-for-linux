@@ -791,6 +791,10 @@ class Menus {
     return this.#meetingNavigation.join(meetingUrl);
   }
 
+  forgetMeetingOnRoot() {
+    this.#meetingNavigation.forget(this.window.webContents);
+  }
+
   returnToTeams() {
     return this.#meetingNavigation.returnToTeams();
   }

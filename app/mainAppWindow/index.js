@@ -836,6 +836,11 @@ exports.setRootBlankCheck = function setRootBlankCheck(check) {
   rootBlankCheck = check;
 };
 
+/** Multi-account: Return to Teams must not go back to a removed Profile 0. */
+exports.forgetMeetingOnRoot = function forgetMeetingOnRoot() {
+  menus?.forgetMeetingOnRoot();
+};
+
 /**
  * Multi-account: how to bring a webContents' profile to the front, used before
  * a deferred link or Return to Teams navigates a view that may be hidden by
