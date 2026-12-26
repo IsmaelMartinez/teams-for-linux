@@ -34,7 +34,7 @@ class FakeWebContents extends EventEmitter {
 
 // Mirrors how app wires it: the root window's webContents unless multi-account
 // injected a getter for the active profile.
-function build(t, { routedBy = () => false, activator = null, getTeamsUrl, onTargeted, multi = true } = {}) {
+function build(t, { routedBy = () => false, activator = null, getTeamsUrl, onTargeted, isLeftBlank, multi = true } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.mock.method(console, "debug", () => {});
   t.mock.method(console, "info", () => {});
@@ -63,6 +63,7 @@ function build(t, { routedBy = () => false, activator = null, getTeamsUrl, onTar
     getActivator: () => activator,
     ...(getTeamsUrl ? { getTeamsUrl } : {}),
     ...(onTargeted ? { onTargeted } : {}),
+    ...(isLeftBlank ? { isLeftBlank } : {}),
     isMultiAccount: () => multi,
   });
   return { root, targets, state, routed, teamsUrls, opener, tick: (ms) => t.mock.timers.tick(ms) };
@@ -410,6 +411,18 @@ test("a link superseded during the probe does not activate or load when it decli
 
 test("a link superseded during the probe does not activate or focus when it routed", (t) =>
   supersededDuringProbe(t, true));
+
+test("a link is dropped when Profile 0 is removed from the root window during the probe", async (t) => {
+  let blank = false;
+  const { root, opener } = build(t, {
+    routedBy: () => { blank = true; return false; },
+    isLeftBlank: (webContents) => blank && webContents.name === "root",
+  });
+
+  await opener.open(LINK);
+
+  assert.deepStrictEqual(root.loads, []);
+});
 
 test("a target destroyed during the probe is not activated even when the link routed", async (t) => {
   const events = [];

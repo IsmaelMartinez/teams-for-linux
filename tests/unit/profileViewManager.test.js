@@ -32,6 +32,7 @@ class FakeWebContents {
         },
       },
     };
+    this.navigationHistory = { clear: () => { this.historyCleared = true; } };
     this._once = {};
     this._on = {};
     this._destroyed = false;
@@ -366,8 +367,9 @@ describe('ProfileViewManager sender attribution wiring', () => {
   }
 
   it('removing Profile 0 ends its page, then clears its storage, and loads nothing behind the active profile', async () => {
-    const { order } = await removeProfileZero();
+    const { order, root } = await removeProfileZero();
     assert.deepStrictEqual(order, ['about:blank', 'clear root session']);
+    assert.strictEqual(root.historyCleared, true, 'no way back to its page');
     assert.strictEqual(partitionSessions[LEGACY.partition].clearCalls, 1);
     assert.strictEqual(partitionSessions[PROFILE_A.partition]?.clearCalls ?? 0, 0);
   });

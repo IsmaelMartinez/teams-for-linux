@@ -592,6 +592,8 @@ class ProfileViewManager {
     await this.#loadFirstPage(webContents, "about:blank");
     if (!webContents.isDestroyed()) {
       webContents.removeListener("will-prevent-unload", allowUnload);
+      // Going back would load the removed account's Teams again.
+      webContents.navigationHistory.clear();
       // The root window takes the focus when it navigates.
       if (!this.#chromeExpanded && this.#window.isFocused()) this.#focusActive();
     }

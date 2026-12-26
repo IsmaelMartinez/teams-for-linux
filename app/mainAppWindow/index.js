@@ -491,6 +491,7 @@ const { open: openDeepLink, deferred: deferredDeepLink } = createDeepLinkOpener(
   getTeamsUrl: getDeepLinkTeamsUrl,
   onTargeted: (webContents) => deepLinkTargetedHook?.(webContents),
   isMultiAccount: () => Boolean(config.multiAccount?.enabled),
+  isLeftBlank: (webContents) => webContents === window?.webContents && Boolean(rootBlankCheck?.()),
   resolveTarget: resolveDeepLinkTarget,
   getConfig: () => config,
   // Any call in any profile holds the link: deliberately conservative.
@@ -1085,6 +1086,9 @@ function onDidFinishLoad(webContents) {
     console.debug(`[CONNECTION] Skipping script injection on non-Teams page: ${currentUrl.split("?")[0]}`);
     return;
   }
+
+  // Profile 0 was just removed and its page is on the way out.
+  if (rootBlankCheck?.()) return;
 
   if (reloadIfSignedOut(webContents, config.app.url, config.platform.chromeUserAgent)) {
     return;
