@@ -79,6 +79,8 @@ body:
       label: Diagnostics
       description: "From version 2.36.0, choose Debug > Copy Diagnostics in the application menu and paste the result here. It lists your version, package, desktop session, GPU and memory use, and the names of the options you set, without their text values. Read it before you post. On an older version, give your distribution and desktop (for example Ubuntu 24.04, GNOME on Wayland) instead."
       render: markdown
+  validations:
+    required: true
   - type: textarea
     id: debug
     attributes:
