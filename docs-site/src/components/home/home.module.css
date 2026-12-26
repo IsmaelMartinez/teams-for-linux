@@ -367,6 +367,10 @@
   height: auto;
 }
 
+.lit {
+  transition: fill 0.4s ease;
+}
+
 .demo fieldset {
   display: flex;
   flex-wrap: wrap;
@@ -406,11 +410,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
-  min-height: 3.5rem;
+  min-height: 6.5rem;
+  align-content: start;
   max-width: none;
   margin: 0;
   padding: 1rem 1.5rem 1.25rem;
   font-size: 0.95rem;
+}
+
+.message strong {
+  flex-basis: 100%;
+  font-size: 1.0625rem;
 }
 
 .message span {
@@ -556,5 +566,11 @@
 
   .community img {
     width: 220px;
+  }
+}
+
+@media (max-width: 480px) {
+  .home .message {
+    min-height: 9rem;
   }
 }
