@@ -5,7 +5,7 @@ const { reloadIfSignedOut } = require("./signOutReload");
 const { isHttpsUrl } = require("../profilesManager");
 const ConnectionManager = require("../connectionManager");
 const { keepMsalEncryptionCookiePersistent } = require("./msalCookiePersistence");
-const { blockUrlPreviews } = require("./urlPreviewBlock");
+const { bindProfileRequestHandlers } = require("./profileRequestHandlers");
 const webauthnBackend = require("../webauthn/backendStatus");
 const { isTeamsHost } = require("../helpers/teamsHosts");
 const {
@@ -104,6 +104,7 @@ class ProfileViewManager {
   #onViewDidFinishLoad;
   #setTitleOverride;
   #onViewCreated;
+  #customBackground;
   #views = new Map();
   // Phase 2 foundation: webContents → profile attribution for main-process
   // IPC handlers (tray/badge/notification aggregation consumes this next).
@@ -179,6 +180,9 @@ class ProfileViewManager {
    * @param {(webContents: Electron.WebContents, profileId: string) => unknown} [onViewCreated]
    *   Called once per profile view, before its first load: main wires the view
    *   into auth recovery and cleans its session's expired auth cookies (#2296).
+   * @param {CustomBackground|null} [customBackground]
+   *   The root window's instance, already initialised, so every profile gets
+   *   its backgrounds from the same service.
    */
   constructor(
     window,
@@ -190,7 +194,8 @@ class ProfileViewManager {
     setTitleOverride = () => {},
     createConnectionManager = () => new ConnectionManager(),
     bindNavigationGuard = () => {},
-    onViewCreated = () => {}
+    onViewCreated = () => {},
+    customBackground = null
   ) {
     this.#bindNavigationGuard = bindNavigationGuard;
     this.#window = window;
@@ -202,6 +207,7 @@ class ProfileViewManager {
     this.#setTitleOverride = setTitleOverride;
     this.#createConnectionManager = createConnectionManager;
     this.#onViewCreated = onViewCreated;
+    this.#customBackground = customBackground;
     this.#registry = new SenderProfileMap(profilesManager);
   }
 
@@ -675,7 +681,11 @@ class ProfileViewManager {
     // msal.cache.encryption must stay persistent on every profile session or
     // the account signs in again after each restart (#3183).
     keepMsalEncryptionCookiePersistent(view.webContents.session, this.#config);
-    blockUrlPreviews(view.webContents.session, this.#config);
+    bindProfileRequestHandlers(
+      view.webContents.session,
+      this.#config,
+      this.#customBackground
+    );
     this.#bindWindowOpenHandler(view.webContents, view.webContents, () =>
       this.#activate(profileId)
     );

@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
-const { isUrlPreviewRequest, blockUrlPreviews } = require('../../app/mainAppWindow/urlPreviewBlock');
+const { isUrlPreviewRequest } = require('../../app/mainAppWindow/urlPreviewBlock');
 
 // app/mainAppWindow/index.js requires the electron runtime, so the handler is
 // extracted from source and run against stubs.
@@ -20,12 +20,6 @@ function loadHandler(disableUrlPreviews) {
 		customBackgroundService: { beforeRequestHandlerRedirectUrl: () => null },
 		aboutBlankRequestCount: 0,
 	});
-}
-
-function fakeSession() {
-	const ses = { listener: null, filter: null };
-	ses.webRequest = { onBeforeRequest: (filter, listener) => Object.assign(ses, { filter, listener }) };
-	return ses;
 }
 
 const PREVIEW = 'https://no-prod.asyncgw.teams.microsoft.com/urlp/v1/url/richInfo?url=https%3A%2F%2Fgitlab.com%2Fa';
@@ -50,18 +44,5 @@ describe('URL preview blocking', () => {
 		assert.strictEqual(respond(loadHandler(true), PREVIEW).cancel, true);
 		assert.strictEqual(respond(loadHandler(false), PREVIEW).cancel, undefined);
 		assert.strictEqual(respond(loadHandler(true), 'https://teams.cloud.microsoft/').cancel, undefined);
-	});
-
-	it('profile sessions get a listener only when disableUrlPreviews is on', () => {
-		const off = fakeSession();
-		blockUrlPreviews(off, { platform: { disableUrlPreviews: false } });
-		blockUrlPreviews(off, {});
-		assert.strictEqual(off.listener, null);
-
-		const on = fakeSession();
-		blockUrlPreviews(on, { platform: { disableUrlPreviews: true } });
-		assert.deepStrictEqual(on.filter, { urls: ['https://*.asyncgw.teams.microsoft.com/*'] });
-		assert.strictEqual(respond(on.listener, PREVIEW).cancel, true);
-		assert.strictEqual(respond(on.listener, 'https://no-prod.asyncgw.teams.microsoft.com/urlp/v1/url/Thumbnail?url=x').cancel, false);
 	});
 });

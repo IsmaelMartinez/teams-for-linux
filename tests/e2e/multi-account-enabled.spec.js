@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { createServer } from 'node:http';
 import {
   startApp,
   findMainTeamsWindow,
@@ -1086,5 +1087,58 @@ test('the Next and Previous profile menu items cycle from the active profile', a
     await expect.poll(activeName).toBe('a');
   } finally {
     await closeAndCleanup(ctx);
+  }
+});
+
+test('every profile session loads custom backgrounds from the configured service', async () => {
+  const requested = [];
+  const server = createServer((req, res) => {
+    requested.push(req.url);
+    res.end('custom background');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  let ctx;
+  try {
+    ctx = await startApp({
+      prefix: 'teams-e2e-backgrounds-',
+      config: {
+        multiAccount: { enabled: true },
+        // Preview blocking shares the request listener with the backgrounds.
+        platform: { disableUrlPreviews: true },
+        customBackground: {
+          enabled: true,
+          serviceBaseUrl: `http://127.0.0.1:${server.address().port}`,
+        },
+      },
+      allowEval: true,
+      profiles: SEEDED,
+    });
+
+    for (const profile of [PROFILE_A, PROFILE_B]) {
+      const responses = await ctx.electronApp.evaluate(
+        async ({ session }, { partition, name }) => {
+          const ses = session.fromPartition(partition);
+          const fetched = (url) =>
+            ses.fetch(url).then((r) => r.text(), (e) => e.message);
+          return {
+            background: await fetched(
+              `https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/${name}.jpg`
+            ),
+            preview: await fetched(
+              'https://no-prod.asyncgw.teams.microsoft.com/urlp/v1/url/richInfo?url=x'
+            ),
+          };
+        },
+        profile
+      );
+
+      expect(responses.background).toBe('custom background');
+      expect(responses.preview).toContain('ERR_BLOCKED_BY_CLIENT');
+      expect(requested).toContain(`/${profile.name}.jpg`);
+    }
+  } finally {
+    if (ctx) await closeAndCleanup(ctx);
+    server.close();
   }
 });

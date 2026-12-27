@@ -23,8 +23,18 @@ class FakeWebContents {
   constructor() {
     this.id = nextWcId++;
     const cookieListeners = [];
+    const requestFilters = {};
     this.session = {
       clearStorageData: async () => {},
+      webRequest: {
+        filters: requestFilters,
+        onBeforeRequest(filter) {
+          requestFilters.beforeRequest = filter;
+        },
+        onHeadersReceived(filter) {
+          requestFilters.headersReceived = filter;
+        },
+      },
       cookies: {
         listeners: cookieListeners,
         on(event, cb) {
@@ -1129,6 +1139,32 @@ describe('ProfileViewManager switcher auth-state push (ADR-020)', () => {
     chrome.webContents._destroyed = true;
     pvm.updateSwitcherAuthState('profile-a', 'needs-sign-in');
     assert.deepStrictEqual(sent, []);
+  });
+});
+
+describe('ProfileViewManager profile session request handlers', () => {
+  it('redirects custom backgrounds on every profile view session, not the root one', () => {
+    const win = fakeWindow();
+    new ProfileViewManager(
+      win,
+      fakeProfilesManager([LEGACY, PROFILE_A, PROFILE_B]),
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { isCustomBackgroundEnabled: () => true }
+    ).initialize();
+    const views = createdViews.filter((v) => v.webContents.session.webRequest.filters.beforeRequest);
+
+    assert.strictEqual(views.length, 2);
+    for (const view of views) {
+      assert.ok(view.webContents.session.webRequest.filters.headersReceived);
+    }
+    assert.deepStrictEqual(win.webContents.session.webRequest.filters, {});
   });
 });
 
