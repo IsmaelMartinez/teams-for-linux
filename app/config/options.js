@@ -1106,7 +1106,7 @@ module.exports = {
           "navigationLock.extraOrigins": {
             type: "array",
             describe:
-              "Extra sign-in origins the navigation lock lets the Teams window reach, for example your federated identity provider. Exact https origins only: scheme, host and, where the site is not on 443, its port (e.g. 'https://sso.example.com'). Wildcards, paths and http entries are ignored. Only used when navigationLock.enabled is true.",
+              "Extra sign-in origins the navigation lock lets the Teams window reach, for example your federated identity provider. Exact https origins only: scheme, host and, where the site is not on 443, its port (e.g. 'https://sso.example.com'). Wildcards, paths and http entries are ignored. The Teams window uses it when navigationLock.enabled is true; urlHandling.inAppHosts windows and app tabs always use it.",
           },
           "inAppHosts": {
             type: "array",
