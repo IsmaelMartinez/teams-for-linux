@@ -180,6 +180,20 @@ describe('replyOnDoubleClick', () => {
 		assert.equal(row.attributes.has('data-tfl-reply-flash'), false);
 	});
 
+	it('runs the second flash of a row for its full length', async () => {
+		globalThis.document = fakeDocument();
+		const row = element();
+
+		tool.flash(row);
+		await wait(1000);
+		tool.flash(row);
+		await wait(900);
+
+		assert.equal(row.attributes.has('data-tfl-reply-flash'), true, 'the earlier cleanup did not end the second flash');
+		await wait(800);
+		assert.equal(row.attributes.has('data-tfl-reply-flash'), false, 'the second flash is cleaned up too');
+	});
+
 	it('focuses the message and sends its reply shortcut for a double click beside it', () => {
 		globalThis.document = fakeDocument();
 		const bubble = element();
