@@ -179,9 +179,11 @@ class ReplyOnDoubleClick {
   flash(row) {
     this.installFlashStyle();
     // Restart the animation when the same row is double-clicked again, and
-    // drop the previous cleanup so it cannot cut the new one short.
+    // drop the previous cleanup so it cannot cut the new one short. Reading a
+    // layout property flushes the removed attribute, so re-adding it starts
+    // the animation again rather than continuing the old one.
     row.removeAttribute(FLASH_ATTRIBUTE);
-    void row.getBoundingClientRect();
+    row.getBoundingClientRect();
     row.setAttribute(FLASH_ATTRIBUTE, "");
     clearTimeout(this.#flashTimers.get(row));
     this.#flashTimers.set(row, setTimeout(() => {
