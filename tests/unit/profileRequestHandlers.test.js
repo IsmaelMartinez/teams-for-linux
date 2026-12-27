@@ -35,9 +35,9 @@ function backgroundService(enabled = true) {
 	return service;
 }
 
-function bind({ disableUrlPreviews = false, customBackground = null } = {}) {
+function bind({ disableUrlPreviews = false, customBackground = null, startOrigins } = {}) {
 	const ses = fakeSession();
-	bindProfileRequestHandlers(ses, { platform: { disableUrlPreviews } }, customBackground);
+	bindProfileRequestHandlers(ses, { platform: { disableUrlPreviews } }, customBackground, startOrigins);
 	return ses.bound;
 }
 
@@ -84,15 +84,37 @@ describe('profile session request handlers', () => {
 		);
 	});
 
-	it('adds the service origin to the CSP img-src and connect-src', () => {
+	const CSP = "default-src 'none'; img-src 'self'; connect-src 'self'";
+	const EXTENDED = "default-src 'none'; img-src 'self' https://bg.example.test; connect-src 'self' https://bg.example.test";
+
+	// What the listener answers, and the CSP the response is left with.
+	function receive(bound, url) {
+		const responseHeaders = { 'content-security-policy': [CSP] };
+		const response = respond(bound.headersReceived, { url, responseHeaders });
+		return { response, csp: responseHeaders['content-security-policy'][0] };
+	}
+
+	it('adds the service origin to the CSP img-src and connect-src of Teams pages', () => {
 		const bound = bind({ customBackground: backgroundService() });
 		assert.deepStrictEqual(bound.headersReceived.filter, { urls: ['https://*/*'] });
-		const responseHeaders = {
-			'content-security-policy': ["default-src 'none'; img-src 'self'; connect-src 'self'"],
-		};
-		const response = respond(bound.headersReceived, { responseHeaders });
-		assert.deepStrictEqual(response.responseHeaders['content-security-policy'], [
-			"default-src 'none'; img-src 'self' https://bg.example.test; connect-src 'self' https://bg.example.test",
-		]);
+		const { response, csp } = receive(bound, 'https://teams.cloud.microsoft/v2/');
+		assert.strictEqual(csp, EXTENDED);
+		assert.deepStrictEqual(response.responseHeaders['content-security-policy'], [EXTENDED]);
+	});
+
+	it('leaves the headers of sign-in pages as they were sent', () => {
+		const bound = bind({ customBackground: backgroundService() });
+		for (const url of ['https://login.microsoftonline.com/common/oauth2', 'https://sso.example.test/adfs/ls']) {
+			assert.deepStrictEqual(receive(bound, url), { response: {}, csp: CSP });
+		}
+	});
+
+	it('extends the CSP of the profile start URL host, not of other unknown hosts', () => {
+		const bound = bind({
+			customBackground: backgroundService(),
+			startOrigins: new Set(['https://gov.teams.microsoft.us']),
+		});
+		assert.strictEqual(receive(bound, 'https://gov.teams.microsoft.us/v2/').csp, EXTENDED);
+		assert.deepStrictEqual(receive(bound, 'https://login.microsoftonline.us/common'), { response: {}, csp: CSP });
 	});
 });

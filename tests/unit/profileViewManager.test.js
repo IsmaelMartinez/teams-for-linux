@@ -31,8 +31,9 @@ class FakeWebContents {
         onBeforeRequest(filter) {
           requestFilters.beforeRequest = filter;
         },
-        onHeadersReceived(filter) {
+        onHeadersReceived(filter, listener) {
           requestFilters.headersReceived = filter;
+          this.headersListener = listener;
         },
       },
       cookies: {
@@ -1165,6 +1166,38 @@ describe('ProfileViewManager profile session request handlers', () => {
       assert.ok(view.webContents.session.webRequest.filters.headersReceived);
     }
     assert.deepStrictEqual(win.webContents.session.webRequest.filters, {});
+  });
+
+  it('extends the CSP of the profile start URL, and of a new one after an update', () => {
+    const profile = { ...PROFILE_A, url: 'https://gov.teams.microsoft.us/' };
+    const pm = fakeProfilesManager([LEGACY, profile]);
+    new ProfileViewManager(
+      fakeWindow(),
+      pm,
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { isCustomBackgroundEnabled: () => true, onHeadersReceivedHandler: () => {} }
+    ).initialize();
+    const { webRequest } = createdViews[0].webContents.session;
+    // An edited response is handed back with its headers, any other as {}.
+    const isEdited = (url) => {
+      let response;
+      webRequest.headersListener({ url, responseHeaders: {} }, (r) => { response = r; });
+      return 'responseHeaders' in response;
+    };
+
+    assert.strictEqual(isEdited('https://gov.teams.microsoft.us/v2/'), true);
+    assert.strictEqual(isEdited('https://custom.example.test/'), false);
+
+    pm.emit('update', { ...profile, url: 'https://custom.example.test/' });
+    assert.strictEqual(isEdited('https://custom.example.test/'), true);
+    assert.strictEqual(isEdited('https://gov.teams.microsoft.us/v2/'), true);
   });
 });
 

@@ -109,8 +109,8 @@ class ProfileViewManager {
   // Phase 2 foundation: webContents → profile attribution for main-process
   // IPC handlers (tray/badge/notification aggregation consumes this next).
   #registry;
-  // profileId → { wcId, partition }, captured at view creation so teardown
-  // never depends on the WebContents still being reachable (a page can
+  // profileId → { wcId, partition, startOrigins }, captured at view creation so
+  // teardown never depends on the WebContents still being reachable (a page can
   // destroy its own webContents, e.g. an auth flow calling window.close()).
   #viewMeta = new Map();
   // profileId → Map<webContents.id, webContents> of live popups / webview
@@ -233,7 +233,7 @@ class ProfileViewManager {
 
     this.#handlers = {
       add: (profile) => this.#onAdd(profile),
-      update: () => this.#pushSwitcherState(),
+      update: (profile) => this.#onUpdate(profile),
       switch: (profile, options) => this.#onSwitch(profile, options),
       remove: (result) => this.#onRemove(result),
     };
@@ -547,6 +547,12 @@ class ProfileViewManager {
     this.#pushSwitcherState();
   }
 
+  #onUpdate(profile) {
+    // A changed URL does not reload the view, so the old origin stays.
+    this.#viewMeta.get(profile.id)?.startOrigins.add(this.#originFor(profile));
+    this.#pushSwitcherState();
+  }
+
   #onSwitch(profile, options) {
     this.#showActive(profile, options);
     this.#pushSwitcherState();
@@ -681,10 +687,12 @@ class ProfileViewManager {
     // msal.cache.encryption must stay persistent on every profile session or
     // the account signs in again after each restart (#3183).
     keepMsalEncryptionCookiePersistent(view.webContents.session, this.#config);
+    const startOrigins = new Set([this.#originFor(profile)]);
     bindProfileRequestHandlers(
       view.webContents.session,
       this.#config,
-      this.#customBackground
+      this.#customBackground,
+      startOrigins
     );
     this.#bindWindowOpenHandler(view.webContents, view.webContents, () =>
       this.#activate(profileId)
@@ -716,7 +724,11 @@ class ProfileViewManager {
     const wcId = view.webContents.id;
     const profileId = profile.id;
     this.#views.set(profileId, view);
-    this.#viewMeta.set(profileId, { wcId, partition: profile.partition });
+    this.#viewMeta.set(profileId, {
+      wcId,
+      partition: profile.partition,
+      startOrigins,
+    });
     this.#registry.register(wcId, profileId);
     // Full symmetric cleanup when the webContents dies outside profile
     // removal (a page can destroy its own webContents): drop the view AND
@@ -897,6 +909,10 @@ class ProfileViewManager {
     if (isHttpsUrl(profile.url)) return profile.url;
     console.warn("[ProfileViewManager] Ignoring a stored profile URL that is not https");
     return this.#config.app.url;
+  }
+
+  #originFor(profile) {
+    return URL.parse(this.#urlFor(profile))?.origin;
   }
 
   // Make `profileId` the visible profile (no-op if it already is, or if it

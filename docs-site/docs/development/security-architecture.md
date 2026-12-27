@@ -50,7 +50,7 @@ webPreferences: {
 The application sets no Content Security Policy of its own for the Teams window. An earlier custom policy was never active and was removed. The page is governed by the policy Microsoft serves with Teams, and the application changes response headers in two cases only (`app/mainAppWindow/index.js`, `app/mainAppWindow/profileRequestHandlers.js`, `app/customBackground/index.js`):
 
 - Report-only CSP headers are stripped from pages on non-Teams hosts, such as federated sign-in pages
-- When custom backgrounds are configured, the configured service origin is added to `img-src` and `connect-src`
+- When custom backgrounds are configured, the configured service origin is added to `img-src` and `connect-src`; in multi-account profile views only on Teams content and the profile's own start URL
 
 Treat Teams' own CSP as outside the application's control: it limits what injected script can load, but it is not a control this project maintains.
 
