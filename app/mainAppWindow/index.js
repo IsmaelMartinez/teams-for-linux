@@ -1424,21 +1424,23 @@ function onNewWindow(details, opener, fromPopout = false) {
   // aboutBlankRequestCount, which drives the silent sign-in recovery in
   // onBeforeRequestHandler: a counted pop-out would divert the next request.
   // With appTabs.enabled, a listed page opens as a tab instead of a window.
+  // The tabs live in the main window, so a link from the secondary window
+  // (ADR-032) opens as a window beside the call instead.
   const inApp = classifyInAppPopup(inAppHosts, details.url, opener.webContents.mainFrame.origin, {
-    tabs: Boolean(appTabs),
+    tabs: Boolean(appTabs) && opener === window,
   });
   if (inApp === "tab") {
     appTabs.open(details.url);
     return { action: "deny" };
   }
   if (inApp === "child-window") {
-    // The root window is unsandboxed and in-app popups are sandboxed, and on
+    // Teams windows are unsandboxed and in-app popups are sandboxed, and on
     // Electron 45 that mismatch drops window.opener (openerWebPreferences.js).
     // An about:blank pop-out, such as Outlook's compose window when Outlook is
     // app.url, would open blank, so it is denied rather than unsandboxed.
     // Pop-outs from a listed window or a tab are sandboxed like their opener.
     if (isAboutBlank(details.url)) {
-      console.info("[IN_APP_WINDOWS] Denied an about:blank pop-out from the main window");
+      console.info("[IN_APP_WINDOWS] Denied an about:blank pop-out from a Teams window");
       return { action: "deny" };
     }
     return inAppPopupResponse();
@@ -1753,7 +1755,7 @@ function inAppPopupResponse() {
 // popups (Ctrl+click SSO, Picture-in-Picture) keep their own handling.
 function onDidCreateWindow(child, details, teamsWindow) {
   if (!isInAppPopup(inAppHosts, details.url, teamsWindow.webContents.mainFrame.origin)) return;
-  adoptInAppChildWindow(child, details);
+  adoptInAppChildWindow(child, details, teamsWindow === window);
 }
 
 // `webContents.opener` names the frame that called window.open. An
@@ -1762,8 +1764,9 @@ function onDidCreateWindow(child, details, teamsWindow) {
 // share the opener's session but get no window-open handler of their own
 // (handlers are per-webContents), so each gets the same policy: a link
 // inside a pop-out opens in-app for an in-app host and in the browser
-// otherwise, never in a stray Electron window.
-function adoptInAppChildWindow(child, details) {
+// otherwise, never in a stray Electron window. `fromMainWindow` says whether
+// the chain started in the main window, the only one with app tabs.
+function adoptInAppChildWindow(child, details, fromMainWindow) {
   const openerOrigin = child.webContents.opener?.origin ?? "";
   if (!isInAppPopup(inAppHosts, details.url, openerOrigin)) {
     console.warn("[IN_APP_WINDOWS] Closed a popup opened by a frame outside urlHandling.inAppHosts");
@@ -1783,7 +1786,7 @@ function adoptInAppChildWindow(child, details) {
     // An about:blank pop-out keeps its opener's origin, so this is the
     // in-app host for Outlook's compose window too.
     const inApp = classifyInAppPopup(inAppHosts, childDetails.url, child.webContents.mainFrame.origin, {
-      tabs: Boolean(appTabs),
+      tabs: Boolean(appTabs) && fromMainWindow,
     });
     if (inApp === "tab") {
       appTabs.open(childDetails.url);
@@ -1797,7 +1800,9 @@ function adoptInAppChildWindow(child, details) {
     }
     return { action: "deny" };
   });
-  child.webContents.on("did-create-window", adoptInAppChildWindow);
+  child.webContents.on("did-create-window", (grandchild, grandchildDetails) =>
+    adoptInAppChildWindow(grandchild, grandchildDetails, fromMainWindow)
+  );
   // An unsent draft in a pop-out (Outlook's compose) would otherwise make its
   // close do nothing: Electron cancels it silently without this prompt.
   promptBeforeUnload(child);
