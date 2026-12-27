@@ -58,6 +58,7 @@ class ReplyOnDoubleClick {
   #initialized = false;
   #listener = null;
   #mouseListener = null;
+  #flashTimers = new WeakMap();
   #firstGesture = null;
   #pendingGesture = null;
 
@@ -177,11 +178,16 @@ class ReplyOnDoubleClick {
    */
   flash(row) {
     this.installFlashStyle();
-    // Restart the animation when the same row is double-clicked again.
+    // Restart the animation when the same row is double-clicked again, and
+    // drop the previous cleanup so it cannot cut the new one short.
     row.removeAttribute(FLASH_ATTRIBUTE);
     void row.getBoundingClientRect();
     row.setAttribute(FLASH_ATTRIBUTE, "");
-    setTimeout(() => row.removeAttribute(FLASH_ATTRIBUTE), FLASH_MS + 100);
+    clearTimeout(this.#flashTimers.get(row));
+    this.#flashTimers.set(row, setTimeout(() => {
+      this.#flashTimers.delete(row);
+      row.removeAttribute(FLASH_ATTRIBUTE);
+    }, FLASH_MS + 100));
   }
 
   installFlashStyle() {
