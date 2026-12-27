@@ -26,6 +26,7 @@ For a complete, always-up-to-date list of every option generated directly from t
   - [Screen Sharing](#screen-sharing)
   - [Media Settings](#media-settings)
   - [Virtual Backgrounds](#virtual-backgrounds)
+  - [Chat Interaction](#chat-interaction)
   - [URL & Protocol Handling](#url--protocol-handling)
   - [Keyboard Shortcuts](#keyboard-shortcuts)
   - [D-Bus Integration](#d-bus-integration)
@@ -799,6 +800,14 @@ A floating sticker panel that lists image files from a local folder and pastes t
 | `customStickers.urlImport.enabled` | `boolean` | `true` | Allow importing stickers from HTTPS URLs via the panel header input or by dropping a URL on the panel |
 | `customStickers.urlImport.allowedContentTypes` | `array` | `["image/png", "image/jpeg", "image/gif", "image/webp"]` | Response content-types the wrapper will accept and save when importing from a URL |
 | `customStickers.urlImport.maxBytes` | `number` | `5242880` | Per-file size cap (in bytes) for URL imports. Responses larger than this are rejected |
+
+### Chat Interaction
+
+Behaviour of the chat itself, on top of what the Teams web app does.
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `chat.replyOnDoubleClick` | `boolean` | `false` | Reply to a chat message by double-clicking the empty space beside it. Double clicks on the message text itself still select a word, as they do without this option. Off by default. |
 
 ### URL & Protocol Handling
 

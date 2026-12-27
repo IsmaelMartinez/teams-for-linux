@@ -191,6 +191,9 @@ Manages zoom level controls and persistence across sessions.
 #### [navigationButtons.js](navigationButtons.js)
 Adds back and forward navigation buttons to the Teams interface, similar to the Microsoft official Teams app. Injects styled buttons next to the search region and handles navigation state updates.
 
+#### [replyOnDoubleClick.js](replyOnDoubleClick.js)
+Replies to a chat message by double-clicking the empty space beside it, for messages you received and for your own, and briefly highlights the message row.
+
 ### System Integration
 
 #### [emulatePlatform.js](emulatePlatform.js)

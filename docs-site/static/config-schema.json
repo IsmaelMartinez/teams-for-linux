@@ -1,7 +1,7 @@
 {
   "$generatedBy": "scripts/generateConfigDocs.js",
   "source": "app/config/options.js",
-  "optionCount": 31,
+  "optionCount": 32,
   "options": [
     {
       "name": "dbusControl",
@@ -598,6 +598,23 @@
           "type": "string",
           "default": "^msteams://teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)/(?:meet/|l/(?:app|call|channel|chat|entity|file|meet(?:ing|up-join)|message|task|team)/)",
           "description": "Regular expression matching host-based msteams:// scheme protocol links."
+        }
+      ]
+    },
+    {
+      "name": "chat",
+      "type": "object",
+      "default": {
+        "replyOnDoubleClick": false
+      },
+      "description": "Chat interaction settings. replyOnDoubleClick: reply to a message by double-clicking the empty space beside it, for messages you sent and for the ones you received. Off by default, because it drives Teams' page markup, which can change without notice.",
+      "applyMode": "restart",
+      "fields": [
+        {
+          "path": "replyOnDoubleClick",
+          "type": "boolean",
+          "default": false,
+          "description": "Reply to a message by double-clicking the empty space beside it. Double clicks on the message text itself still select a word, as Teams does without this option. Off by default."
         }
       ]
     },

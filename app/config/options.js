@@ -501,6 +501,22 @@ module.exports = {
         },
         applyMode: "restart",
       },
+      chat: {
+        default: {
+          replyOnDoubleClick: false,
+        },
+        describe:
+          'Chat interaction settings. replyOnDoubleClick: reply to a message by double-clicking the empty space beside it, for messages you sent and for the ones you received. Off by default, because it drives Teams\' page markup, which can change without notice.',
+        type: "object",
+        fields: {
+          replyOnDoubleClick: {
+            type: "boolean",
+            describe:
+              'Reply to a message by double-clicking the empty space beside it. Double clicks on the message text itself still select a word, as Teams does without this option. Off by default.',
+          },
+        },
+        applyMode: "restart",
+      },
       media: {
         default: {
           microphone: {

@@ -521,6 +521,7 @@ document.addEventListener('DOMContentLoaded', async (event) => {
       { name: "cameraResolution", path: "./tools/cameraResolution", mainOnly: false, ipc: false },
       { name: "cameraAspectRatio", path: "./tools/cameraAspectRatio", mainOnly: false, ipc: false },
       { name: "navigationButtons", path: "./tools/navigationButtons", mainOnly: false, ipc: false },
+      { name: "replyOnDoubleClick", path: "./tools/replyOnDoubleClick", mainOnly: false, ipc: false },
       { name: "framelessTweaks", path: "./tools/frameless", mainOnly: false, ipc: false },
       { name: "integratedTitleBar", path: "./tools/integratedTitleBar", mainOnly: true, ipc: true },
       { name: "customStickers", path: "./tools/customStickers", mainOnly: false, ipc: true },
