@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   startApp,
   findMainTeamsWindow,
@@ -1090,13 +1095,73 @@ test('the Next and Previous profile menu items cycle from the active profile', a
   }
 });
 
+// A 1x1 PNG, so an image element can decode what the service returns.
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64'
+);
+
+// Pages with a CSP like Teams': the background CDN is allowed, the configured
+// service is not. The certificate is made on the spot, so no key is committed.
+function createCspPageServer() {
+  const dir = mkdtempSync(join(tmpdir(), 'teams-e2e-cert-'));
+  try {
+    const key = join(dir, 'key.pem');
+    const cert = join(dir, 'cert.pem');
+    execFileSync(
+      'openssl',
+      ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=e2e', '-keyout', key, '-out', cert],
+      { stdio: 'ignore' }
+    );
+    return createHttpsServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+      res.writeHead(200, {
+        'content-type': 'text/html',
+        'content-security-policy': "default-src 'none'; img-src 'self' https://statics.teams.cdn.office.net",
+      });
+      res.end('<!doctype html><title>e2e</title>');
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Loads a Teams background image in a page of that session: 'load' or 'error'.
+function loadBackground(electronApp, args) {
+  return electronApp.evaluate(async ({ BrowserWindow, session }, { partition, host, name, hosts }) => {
+    session
+      .fromPartition(partition)
+      .setCertificateVerifyProc(({ hostname }, done) => done(hosts.includes(hostname) ? 0 : -3));
+    const win = new BrowserWindow({ show: false, webPreferences: { partition } });
+    try {
+      await win.loadURL(`https://${host}/`);
+      return await win.webContents.executeJavaScript(`new Promise((resolve) => {
+        const image = new Image();
+        image.onload = () => resolve('load');
+        image.onerror = () => resolve('error');
+        image.src = 'https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/${name}.jpg';
+      })`);
+    } finally {
+      win.destroy();
+    }
+  }, args);
+}
+
 test('every profile session loads custom backgrounds from the configured service', async () => {
   const requested = [];
-  const server = createServer((req, res) => {
+  const service = createServer((req, res) => {
     requested.push(req.url);
-    res.end('custom background');
+    res.writeHead(200, { 'content-type': 'image/png' });
+    res.end(PIXEL);
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const pages = createCspPageServer();
+  for (const server of [service, pages]) {
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  }
+  // Both names resolve to the local page server. Only the first is a Teams host.
+  const teamsHost = 'e2e.teams.cloud.microsoft';
+  const otherHost = 'e2e.example.test';
+  const hosts = [teamsHost, otherHost];
+  const rules = hosts.map((host) => `MAP ${host} 127.0.0.1:${pages.address().port}`);
 
   let ctx;
   try {
@@ -1108,37 +1173,47 @@ test('every profile session loads custom backgrounds from the configured service
         platform: { disableUrlPreviews: true },
         customBackground: {
           enabled: true,
-          serviceBaseUrl: `http://127.0.0.1:${server.address().port}`,
+          serviceBaseUrl: `http://127.0.0.1:${service.address().port}`,
         },
       },
       allowEval: true,
       profiles: SEEDED,
+      appArgs: [`--host-resolver-rules=${rules.join(', ')}`],
     });
 
-    for (const profile of [PROFILE_A, PROFILE_B]) {
-      const responses = await ctx.electronApp.evaluate(
-        async ({ session }, { partition, name }) => {
-          const ses = session.fromPartition(partition);
-          const fetched = (url) =>
-            ses.fetch(url).then((r) => r.text(), (e) => e.message);
-          return {
-            background: await fetched(
-              `https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/${name}.jpg`
-            ),
-            preview: await fetched(
-              'https://no-prod.asyncgw.teams.microsoft.com/urlp/v1/url/richInfo?url=x'
-            ),
-          };
-        },
-        profile
-      );
+    // Profile 0 is the root window's session, A and B are profile views'.
+    const loaded = {};
+    for (const { name, partition } of SEEDED.list) {
+      loaded[name] = await loadBackground(ctx.electronApp, { partition, host: teamsHost, name, hosts });
+    }
+    expect(loaded).toEqual({ zero: 'load', a: 'load', b: 'load' });
+    expect(requested).toEqual(['/zero.jpg', '/a.jpg', '/b.jpg']);
 
-      expect(responses.background).toBe('custom background');
-      expect(responses.preview).toContain('ERR_BLOCKED_BY_CLIENT');
-      expect(requested).toContain(`/${profile.name}.jpg`);
+    // A profile view leaves the CSP of any other page as sent.
+    expect(
+      await loadBackground(ctx.electronApp, {
+        partition: PROFILE_B.partition,
+        host: otherHost,
+        name: 'other',
+        hosts,
+      })
+    ).toBe('error');
+    expect(requested).not.toContain('/other.jpg');
+
+    for (const { partition } of [PROFILE_A, PROFILE_B]) {
+      const preview = await ctx.electronApp.evaluate(
+        ({ session }, partitionName) =>
+          session
+            .fromPartition(partitionName)
+            .fetch('https://no-prod.asyncgw.teams.microsoft.com/urlp/v1/url/richInfo?url=x')
+            .then((r) => r.text(), (e) => e.message),
+        partition
+      );
+      expect(preview).toContain('ERR_BLOCKED_BY_CLIENT');
     }
   } finally {
     if (ctx) await closeAndCleanup(ctx);
-    server.close();
+    service.close();
+    pages.close();
   }
 });
