@@ -57,12 +57,12 @@
   },
   "dependencies": {
     "@homebridge/dbus-native": "0.7.9",
-    "cbor-x": "^1.6.9",
+    "cbor-x": "^1.6.11",
     "electron-log": "^5.4.4",
     "electron-store": "11.0.2",
     "electron-updater": "^6.8.11",
     "electron-window-state": "5.0.3",
-    "mqtt": "^5.18.0",
+    "mqtt": "^5.18.1",
     "yargs": "^18.2.1"
   },
   "devDependencies": {
@@ -72,7 +72,7 @@
     "electron": "45.8.2",
     "electron-builder": "26.15.7",
     "eslint": "^10.17.0",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "http-server": "^14.1.1",
     "xml2js": "^0.6.2"
   },
