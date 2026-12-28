@@ -8,6 +8,10 @@
 const { isInAppHostUrl } = require("../mainAppWindow/inAppWindowPolicy");
 
 const appTabContents = new WeakSet();
+// Every page of the in-app apps: app tabs, their popups and the listed
+// windows (urlHandling.inAppHosts). They share the Teams session, so Teams'
+// session-wide request handling must be able to tell their traffic apart.
+const inAppContents = new WeakSet();
 
 // urlHandling.inAppHosts, set once at startup when tabs are on. Empty until
 // then, so no request is ever allowed by the app tab rule.
@@ -31,7 +35,19 @@ function setAppTabHosts(hosts) {
 }
 
 function registerAppTabContents(webContents) {
-  if (webContents) appTabContents.add(webContents);
+  if (!webContents) return;
+  appTabContents.add(webContents);
+  inAppContents.add(webContents);
+}
+
+// An app tab's popup or a listed window: in-app, but not an app tab (no app
+// tab permissions, and quitting does not wait for it).
+function registerInAppContents(webContents) {
+  if (webContents) inAppContents.add(webContents);
+}
+
+function isInAppContents(webContents) {
+  return Boolean(webContents) && inAppContents.has(webContents);
 }
 
 function isAppTabContents(webContents) {
@@ -53,5 +69,7 @@ module.exports = {
   setAppTabHosts,
   registerAppTabContents,
   isAppTabContents,
+  registerInAppContents,
+  isInAppContents,
   isAppTabPermissionAllowed,
 };

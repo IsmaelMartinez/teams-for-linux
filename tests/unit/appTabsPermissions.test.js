@@ -5,6 +5,8 @@ const {
   registerAppTabContents,
   isAppTabContents,
   isAppTabPermissionAllowed,
+  registerInAppContents,
+  isInAppContents,
 } = require("../../app/appTabs/registry");
 const { buildInAppHosts } = require("../../app/mainAppWindow/inAppWindowPolicy");
 const { isPermissionAllowed } = require("../../app/security/permissions");
@@ -21,6 +23,18 @@ test("only registered webContents count as app tabs", () => {
   assert.equal(isAppTabContents(tab), true);
   assert.equal(isAppTabContents({}), false);
   assert.equal(isAppTabContents(null), false);
+});
+
+test("app tabs and in-app popups are in-app; only tabs are app tabs", () => {
+  const tab = {};
+  const popup = {};
+  registerAppTabContents(tab);
+  registerInAppContents(popup);
+  assert.equal(isInAppContents(tab), true);
+  assert.equal(isInAppContents(popup), true);
+  assert.equal(isAppTabContents(popup), false);
+  assert.equal(isInAppContents({}), false);
+  assert.equal(isInAppContents(undefined), false);
 });
 
 test("a page on a listed host in an app tab gets the app tab permission set", () => {

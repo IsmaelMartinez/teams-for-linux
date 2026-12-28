@@ -57,7 +57,7 @@ const { keepMsalEncryptionCookiePersistent } = require("./msalCookiePersistence"
 const { isUrlPreviewRequest } = require("./urlPreviewBlock");
 const { openHiddenAuthWindow } = require("./hiddenAuthWindow");
 const { AppTabsManager } = require("../appTabs");
-const { setAppTabHosts } = require("../appTabs/registry");
+const { setAppTabHosts, registerInAppContents, isInAppContents } = require("../appTabs/registry");
 const { createNavigationGuard } = require("../security/navigationGuard");
 const {
   inAppLinkWindowOptions,
@@ -1281,6 +1281,11 @@ function onBeforeRequestHandler(details, callback) {
     callback(customBackgroundRedirect);
   } else if (aboutBlankRequestCount < 1) {
     callback({});
+  } else if (isInAppRequest(details)) {
+    // App tabs and listed windows share the Teams session. Their requests are
+    // never Teams' silent sign-in, and diverting one would both break the app
+    // page and let Teams' own request through undiverted.
+    callback({});
   } else if (details.resourceType === "mainFrame") {
     // A top-level navigation is never the about:blank popup's own request, so
     // it must not be diverted into the hidden child window below. Diverting it
@@ -1774,6 +1779,7 @@ function adoptInAppChildWindow(child, details, fromMainWindow) {
     return;
   }
 
+  registerInAppContents(child.webContents);
   child.removeMenu();
   // Electron runs a redirect without asking the window-open handler, so a
   // listed window could otherwise leave for any site with the Teams sign-in.
@@ -1837,6 +1843,12 @@ function secureOpenLink(details, opener) {
 // which is where a federated identity provider outside Microsoft belongs.
 function sharesTeamsSession(url) {
   return isInAppSignInUrl(url) || navigationGuard.isTrustedDestination(url);
+}
+
+// Whether a request comes from an app tab, its popup or a listed window.
+function isInAppRequest(details) {
+  const id = details?.webContentsId;
+  return typeof id === "number" && isInAppContents(webContents.fromId(id));
 }
 
 // Where a listed window, an app tab or one of their popups may navigate: the

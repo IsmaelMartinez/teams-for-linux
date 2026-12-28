@@ -1,9 +1,9 @@
 const { WebContentsView, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const { launchKeyOf } = require("./launchKey");
-const { isInAppHostUrl } = require("../mainAppWindow/inAppWindowPolicy");
+const { isAboutBlank, isInAppHostUrl } = require("../mainAppWindow/inAppWindowPolicy");
 const { lockProfileLinkPopup } = require("../mainAppWindow/profileWindowOpenPolicy");
-const { registerAppTabContents } = require("./registry");
+const { registerAppTabContents, registerInAppContents } = require("./registry");
 const { isSafeExternalUrl } = require("../helpers/externalUrl");
 const { isAuthLoginUrl } = require("../helpers/teamsHosts");
 const { confirmLeave, promptBeforeUnload } = require("../helpers/leavePrompt");
@@ -94,6 +94,7 @@ class AppTabsManager {
   #quitsOnClose;
   #onQuitCancelled;
   #quitConfirmed = false;
+  #closingForQuit = false;
 
   /**
    * @param {Electron.BrowserWindow} window - The main Teams window
@@ -283,11 +284,20 @@ class AppTabsManager {
     if (this.#quitConfirmed || this.#tabs.length === 0 || !this.#quitsOnClose()) return;
     // Hold the close until every tab has agreed to unload.
     event.preventDefault();
+    // A second close while the tabs are being asked waits for that answer.
+    if (this.#closingForQuit) return;
     void this.#closeTabsThenWindow();
   };
 
   async #closeTabsThenWindow() {
-    if (!(await this.closeAllForQuit())) {
+    this.#closingForQuit = true;
+    let closed;
+    try {
+      closed = await this.closeAllForQuit();
+    } finally {
+      this.#closingForQuit = false;
+    }
+    if (!closed) {
       this.#onQuitCancelled();
       return;
     }
@@ -383,6 +393,10 @@ class AppTabsManager {
       },
     });
     this.#barView = view;
+    // The bar only ever shows tabbar.html: a link dropped on it must not turn
+    // it into a web page that receives every tab's title.
+    view.webContents.on("will-navigate", (event) => event.preventDefault());
+    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     this.#window.contentView.addChildView(view);
     view.webContents.on("did-finish-load", () => this.#pushState());
     view.webContents.loadFile(path.join(__dirname, "tabbar.html")).catch(() => {
@@ -439,7 +453,8 @@ class AppTabsManager {
   #attachWindowOpenPolicy(webContents) {
     webContents.setWindowOpenHandler((details) => {
       const url = details?.url ?? "";
-      if (isAuthLoginUrl(url) || url === "about:blank" || url.startsWith("about:blank#")) {
+      if (url === "about:blank#blocked") return { action: "deny" };
+      if (isAuthLoginUrl(url) || isAboutBlank(url)) {
         return {
           action: "allow",
           overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 1000, height: 760, show: false },
@@ -471,6 +486,7 @@ class AppTabsManager {
       if (/^https?:\/\//i.test(url)) this.#openExternal(url);
       return;
     }
+    registerInAppContents(child.webContents);
     this.#lockNavigation(child.webContents);
     this.#attachWindowOpenPolicy(child.webContents);
     // An unsent draft in a pop-out would otherwise make its close do nothing.

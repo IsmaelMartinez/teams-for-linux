@@ -29,7 +29,7 @@ function fakeWebContents() {
 	wc.loadFile = () => Promise.resolve();
 	wc.focus = () => {};
 	wc.send = (channel, payload) => wc.sent.push({ channel, payload });
-	wc.setWindowOpenHandler = () => {};
+	wc.setWindowOpenHandler = (handler) => { wc.openHandler = handler; };
 	wc.reload = () => {};
 	wc.reloadIgnoringCache = () => {};
 	wc.insertCSS = () => Promise.resolve('css-key');
@@ -195,6 +195,10 @@ describe('AppTabsManager tab close', () => {
 		assert.strictEqual(unload(), true);
 		assert.strictEqual(dialogCalls.length, 2);
 		assert.strictEqual(dialogCalls[0].parent, popup);
+
+		// While quitting, quitGuard has already let the page unload: no prompt.
+		popup.webContents.emit('will-prevent-unload', { defaultPrevented: true, preventDefault() {} });
+		assert.strictEqual(dialogCalls.length, 2);
 	});
 
 	it('keeps the tab and its page when the user chooses Stay', () => {
@@ -275,6 +279,19 @@ describe('AppTabsManager tab close', () => {
 			assert.deepStrictEqual(tabIds(), ['teams', 'app-1']);
 		});
 
+		it('asks each tab once when the window is closed again while it waits', async () => {
+			const outlook = openTab('https://outlook.office.com/mail/');
+			quitsOnClose = true;
+
+			assert.strictEqual(emitWindowClose(), true);
+			assert.strictEqual(emitWindowClose(), true);
+			assert.strictEqual(outlook.webContents.closeCalls.length, 1);
+
+			outlook.webContents.simulateDestroyed();
+			await flush();
+			assert.strictEqual(window.closeCalls, 1);
+		});
+
 		it('closeAllForQuit resolves true once every tab is gone, without closing the window', async () => {
 			const outlook = openTab('https://outlook.office.com/mail/');
 			const result = manager.closeAllForQuit();
@@ -295,6 +312,22 @@ describe('AppTabsManager tab close', () => {
 			assert.deepStrictEqual(tabIds(), ['teams', 'app-1', 'app-2']);
 			// The caller (Menus.quit) undoes the quit, not the manager.
 			assert.strictEqual(quitCancelled, 0);
+		});
+	});
+
+	describe('the tab bar and popups', () => {
+		it('keeps the bar on its own page when a link is dropped on it', () => {
+			openTab('https://outlook.office.com/mail/');
+			const bar = views.find((view) => view.options.webPreferences.preload);
+			let prevented = false;
+			bar.webContents.emit('will-navigate', { preventDefault: () => { prevented = true; } });
+			assert.strictEqual(prevented, true);
+			assert.deepStrictEqual(bar.webContents.openHandler({ url: 'https://example.com/' }), { action: 'deny' });
+		});
+
+		it('refuses an about:blank#blocked popup from a tab', () => {
+			const outlook = openTab('https://outlook.office.com/mail/');
+			assert.deepStrictEqual(outlook.webContents.openHandler({ url: 'about:blank#blocked' }), { action: 'deny' });
 		});
 	});
 });

@@ -29,6 +29,9 @@ function confirmLeave(parent) {
  */
 function promptBeforeUnload(window) {
   window.webContents.on("will-prevent-unload", (event) => {
+    // While quitting, utils/quitGuard.js has already let the page unload, and
+    // a Stay could not keep it.
+    if (event.defaultPrevented) return;
     // preventDefault ignores the page's beforeunload.
     if (confirmLeave(window)) event.preventDefault();
   });
