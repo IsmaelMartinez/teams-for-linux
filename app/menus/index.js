@@ -18,7 +18,7 @@ const {
   clearStorageForPartitions,
 } = require("../utils/storagePartitions");
 const Tray = require("./tray");
-const { markQuitting } = require("../utils/quitGuard");
+const { markQuitting, clearQuitting } = require("../utils/quitGuard");
 const TrayIconChooser = require("../browser/tools/trayIconChooser");
 const themeIcon = require("./themeIcon");
 const { SpellCheckProvider } = require("../spellCheckProvider");
@@ -84,6 +84,8 @@ class Menus {
     this.connectionManager = connectionManager;
     this.profilesManager = profilesManager;
     this.allowQuit = false;
+    // Set by mainAppWindow: resolves false when an app tab with unsaved work is kept.
+    this.confirmTabsClosed = null;
     this.documentationWindow = new DocumentationWindow();
     this.gpuInfoWindow = new GpuInfoWindow();
     this.joinMeetingDialog = new JoinMeetingDialog(
@@ -134,6 +136,12 @@ class Menus {
       }) === 0;
 
     if (clearStorage) {
+      // App tabs with unsaved work are asked first: once storage is cleared,
+      // a Stay could not give the user their sign-in or data back.
+      if (this.confirmTabsClosed && !(await this.confirmTabsClosed())) {
+        this.cancelQuit();
+        return;
+      }
       // startupConfig, not configGroup: AppConfiguration keeps the parsed
       // config behind a getter, so reading an option straight off the instance
       // is always undefined and silently clears everything (#2860).
@@ -328,7 +336,22 @@ class Menus {
     this.allowQuit = true;
   }
 
+  // Whether closing the main window now ends the app instead of hiding it.
+  quitsOnClose() {
+    return Boolean(this.allowQuit || this.configGroup.startupConfig.window.closeOnCross);
+  }
+
+  // A quit was cancelled before the window closed (an app tab with unsaved
+  // work was kept), so the next close hides to the tray again.
+  cancelQuit() {
+    this.allowQuit = false;
+    clearQuitting();
+  }
+
   onClose(event) {
+    // An earlier handler kept the window open (app tabs asking about unsaved
+    // work); the tray stays until the close really goes ahead.
+    if (event.defaultPrevented) return;
     if (!this.allowQuit && !this.configGroup.startupConfig.window.closeOnCross) {
       console.debug("window close");
       event.preventDefault();
@@ -621,6 +644,8 @@ class Menus {
         cancelId: 1,
       });
       if (response === 0) {
+        // app.exit skips the close handlers, so the app tabs are asked here.
+        if (this.confirmTabsClosed && !(await this.confirmTabsClosed())) return;
         app.relaunch();
         app.exit(0);
       }

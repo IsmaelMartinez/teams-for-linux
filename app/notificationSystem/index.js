@@ -68,6 +68,8 @@ class CustomNotificationManager {
         const win = this.#mainWindow.getWindow();
         if (!win || win.isDestroyed()) return;
         this.#activateProfile?.(this.#toastOrigins.get(toast));
+        // The conversation opens in Teams, not in an app tab on top of it.
+        this.#mainWindow.showTeamsTab?.();
         this.#mainWindow.restoreWindow();
         return;
       }
