@@ -313,6 +313,49 @@ Both locations sit ahead of `/usr/share/applications` in `XDG_DATA_DIRS`, so the
 
 ---
 
+#### Issue: Camera not detected or black on Wayland or Flatpak (libcamera, IPU6)
+
+**Description:** Teams does not list the camera, or the preview stays black. This is mostly reported for laptop cameras that only work through libcamera (for example Intel IPU6/MIPI).
+
+**Potential Causes:**
+*   By default, Chromium opens cameras directly through V4L2. Some cameras only work through PipeWire, and a Flatpak is better served by the camera portal.
+
+**Solutions/Workarounds:**
+
+:::caution Experimental
+The `WebRtcPipeWireCamera` Chromium feature is off by default. It does not help every camera, so remove it again if nothing changes.
+:::
+
+It makes Chromium open cameras through PipeWire and the camera portal. Your desktop may ask for permission to use the camera the first time.
+
+1.  **Try it from the command line first.** Quit Teams for Linux completely (including the tray icon), then start it with the flag:
+
+    ```bash
+    teams-for-linux --enable-features=WebRtcPipeWireCamera
+    ```
+
+    For the Flatpak:
+
+    ```bash
+    flatpak run com.github.IsmaelMartinez.teams_for_linux --enable-features=WebRtcPipeWireCamera
+    ```
+
+2.  **To keep it**, add it to your `config.json` file (see the [Installation and Updates](#installation-and-updates) section for the configuration folder path of your installation method) and restart the app:
+
+    ```json
+    {
+      "performance": {
+        "electronCLIFlags": [["enable-features", "WebRtcPipeWireCamera"]]
+      }
+    }
+    ```
+
+    This entry replaces any `--enable-features` list passed on the command line. If you already enable other features, put them all in the same comma-separated value.
+
+**Related GitHub Issues:** [#1528](https://github.com/IsmaelMartinez/teams-for-linux/issues/1528), [#1750](https://github.com/IsmaelMartinez/teams-for-linux/issues/1750), [#2863](https://github.com/IsmaelMartinez/teams-for-linux/issues/2863), [#3338](https://github.com/IsmaelMartinez/teams-for-linux/issues/3338)
+
+---
+
 #### Issue: "Pop out" button for shared content is missing
 
 **Description:** `media.meetingPopout.sharedContent` is on, but no "Pop out" button appears in a meeting.
