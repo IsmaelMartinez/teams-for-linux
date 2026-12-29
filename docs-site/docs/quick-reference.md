@@ -44,7 +44,7 @@ Common options and what they control. Names link to the full reference for curre
 | `window.closeOnCross` | Quit the app on window close instead of minimising to tray |
 | `tray.enabled` | Show or hide the system tray icon |
 | `platform.emulateWindowsChromium` | Present a Windows Chromium user agent (workaround for Teams gating features by platform) |
-| `network.proxyServer` | Route traffic through a proxy in `address:port` form |
+| `network.proxyServer` | Route traffic through a proxy: `address:port` (HTTP) or `socks5://address:port` |
 
 For every option, including the ones not listed here, see [Configuration Options](configuration.md).
 
