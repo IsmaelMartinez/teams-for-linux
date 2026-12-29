@@ -16,7 +16,7 @@ const mapPath = require.resolve('../../app/mainAppWindow/senderProfileMap');
 
 let nextWcId;
 let createdViews;
-let partitionSessions; // partition → { clearCalls }
+let partitionSessions; // partition → { clearCalls, cacheClearCalls }
 let ipcHandlers; // channel → ipcMain.handle handler
 
 class FakeWebContents {
@@ -25,6 +25,7 @@ class FakeWebContents {
     const cookieListeners = [];
     this.session = {
       clearStorageData: async () => {},
+      clearCache: async () => { this.cacheCleared = true; },
       cookies: {
         listeners: cookieListeners,
         on(event, cb) {
@@ -115,11 +116,14 @@ function installElectronMock() {
       net: {},
       session: {
         fromPartition: (partition) => {
-          const entry = (partitionSessions[partition] ||= { clearCalls: 0 });
+          const entry = (partitionSessions[partition] ||= { clearCalls: 0, cacheClearCalls: 0 });
           return {
             cookies: { get: async () => [] },
             clearStorageData: async () => {
               entry.clearCalls++;
+            },
+            clearCache: async () => {
+              entry.cacheClearCalls++;
             },
           };
         },
@@ -372,7 +376,10 @@ describe('ProfileViewManager sender attribution wiring', () => {
     assert.deepStrictEqual(order, ['about:blank', 'clear root session']);
     assert.strictEqual(root.historyCleared, true, 'no way back to its page');
     assert.strictEqual(partitionSessions[LEGACY.partition].clearCalls, 1);
+    assert.strictEqual(partitionSessions[LEGACY.partition].cacheClearCalls, 1);
+    assert.strictEqual(root.cacheCleared, true);
     assert.strictEqual(partitionSessions[PROFILE_A.partition]?.clearCalls ?? 0, 0);
+    assert.strictEqual(partitionSessions[PROFILE_A.partition]?.cacheClearCalls ?? 0, 0);
   });
 
   it('removing Profile 0 gives the focus its page load took back to the active profile', async () => {
@@ -451,6 +458,7 @@ describe('ProfileViewManager sender attribution wiring', () => {
     t.mock.method(session, 'fromPartition', () => ({
       cookies: { get: () => new Promise((resolve) => { answer = () => resolve([{ name: 'ESTSAUTH' }]); }) },
       clearStorageData: async () => {},
+      clearCache: async () => {},
     }));
     const profiles = [PROFILE_A];
     const { pm, pvm } = build(profiles);
@@ -483,6 +491,7 @@ describe('ProfileViewManager sender attribution wiring', () => {
         const { session } = require('electron');
         t.mock.method(session, 'fromPartition', () => ({
           clearStorageData: async () => { throw new Error('nope'); },
+          clearCache: async () => {},
         }));
       },
       clear: () => new Promise((resolve) => { finish = resolve; }),
@@ -526,6 +535,8 @@ describe('ProfileViewManager sender attribution wiring', () => {
     await new Promise((resolve) => setImmediate(resolve));
     assert.strictEqual(win.webContents.loads, undefined);
     assert.strictEqual(partitionSessions[LEGACY.partition]?.clearCalls ?? 0, 0);
+    assert.strictEqual(partitionSessions[LEGACY.partition]?.cacheClearCalls ?? 0, 0);
+    assert.deepStrictEqual(partitionSessions[PROFILE_A.partition], { clearCalls: 1, cacheClearCalls: 1 });
   });
 
   it('registers materialized profile views and resolves their webContents', () => {
