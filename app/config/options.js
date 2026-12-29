@@ -518,7 +518,7 @@ module.exports = {
           macPerformanceMode: true,
           preventDeviceSwitching: false,
           documentPictureInPicture: true,
-          meetingPopout: { sharedContent: false },
+          meetingPopout: { meeting: false, sharedContent: false },
           audioDeviceRecovery: { enabled: false },
         },
         describe:
@@ -612,6 +612,11 @@ module.exports = {
             type: "boolean",
             describe:
               "On Linux, keep audio working when devices appear or disappear while Teams is running, which Bluetooth headsets do every time PipeWire/PulseAudio switches them between the music (A2DP) and call (HFP) profiles. Checks the device list during calls and while the window has focus, and notifies Teams of changes (Chromium never does this on Linux for Bluetooth devices), waits a moment for a selected microphone or speaker that is missing mid-switch, and uses the system default if it does not come back. Off by default.",
+          },
+          "meetingPopout.meeting": {
+            type: "boolean",
+            describe:
+              "Add a \"Meeting\" button to the meeting toolbar that opens the meeting in a window of its own, so the main window is free for chats. Closing that window returns the meeting to the main window. Relies on undocumented parts of Teams and switches itself off when they change. Off by default.",
           },
           "meetingPopout.sharedContent": {
             type: "boolean",

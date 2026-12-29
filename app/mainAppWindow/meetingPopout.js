@@ -1,6 +1,6 @@
 /**
  * Main-process side of the meeting pop-out (app/browser/tools/meetingPopout.js):
- * lets the windows Teams opens for shared content through.
+ * lets the windows Teams opens for a meeting and its shared content through.
  *
  * They are `about:blank` popups, which the root window's `onNewWindow` denies
  * (they belong to the silent SSO flow), so the browser tool marks them with a
@@ -17,13 +17,18 @@ const { OPENER_MATCHED_WEB_PREFERENCES } = require("./openerWebPreferences");
 // could open an unsandboxed window.
 const MEETING_POPOUT_FRAME_PREFIX = `teams-for-linux-meeting-${randomUUID()}-`;
 
+const isEnabled = (config) => {
+  const options = config?.media?.meetingPopout;
+  return options?.meeting === true || options?.sharedContent === true;
+};
+
 /**
  * @param {{ url?: string, frameName?: string }} details - window-open details
  * @param {object} config - app configuration
  */
 function isMeetingPopoutRequest(details, config) {
   return (
-    config?.media?.meetingPopout?.sharedContent === true &&
+    isEnabled(config) &&
     /^about:blank(\?|$)/.test(details?.url ?? "") &&
     (details?.frameName ?? "").startsWith(MEETING_POPOUT_FRAME_PREFIX)
   );
@@ -49,7 +54,7 @@ const openPopouts = new WeakMap(); // opener -> number of its pop-outs
 /**
  * Call it from `did-create-window` for meeting pop-outs. Like the PiP window,
  * an unsandboxed popup must never leave about:blank (ADR 035, rule 8). Unlike
- * it, shared content can contain links, so the caller also gives it the window-open
+ * it, a meeting contains links, so the caller also gives it the window-open
  * policy of its opener, which never opens a URL unsandboxed.
  * @param {Electron.WebContents} webContents - the pop-out's
  * @param {Electron.WebContents} opener
