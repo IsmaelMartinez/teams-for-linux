@@ -162,7 +162,7 @@ function isAllowedOrigin(origin) {
 /**
  * Collect PIN using a fallback chain of strategies.
  * Tries A (pre-collect) → C (modal-dialog). Strategy B (dom-inject) was
- * removed for security reasons (see pinDialog.js header).
+ * removed because collecting the PIN in the Teams page exposed it to page scripts.
  *
  * @param {Electron.WebContents} sender
  * @returns {Promise<string>}
@@ -172,7 +172,7 @@ async function collectPin(sender) {
 
   // Strategy A: standalone window, pre-collect
   try {
-    return await requestPinPreCollect(parentWindow);
+    return await requestPinPreCollect();
   } catch (error_) {
     log.warn("[WEBAUTHN:PIN] Strategy A failed", { errClass: log.classifyError(error_) });
     if (error_.message === "PIN entry cancelled") throw error_;

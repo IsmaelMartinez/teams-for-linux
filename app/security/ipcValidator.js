@@ -140,11 +140,9 @@ const allowedChannels = new Set([
   // WebAuthn / FIDO2 security key support
   'webauthn:create',
   'webauthn:get',
-  'webauthn:pin-submit',
-  'webauthn:pin-cancel',
   'webauthn:touch-cancel',
 
-  // Shared secure-prompt dialog (smartcard / PKCS#11 client-certificate PIN)
+  // Shared secure-prompt dialog (WebAuthn and client-certificate PINs)
   'secure-prompt:submit',
   'secure-prompt:cancel',
 
@@ -295,8 +293,6 @@ const appPageOnlyChannels = new Set([
   'graph-api-get-mail-messages',
   'graph-api-search-people',
   'graph-api-send-chat-message',
-  'webauthn:pin-submit',
-  'webauthn:pin-cancel',
   'webauthn:touch-cancel',
   'secure-prompt:submit',
   'secure-prompt:cancel',

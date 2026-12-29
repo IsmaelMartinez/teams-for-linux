@@ -38,7 +38,7 @@ The security boundary is the point of this ADR. A smartcard PIN is not a website
 
 The timing reinforces the same conclusion. The PIN request fires during a TLS handshake, frequently mid-navigation in the Microsoft login redirect chain, when there is no stable Teams document to inject into at all. The one mechanism that is both safe and available is a separate window.
 
-Extracting `app/_shared/securePrompt.js` rather than copying the shipped WebAuthn PIN dialog was a deliberate security call. Two copies of a secret-input dialog means two sets of IPC wiring, preload scripts and window options that can drift, and a hardening fix applied to one can silently miss the other. There is now one implementation going forward, with the already-shipped WebAuthn dialog migrating onto it opportunistically rather than a second copy being created.
+Extracting `app/_shared/securePrompt.js` rather than copying the shipped WebAuthn PIN dialog was a deliberate security call. Two copies of a secret-input dialog means two sets of IPC wiring, preload scripts and window options that can drift, and a hardening fix applied to one can silently miss the other. The smartcard and WebAuthn PIN dialogs now share this implementation.
 
 Shipping off by default and Linux only follows the WebAuthn precedent (ADR-021). Users who do not opt in see no behaviour change, and on macOS and Windows the feature is simply absent because Chromium already provides native PIN prompts there.
 
@@ -93,7 +93,7 @@ The feature is off by default, so affected users have to discover `auth.clientCe
 ### Known limitations
 
 - Phase 2, the `select-client-certificate` picker for tokens exposing more than one usable certificate, is not shipped. The spike showed NSS already narrows to the single valid authentication certificate on the reporter's card, so Electron's default first-certificate behaviour is adequate for the common case. Cards that genuinely present several valid authentication certificates will still get whichever one NSS offers first.
-- Phase 3 polish is not done: the flag is still off by default pending wider validation, and the shipped WebAuthn PIN dialog has not yet been migrated onto `app/_shared/securePrompt.js`.
+- The flag is still off by default pending wider validation. The WebAuthn PIN dialog uses `app/_shared/securePrompt.js`.
 - The attempt cap is per token per session and only resets on restart; there is no in-app way to clear it.
 - Whether the same handler also services NSS internal key store (nssdb master password) prompts, and whether the dialog wording should differ if it does, has not been confirmed.
 - macOS and Windows are unaffected by design. The handler is never registered there, so the feature cannot be tested on those platforms or on non-Linux CI runners.

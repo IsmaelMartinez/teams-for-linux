@@ -1408,6 +1408,47 @@ function loadWebauthnWith(stubbed) {
 	}
 }
 
+describe('WebAuthn PIN dialog', () => {
+	const cancelled = 'secure prompt cancelled';
+	const source = readFileSync(path.join(__dirname, '../../app/webauthn/pinDialog.js'), 'utf8');
+
+	function loadPinDialog(showSecurePrompt) {
+		const module = { exports: {} };
+		vm.runInNewContext(source, {
+			module,
+			require: (name) => {
+				assert.strictEqual(name, '../_shared/securePrompt');
+				return { showSecurePrompt, SECURE_PROMPT_CANCELLED: cancelled };
+			},
+		});
+		return module.exports;
+	}
+
+	it('uses the shared prompt for standalone and parented PIN entry', async () => {
+		const calls = [];
+		const parent = {};
+		const dialog = loadPinDialog(async (options) => {
+			calls.push(options);
+			return '1234';
+		});
+
+		assert.strictEqual(await dialog.requestPinPreCollect(), '1234');
+		assert.strictEqual(await dialog.requestPinModal(parent), '1234');
+		assert.deepStrictEqual(calls.map((options) => options.parent), [null, parent]);
+		assert.strictEqual(calls[0].heading, 'Security Key PIN');
+	});
+
+	it('preserves the WebAuthn cancellation and propagates load failures', async () => {
+		const promptFailure = new Error('secure prompt failed to load');
+		const dialog = loadPinDialog(async ({ parent }) => {
+			throw parent ? promptFailure : new Error(cancelled);
+		});
+
+		await assert.rejects(dialog.requestPinPreCollect(), { message: 'PIN entry cancelled' });
+		await assert.rejects(dialog.requestPinModal({}), (error) => error === promptFailure);
+	});
+});
+
 describe('WebAuthn missing key - wait for one before the PIN', () => {
 	const ORIGIN = 'https://login.microsoftonline.com';
 	const CANCELLED = 'Operation cancelled by user';
@@ -1419,6 +1460,8 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 	let pinCalls = 0;
 	let cancelInsertPrompt = false;
 	let cancelDuringDiscovery = false;
+	let standalonePinError;
+	let modalPinCalls = 0;
 
 	const webauthnMain = loadWebauthnWith({
 		[require.resolve('electron')]: {
@@ -1452,8 +1495,12 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 			},
 		},
 		[require.resolve('../../app/webauthn/pinDialog')]: {
-			requestPinPreCollect: async () => { pinCalls++; return '1234'; },
-			requestPinModal: async () => '1234',
+			requestPinPreCollect: async () => {
+				pinCalls++;
+				if (standalonePinError) throw standalonePinError;
+				return '1234';
+			},
+			requestPinModal: async () => { modalPinCalls++; return '1234'; },
 		},
 	});
 
@@ -1476,6 +1523,33 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 
 		assert.strictEqual(result.success, true);
 		assert.deepStrictEqual(prompts.map((p) => p.view), ['touch']);
+	});
+
+	it('does not open a fallback when the user cancels PIN entry', async () => {
+		devices = ['/dev/hidraw0'];
+		modalPinCalls = 0;
+		standalonePinError = new Error('PIN entry cancelled');
+		try {
+			const result = await invokeGet();
+			assert.strictEqual(result.success, false);
+			assert.strictEqual(result.error, 'PIN entry cancelled');
+			assert.strictEqual(modalPinCalls, 0);
+		} finally {
+			standalonePinError = undefined;
+		}
+	});
+
+	it('opens the fallback if the standalone PIN prompt fails to load', async () => {
+		devices = ['/dev/hidraw0'];
+		modalPinCalls = 0;
+		standalonePinError = new Error('secure prompt failed to load');
+		try {
+			const result = await invokeGet();
+			assert.strictEqual(result.success, true);
+			assert.strictEqual(modalPinCalls, 1);
+		} finally {
+			standalonePinError = undefined;
+		}
 	});
 
 	it('waits under an insert prompt and carries on once a key appears', async () => {

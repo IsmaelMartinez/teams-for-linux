@@ -6,8 +6,8 @@ On Linux, Chromium's WebAuthn implementation lacks hardware support. This module
 
 - `helpers.js`: Shared encoding utilities (base64url, clientDataJSON, input sanitization).
 - `fido2Backend.js`: Spawns Yubico `fido2-tools` CLI processes for device discovery, credential creation, and assertion.
-- `pinDialog.js`: PIN prompt using standard Electron UI patterns (BrowserWindow + contextBridge + HTML form).
-- `touchPrompt.js`: "Waiting for your security key" prompt shown for the duration of the security-key call, with a Cancel that aborts it. Same BrowserWindow + contextBridge pattern as `pinDialog.js`. The same window doubles as the "Insert your security key" prompt (`view: "insert"`, text swapped in on `dom-ready`; a query string on the file URL stopped the window from ever showing on Wayland) while `index.js` polls `fido2-token -L` once a second for a key, before the PIN is asked for.
+- `pinDialog.js`: FIDO2 PIN prompt built on [the shared secure prompt](../_shared/README.md), with a standalone window and a parented fallback for load failures.
+- `touchPrompt.js`: "Waiting for your security key" prompt shown for the duration of the security-key call, with a Cancel that aborts it. The same window doubles as the "Insert your security key" prompt (`view: "insert"`, text swapped in on `dom-ready`; a query string on the file URL stopped the window from ever showing on Wayland) while `index.js` polls `fido2-token -L` once a second for a key, before the PIN is asked for.
 - `originAllowlist.js`: Builds the set of origins a ceremony may be served for, from the built-in Microsoft origins plus `auth.webauthn.extraOrigins`. Shared with the preload relay so both gates agree.
 - `index.js`: Sets up `ipcMain` handlers, origin validation, and PIN callback wiring.
 - `browserBackend.js`: The experimental `browser` backend (`auth.webauthn.backend: "browser"`). Hands an assertion to a real Chrome, Edge, Chromium, Brave or Vivaldi, which reaches a passkey on a phone over the QR / hybrid flow that Electron on Linux cannot start. See [Browser backend](#browser-backend-phone-passkeys) below.
