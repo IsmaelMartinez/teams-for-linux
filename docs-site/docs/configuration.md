@@ -803,7 +803,7 @@ A floating sticker panel that lists image files from a local folder and pastes t
 
 ### Chat Interaction
 
-Behaviour of the chat itself, on top of what the Teams web app does.
+Behaviour of the chat itself, on top of what the Teams web app does. These options are experimental and unsupported: they rely on Teams' page markup and can stop working whenever Teams changes it.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
