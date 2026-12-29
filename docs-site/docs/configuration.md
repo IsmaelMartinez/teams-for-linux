@@ -638,7 +638,7 @@ Opt-in configuration for the single-window multi-tenant account switcher:
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `network.proxyServer` | `string` | `null` | Proxy Server with format address:port |
+| `network.proxyServer` | `string` | `null` | Proxy server: `address:port` for an HTTP proxy, or `socks5://address:port` for a SOCKS5 proxy (see below) |
 | `network.webRTCIPHandlingPolicy` | `string` | `null` | Controls which network interfaces WebRTC uses for ICE candidate gathering. Choices: `default`, `default_public_and_private_interfaces`, `default_public_interface_only`, `disable_non_proxied_udp` |
 | `network.disableQuic` | `boolean` | `true` | Append Chromium's `--disable-quic` switch at startup. Defaults to `true` to work around issue [#2518](https://github.com/IsmaelMartinez/teams-for-linux/issues/2518) (concurrent SharePoint downloads abort with `ERR_QUIC_PROTOCOL_ERROR` on the shared QUIC session). Set to `false` to re-enable QUIC if a future Chromium release fixes the underlying transport bug. |
 
@@ -659,6 +659,18 @@ Opt-in configuration for the single-window multi-tenant account switcher:
 	"webRTCIPHandlingPolicy": "default_public_interface_only"
 }
 ```
+
+To use a SOCKS5 proxy, put the scheme in front of the address. Without a scheme, the address is used as an HTTP proxy.
+
+```json
+"network": {
+	"proxyServer": "socks5://127.0.0.1:1080"
+}
+```
+
+:::note
+With a SOCKS5 proxy, host names are resolved by the proxy. A username and password in the address are not supported. SOCKS5 only carries TCP here, so call audio and video sent over UDP can bypass the proxy; see `disable_non_proxied_udp` above.
+:::
 
 ### Screen Sharing
 

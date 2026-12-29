@@ -9,15 +9,4 @@ function isUrlPreviewRequest(url) {
   }
 }
 
-// For multi-account profile sessions only: Electron keeps one onBeforeRequest
-// listener per session, so on the root session this would replace
-// onBeforeRequestHandler, which does the same check itself.
-function blockUrlPreviews(profileSession, config) {
-  if (!config?.platform?.disableUrlPreviews) return;
-  profileSession.webRequest.onBeforeRequest(
-    { urls: ['https://*.asyncgw.teams.microsoft.com/*'] },
-    (details, callback) => callback({ cancel: isUrlPreviewRequest(details.url) })
-  );
-}
-
-module.exports = { isUrlPreviewRequest, blockUrlPreviews };
+module.exports = { isUrlPreviewRequest };

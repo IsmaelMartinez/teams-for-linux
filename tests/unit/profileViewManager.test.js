@@ -23,9 +23,20 @@ class FakeWebContents {
   constructor() {
     this.id = nextWcId++;
     const cookieListeners = [];
+    const requestFilters = {};
     this.session = {
       clearStorageData: async () => {},
       clearCache: async () => { this.cacheCleared = true; },
+      webRequest: {
+        filters: requestFilters,
+        onBeforeRequest(filter) {
+          requestFilters.beforeRequest = filter;
+        },
+        onHeadersReceived(filter, listener) {
+          requestFilters.headersReceived = filter;
+          this.headersListener = listener;
+        },
+      },
       cookies: {
         listeners: cookieListeners,
         on(event, cb) {
@@ -1154,6 +1165,64 @@ describe('ProfileViewManager switcher auth-state push (ADR-020)', () => {
     chrome.webContents._destroyed = true;
     pvm.updateSwitcherAuthState('profile-a', 'needs-sign-in');
     assert.deepStrictEqual(sent, []);
+  });
+});
+
+describe('ProfileViewManager profile session request handlers', () => {
+  it('redirects custom backgrounds on every profile view session, not the root one', () => {
+    const win = fakeWindow();
+    new ProfileViewManager(
+      win,
+      fakeProfilesManager([LEGACY, PROFILE_A, PROFILE_B]),
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { isCustomBackgroundEnabled: () => true }
+    ).initialize();
+    const views = createdViews.filter((v) => v.webContents.session.webRequest.filters.beforeRequest);
+
+    assert.strictEqual(views.length, 2);
+    for (const view of views) {
+      assert.ok(view.webContents.session.webRequest.filters.headersReceived);
+    }
+    assert.deepStrictEqual(win.webContents.session.webRequest.filters, {});
+  });
+
+  it('extends the CSP of the profile start URL, and of a new one after an update', () => {
+    const profile = { ...PROFILE_A, url: 'https://gov.teams.microsoft.us/' };
+    const pm = fakeProfilesManager([LEGACY, profile]);
+    new ProfileViewManager(
+      fakeWindow(),
+      pm,
+      { app: { url: 'https://teams.cloud.microsoft' }, platform: {}, storage: {} },
+      () => {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { isCustomBackgroundEnabled: () => true, onHeadersReceivedHandler: () => {} }
+    ).initialize();
+    const { webRequest } = createdViews[0].webContents.session;
+    // An edited response is handed back with its headers, any other as {}.
+    const isEdited = (url) => {
+      let response;
+      webRequest.headersListener({ url, responseHeaders: {} }, (r) => { response = r; });
+      return 'responseHeaders' in response;
+    };
+
+    assert.strictEqual(isEdited('https://gov.teams.microsoft.us/v2/'), true);
+    assert.strictEqual(isEdited('https://custom.example.test/'), false);
+
+    pm.emit('update', { ...profile, url: 'https://custom.example.test/' });
+    assert.strictEqual(isEdited('https://custom.example.test/'), true);
+    assert.strictEqual(isEdited('https://gov.teams.microsoft.us/v2/'), true);
   });
 });
 

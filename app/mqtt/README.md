@@ -158,7 +158,7 @@ mosquitto_pub -h localhost -t "teams/command" -m '{"action":"leave"}' -q 1
 
 When `mqtt.homeAssistant.enabled` is `true`, Teams for Linux publishes MQTT discovery messages that automatically create the following entities in Home Assistant:
 
-The entities (sensors for status, microphone, in-call, incoming call, meeting started, screen sharing and camera, and buttons for the keyboard-shortcut commands) are listed in the generated [automation contract reference](../../docs-site/docs/automation-contract-generated.md#home-assistant-entities). Buttons are only created when `commandTopic` is set.
+The entities (sensors for status and microphone; binary sensors for in-call, incoming call, meeting started, screen sharing and camera; buttons for the keyboard-shortcut, call and reset-status commands; and a select for presence) are listed in the generated [automation contract reference](../../docs-site/docs/automation-contract-generated.md#home-assistant-entities). Buttons and the select are only created when `commandTopic` is set.
 
 All entities are grouped under a single **Teams for Linux** device in Home Assistant and respect the `availability_topic` (`{topicPrefix}/connected`) — entities show as unavailable when Teams for Linux is not running.
 

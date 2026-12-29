@@ -1,9 +1,14 @@
 const httpHelper = require("../helpers");
 
+// The Teams background requests that are redirected to the configured service.
+const V1_PREFIX =
+  "https://statics.teams.cdn.office.net/teams-for-linux/custom-bg/";
+const V2_PREFIX =
+  "https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/";
+
 class CustomBackground {
-  // Per-instance custom-background service URL. Lives on the instance (not at
-  // module scope) so a future per-profile CustomBackground does not share one
-  // mutable URL across tenants — ADR-020 shared-state audit.
+  // Custom-background service URL. Lives on the instance, not at module scope
+  // (ADR-020 shared-state audit). One instance serves every profile.
   #customBGServiceUrl;
 
   constructor(app, config) {
@@ -23,30 +28,18 @@ class CustomBackground {
       return;
     }
     // Custom background for teams v1
-    if (
-      details.url.startsWith(
-        "https://statics.teams.cdn.office.net/teams-for-linux/custom-bg/",
-      )
-    ) {
-      const reqUrl = details.url.replace(
-        "https://statics.teams.cdn.office.net/teams-for-linux/custom-bg/",
-        "",
-      );
+    if (details.url.startsWith(V1_PREFIX)) {
+      const reqUrl = details.url.replace(V1_PREFIX, "");
       const imgUrl = httpHelper.joinURLs(this.#customBGServiceUrl.href, reqUrl);
       console.debug('[CUSTOM_BG] Forwarding v1 background request');
       return { redirectURL: imgUrl };
     }
     // Custom background replace for teams v2
     else if (
-      details.url.startsWith(
-        "https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/",
-      ) &&
+      details.url.startsWith(V2_PREFIX) &&
       this.config.customBackground.enabled
     ) {
-      const reqUrl = details.url.replace(
-        "https://statics.teams.cdn.office.net/evergreen-assets/backgroundimages/",
-        "",
-      );
+      const reqUrl = details.url.replace(V2_PREFIX, "");
       const imgUrl = httpHelper.joinURLs(this.#customBGServiceUrl.href, reqUrl);
       console.debug('[CUSTOM_BG] Forwarding v2 background request');
       return { redirectURL: imgUrl };
@@ -111,5 +104,8 @@ function setImgSrcSecurityPolicy(policies, customBGServiceUrl) {
       policies[imgsrcIndex] + ` ${customBGServiceUrl.origin}`;
   }
 }
+
+// webRequest URL patterns for beforeRequestHandlerRedirectUrl.
+CustomBackground.redirectUrlPatterns = [`${V1_PREFIX}*`, `${V2_PREFIX}*`];
 
 module.exports = CustomBackground;

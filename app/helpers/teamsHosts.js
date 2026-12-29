@@ -154,7 +154,9 @@ function hostnameOf(url) {
 /**
  * Whether a URL is served from a host that serves Teams content: a Teams host
  * or the static content host, at any depth, MCAS suffix stripped. Decides which
- * responses keep their report-only CSP header (mainAppWindow/index.js).
+ * responses keep their report-only CSP header (mainAppWindow/index.js), and
+ * which get the custom background origin in a profile view's CSP
+ * (mainAppWindow/profileRequestHandlers.js).
  *
  * @param {string} url
  * @returns {boolean}

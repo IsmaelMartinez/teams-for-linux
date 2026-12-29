@@ -800,7 +800,8 @@ async function handleAppReady() {
           mainAppWindow.setTitleOverride,
           undefined, // the default ConnectionManager for launch links
           mainAppWindow.bindNavigationGuard,
-          mainAppWindow.onProfileViewCreated
+          mainAppWindow.onProfileViewCreated,
+          customBackground
         );
         // Auth recovery acts on the profile whose session failed, never on
         // another one; set before initialize() creates the views.

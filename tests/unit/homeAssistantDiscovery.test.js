@@ -4,6 +4,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 const HomeAssistantDiscovery = require('../../app/mqtt/homeAssistantDiscovery');
+const { shared } = require('../../app/control/contract');
 const golden = require('./homeAssistantDiscovery.golden.json');
 
 const { buildDiscoveryEntities } = HomeAssistantDiscovery;
@@ -26,9 +27,19 @@ describe('Home Assistant discovery entities', () => {
 		});
 	}
 
-	it('leaves the buttons out without a command topic', () => {
+	it('leaves the buttons and status select out without a command topic', () => {
 		const withoutCommand = golden.defaultsWithoutCommandTopic.mqtt;
-		assert.deepEqual(buildDiscoveryEntities(withoutCommand).map(({ component }) => component).filter((c) => c === 'button'), []);
-		assert.equal(buildDiscoveryEntities(golden.defaultsWithCommandTopic.mqtt).filter(({ component }) => component === 'button').length, 4);
+		const withoutEntities = buildDiscoveryEntities(withoutCommand);
+		assert.deepEqual(withoutEntities.filter(({ component }) => component === 'button'), []);
+		assert.deepEqual(withoutEntities.filter(({ component }) => component === 'select'), []);
+
+		const withCommand = buildDiscoveryEntities(golden.defaultsWithCommandTopic.mqtt);
+		assert.equal(withCommand.filter(({ component }) => component === 'button').length, 8);
+		const select = withCommand.find(({ component }) => component === 'select');
+		assert.ok(select);
+		assert.equal(select.config.state_topic, 'teams/status');
+		assert.equal(select.config.command_topic, 'teams/command');
+		assert.deepEqual(select.config.options, shared.presence.settable);
+		assert.match(select.config.value_template, /else 'None'/);
 	});
 });

@@ -160,6 +160,12 @@ exports.handleLoginDialogTry = function handleLoginDialogTry(
           console.error(
             `[SSO] Failed to execute password command. Status Code: ${error.status}`,
           );
+        }
+        if (!ssoPassword) {
+          // Not `undefined`: the command ran, but printed no password.
+          if (ssoPassword === "") {
+            console.error("[SSO] Password command returned empty output");
+          }
           // Cancel the challenge so the request does not hang. No credential
           // was tried, so the next challenge should run the command again.
           firstLoginTryByWebContents.delete(wc);

@@ -109,6 +109,11 @@ With `mqtt.homeAssistant.enabled` the app publishes retained discovery messages 
 | `button` | `toggle_video` | Teams Toggle Video | `teams/command` |
 | `button` | `toggle_hand_raise` | Teams Toggle Hand Raise | `teams/command` |
 | `button` | `leave` | Teams Leave Call | `teams/command` |
+| `button` | `answer_call` | Teams Answer Call | `teams/command` |
+| `button` | `answer_with_video` | Teams Answer With Video | `teams/command` |
+| `button` | `decline_call` | Teams Decline Call | `teams/command` |
+| `select` | `set_status` | Teams Set Status | `teams/status` |
+| `button` | `reset_status` | Teams Reset Status | `teams/command` |
 
 ## D-Bus
 

@@ -312,6 +312,146 @@
 				"options": {
 					"retain": true
 				}
+			},
+			{
+				"topic": "homeassistant/button/teams-for-linux/answer_call/config",
+				"payload": {
+					"name": "Teams Answer Call",
+					"unique_id": "teams-for-linux_answer_call",
+					"command_topic": "teams/command",
+					"payload_press": "{\"action\":\"accept-audio\"}",
+					"icon": "mdi:phone",
+					"availability": {
+						"topic": "teams/connected",
+						"payload_available": "true",
+						"payload_not_available": "false"
+					},
+					"device": {
+						"identifiers": [
+							"teams-for-linux"
+						],
+						"name": "Teams for Linux",
+						"model": "Teams for Linux",
+						"manufacturer": "teams-for-linux"
+					}
+				},
+				"options": {
+					"retain": true
+				}
+			},
+			{
+				"topic": "homeassistant/button/teams-for-linux/answer_with_video/config",
+				"payload": {
+					"name": "Teams Answer With Video",
+					"unique_id": "teams-for-linux_answer_with_video",
+					"command_topic": "teams/command",
+					"payload_press": "{\"action\":\"accept-video\"}",
+					"icon": "mdi:video",
+					"availability": {
+						"topic": "teams/connected",
+						"payload_available": "true",
+						"payload_not_available": "false"
+					},
+					"device": {
+						"identifiers": [
+							"teams-for-linux"
+						],
+						"name": "Teams for Linux",
+						"model": "Teams for Linux",
+						"manufacturer": "teams-for-linux"
+					}
+				},
+				"options": {
+					"retain": true
+				}
+			},
+			{
+				"topic": "homeassistant/button/teams-for-linux/decline_call/config",
+				"payload": {
+					"name": "Teams Decline Call",
+					"unique_id": "teams-for-linux_decline_call",
+					"command_topic": "teams/command",
+					"payload_press": "{\"action\":\"decline\"}",
+					"icon": "mdi:phone-hangup",
+					"availability": {
+						"topic": "teams/connected",
+						"payload_available": "true",
+						"payload_not_available": "false"
+					},
+					"device": {
+						"identifiers": [
+							"teams-for-linux"
+						],
+						"name": "Teams for Linux",
+						"model": "Teams for Linux",
+						"manufacturer": "teams-for-linux"
+					}
+				},
+				"options": {
+					"retain": true
+				}
+			},
+			{
+				"topic": "homeassistant/select/teams-for-linux/set_status/config",
+				"payload": {
+					"name": "Teams Set Status",
+					"unique_id": "teams-for-linux_set_status",
+					"state_topic": "teams/status",
+					"value_template": "{{ value_json.status if value_json.status in [\"available\",\"busy\",\"do_not_disturb\",\"away\",\"be_right_back\",\"offline\"] else 'None' }}",
+					"command_topic": "teams/command",
+					"command_template": "{\"action\":\"set-status\",\"status\":\"{{ value }}\"}",
+					"options": [
+						"available",
+						"busy",
+						"do_not_disturb",
+						"away",
+						"be_right_back",
+						"offline"
+					],
+					"icon": "mdi:account-circle",
+					"availability": {
+						"topic": "teams/connected",
+						"payload_available": "true",
+						"payload_not_available": "false"
+					},
+					"device": {
+						"identifiers": [
+							"teams-for-linux"
+						],
+						"name": "Teams for Linux",
+						"model": "Teams for Linux",
+						"manufacturer": "teams-for-linux"
+					}
+				},
+				"options": {
+					"retain": true
+				}
+			},
+			{
+				"topic": "homeassistant/button/teams-for-linux/reset_status/config",
+				"payload": {
+					"name": "Teams Reset Status",
+					"unique_id": "teams-for-linux_reset_status",
+					"command_topic": "teams/command",
+					"payload_press": "{\"action\":\"reset-status\"}",
+					"icon": "mdi:account-sync",
+					"availability": {
+						"topic": "teams/connected",
+						"payload_available": "true",
+						"payload_not_available": "false"
+					},
+					"device": {
+						"identifiers": [
+							"teams-for-linux"
+						],
+						"name": "Teams for Linux",
+						"model": "Teams for Linux",
+						"manufacturer": "teams-for-linux"
+					}
+				},
+				"options": {
+					"retain": true
+				}
 			}
 		]
 	},
@@ -823,6 +963,146 @@
 					"command_topic": "home/office/cmd",
 					"payload_press": "{\"action\":\"leave\"}",
 					"icon": "mdi:phone-hangup",
+					"availability": {
+						"topic": "home/office/connected",
+						"payload_available": "true",
+						"payload_not_available": "false"
+					},
+					"device": {
+						"identifiers": [
+							"tfl-2"
+						],
+						"name": "Office Teams",
+						"model": "Teams for Linux",
+						"manufacturer": "teams-for-linux"
+					}
+				},
+				"options": {
+					"retain": true
+				}
+			},
+			{
+				"topic": "ha/button/tfl-2/answer_call/config",
+				"payload": {
+					"name": "Teams Answer Call",
+					"unique_id": "tfl-2_answer_call",
+					"command_topic": "home/office/cmd",
+					"payload_press": "{\"action\":\"accept-audio\"}",
+					"icon": "mdi:phone",
+					"availability": {
+						"topic": "home/office/connected",
+						"payload_available": "true",
+						"payload_not_available": "false"
+					},
+					"device": {
+						"identifiers": [
+							"tfl-2"
+						],
+						"name": "Office Teams",
+						"model": "Teams for Linux",
+						"manufacturer": "teams-for-linux"
+					}
+				},
+				"options": {
+					"retain": true
+				}
+			},
+			{
+				"topic": "ha/button/tfl-2/answer_with_video/config",
+				"payload": {
+					"name": "Teams Answer With Video",
+					"unique_id": "tfl-2_answer_with_video",
+					"command_topic": "home/office/cmd",
+					"payload_press": "{\"action\":\"accept-video\"}",
+					"icon": "mdi:video",
+					"availability": {
+						"topic": "home/office/connected",
+						"payload_available": "true",
+						"payload_not_available": "false"
+					},
+					"device": {
+						"identifiers": [
+							"tfl-2"
+						],
+						"name": "Office Teams",
+						"model": "Teams for Linux",
+						"manufacturer": "teams-for-linux"
+					}
+				},
+				"options": {
+					"retain": true
+				}
+			},
+			{
+				"topic": "ha/button/tfl-2/decline_call/config",
+				"payload": {
+					"name": "Teams Decline Call",
+					"unique_id": "tfl-2_decline_call",
+					"command_topic": "home/office/cmd",
+					"payload_press": "{\"action\":\"decline\"}",
+					"icon": "mdi:phone-hangup",
+					"availability": {
+						"topic": "home/office/connected",
+						"payload_available": "true",
+						"payload_not_available": "false"
+					},
+					"device": {
+						"identifiers": [
+							"tfl-2"
+						],
+						"name": "Office Teams",
+						"model": "Teams for Linux",
+						"manufacturer": "teams-for-linux"
+					}
+				},
+				"options": {
+					"retain": true
+				}
+			},
+			{
+				"topic": "ha/select/tfl-2/set_status/config",
+				"payload": {
+					"name": "Teams Set Status",
+					"unique_id": "tfl-2_set_status",
+					"state_topic": "home/office/presence",
+					"value_template": "{{ value_json.status if value_json.status in [\"available\",\"busy\",\"do_not_disturb\",\"away\",\"be_right_back\",\"offline\"] else 'None' }}",
+					"command_topic": "home/office/cmd",
+					"command_template": "{\"action\":\"set-status\",\"status\":\"{{ value }}\"}",
+					"options": [
+						"available",
+						"busy",
+						"do_not_disturb",
+						"away",
+						"be_right_back",
+						"offline"
+					],
+					"icon": "mdi:account-circle",
+					"availability": {
+						"topic": "home/office/connected",
+						"payload_available": "true",
+						"payload_not_available": "false"
+					},
+					"device": {
+						"identifiers": [
+							"tfl-2"
+						],
+						"name": "Office Teams",
+						"model": "Teams for Linux",
+						"manufacturer": "teams-for-linux"
+					}
+				},
+				"options": {
+					"retain": true
+				}
+			},
+			{
+				"topic": "ha/button/tfl-2/reset_status/config",
+				"payload": {
+					"name": "Teams Reset Status",
+					"unique_id": "tfl-2_reset_status",
+					"command_topic": "home/office/cmd",
+					"payload_press": "{\"action\":\"reset-status\"}",
+					"icon": "mdi:account-sync",
 					"availability": {
 						"topic": "home/office/connected",
 						"payload_available": "true",
