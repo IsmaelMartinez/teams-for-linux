@@ -851,6 +851,8 @@ Pop-out compose does not work from the main window when Outlook is `app.url`, an
 
 A listed window, and any popup it opens, stays on the listed hosts and the sites Teams itself may reach. A navigation anywhere else is blocked and the dialog names the site; add a sign-in site to `urlHandling.navigationLock.extraOrigins`.
 
+An unsent draft in a pop-out closes without a prompt when you quit the app, or when you close the tab or window the pop-out came from. Outlook on the web saves the draft as you write, so it is normally in Drafts, but the latest changes can be lost. Send or save it first.
+
 #### In-app tabs
 
 With `appTabs.enabled`, links to the hosts in `urlHandling.inAppHosts`, such as the apps in the Teams app launcher, open as tabs in a bar at the top of the main window instead of as separate windows. Tabs share the Teams sign-in. Hosts match exactly, so list each one you use, including your SharePoint tenant's:
