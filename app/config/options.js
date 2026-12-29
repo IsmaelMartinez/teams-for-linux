@@ -453,7 +453,7 @@ module.exports = {
     	  "disableQuic: Append Chromium's --disable-quic switch at startup. Defaults to true to work around issue #2518 " +
     	  "(concurrent SharePoint downloads abort with ERR_QUIC_PROTOCOL_ERROR on the shared QUIC session). Set to false " +
     	  "to re-enable QUIC if a future Chromium release fixes the underlying transport bug. " +
-    	  "proxyServer: proxy server with format address:port, replacing the retired proxyServer option.",
+    	  "proxyServer: proxy server as address:port (HTTP proxy) or socks5://address:port, replacing the retired proxyServer option.",
 	type: "object",
         fields: {
           "webRTCIPHandlingPolicy": {
@@ -474,7 +474,7 @@ module.exports = {
           },
           "proxyServer": {
             type: "string",
-            describe: "Proxy Server with format address:port",
+            describe: "Proxy server: address:port for an HTTP proxy, or socks5://address:port for a SOCKS5 proxy",
           },
         },
         applyMode: "restart",
