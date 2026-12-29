@@ -602,8 +602,13 @@ All entities are grouped under a single HA device (identified by `mqtt.clientId`
 | `button` | Teams Toggle Video | via `commandTopic` | Sends `{"action":"toggle-video"}` |
 | `button` | Teams Toggle Hand Raise | via `commandTopic` | Sends `{"action":"toggle-hand-raise"}` |
 | `button` | Teams Leave Call | via `commandTopic` | Sends `{"action":"leave"}` |
+| `button` | Teams Answer Call | via `commandTopic` | Sends `{"action":"accept-audio"}` |
+| `button` | Teams Answer With Video | via `commandTopic` | Sends `{"action":"accept-video"}` |
+| `button` | Teams Decline Call | via `commandTopic` | Sends `{"action":"decline"}` |
+| `select` | Teams Set Status | `{topicPrefix}/{statusTopic}` | Select a presence (`available`, `busy`, `do_not_disturb`, `away`, `be_right_back`, `offline`); sends `{"action":"set-status","status":"<value>"}` |
+| `button` | Teams Reset Status | via `commandTopic` | Sends `{"action":"reset-status"}` |
 
-Button entities are only created when `commandTopic` is set (bidirectional mode). Discovery configs are republished on every broker reconnect so entities survive broker restarts.
+Button and select entities are only created when `commandTopic` is set (bidirectional mode). Discovery configs are republished on every broker reconnect so entities survive broker restarts.
 
 ### Example Automation
 
