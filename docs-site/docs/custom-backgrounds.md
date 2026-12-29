@@ -52,6 +52,11 @@ See the [example README](https://github.com/IsmaelMartinez/teams-for-linux/tree/
    `Access-Control-Allow-Origin: *` header in its responses so the app can load
    images without cross-origin issues.
 
+## Multiple Account Profiles
+
+With [`multiAccount.enabled`](configuration.md), custom backgrounds work in
+every profile. All profiles use the same `customBackground.serviceBaseUrl`.
+
 ## How Images Are Found
 
 The app no longer downloads a `config.json` list from your server, and a
