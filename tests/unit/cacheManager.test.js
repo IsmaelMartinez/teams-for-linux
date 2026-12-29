@@ -173,4 +173,54 @@ describe('CacheManager directory scanning', () => {
       assert.deepStrictEqual(fs.readdirSync(dir), ['broken']);
     });
   });
+
+  describe('cleanCache', () => {
+    const profile = 'teams-profile-11111111-1111-4111-8111-111111111111';
+
+    function writePartitionFile(partition, ...segments) {
+      const filePath = path.join(tempRoot, 'Partitions', partition, ...segments);
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, 'data');
+      return filePath;
+    }
+
+    it('cleans the caches of every profile partition and keeps their storage', async () => {
+      const caches = [];
+      const kept = [];
+      for (const partition of ['teams-4-linux', profile]) {
+        for (const cacheDir of ['Cache', 'GPUCache', 'Code Cache']) {
+          caches.push(writePartitionFile(partition, cacheDir, 'entry'));
+        }
+        kept.push(writePartitionFile(partition, 'IndexedDB', 'tokens'));
+        kept.push(writePartitionFile(partition, 'Cookies'));
+      }
+
+      // Filled after construction: profiles can be added while the app runs
+      const partitions = ['persist:teams-4-linux'];
+      const manager = new CacheManager({
+        partition: 'persist:teams-4-linux',
+        getPartitions: () => partitions,
+      });
+      partitions.push(`persist:${profile}`);
+
+      await manager.cleanCache();
+
+      assert.deepStrictEqual(caches.filter((f) => fs.existsSync(f)), []);
+      assert.deepStrictEqual(kept.filter((f) => !fs.existsSync(f)), []);
+    });
+
+    it('ignores a partition name that points outside the Partitions directory', async () => {
+      const outside = path.join(tempRoot, 'other', 'Cache', 'entry');
+      fs.mkdirSync(path.dirname(outside), { recursive: true });
+      fs.writeFileSync(outside, 'data');
+      fs.mkdirSync(path.join(tempRoot, 'Partitions'));
+
+      await new CacheManager({
+        partition: 'persist:teams-4-linux',
+        getPartitions: () => ['persist:../other'],
+      }).cleanCache();
+
+      assert.ok(fs.existsSync(outside));
+    });
+  });
 });
