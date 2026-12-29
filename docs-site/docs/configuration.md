@@ -807,7 +807,7 @@ Behaviour of the chat itself, on top of what the Teams web app does. These optio
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `chat.replyOnDoubleClick` | `boolean` | `false` | Reply to a chat message by double-clicking the empty space beside it. Double clicks on the message text itself still select a word, as they do without this option. Off by default. |
+| `chat.replyOnDoubleClick` | `boolean` | `false` | Reply to a chat message by double-clicking the empty space beside it. Works in one-to-one and group chats, not in channels, and compact message density leaves little space to click. Double clicks on the message text itself still select a word, as they do without this option. Off by default. |
 
 ### URL & Protocol Handling
 

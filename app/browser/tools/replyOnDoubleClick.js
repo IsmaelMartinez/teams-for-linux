@@ -17,10 +17,11 @@
 const LOG_PREFIX = "[REPLY_ON_DOUBLE_CLICK]";
 
 // The message bubble and the row that holds it. A short message's bubble is
-// only as wide as its text, so the space beside it belongs to the row.
-const MESSAGE_SELECTOR = '[data-tid="chat-pane-message"], [data-tid="channel-pane-message"]';
+// only as wide as its text, so the space beside it belongs to the row. Channel
+// posts and replies have no quote action in Teams, so they are left alone.
+const MESSAGE_SELECTOR = '[data-tid="chat-pane-message"]';
 const ROW_SELECTOR =
-  '[data-tid="chat-pane-item"], [data-tid="channel-pane-item"], .fui-ChatMessage, .fui-ChatMyMessage';
+  '[data-tid="chat-pane-item"], .fui-ChatMessage, .fui-ChatMyMessage';
 // The message's own text, and the text beside it. A double click on either
 // belongs to Teams, which selects a word.
 const MESSAGE_CONTENT_SELECTOR = '[data-message-content], [id^="content-"]';
@@ -223,8 +224,8 @@ class ReplyOnDoubleClick {
 
   /**
    * Gives the message the focus, so the shortcut reaches it rather than
-   * whatever was focused before. The bubble takes it in the chat and channel
-   * panes; the row is the fallback when the bubble does not.
+   * whatever was focused before. The bubble takes it in the chat pane; the row
+   * is the fallback when the bubble does not.
    * @param {Element} message
    * @param {Element} row
    * @returns {boolean} whether the message or its row now holds the focus
