@@ -220,15 +220,23 @@ describe('handleLoginDialogTry', () => {
 		}
 	});
 
-	it('cancels the challenge when the password command fails, and runs it again next time', (t) => {
-		t.mock.method(console, 'debug', () => {});
-		t.mock.method(console, 'error', () => {});
-		const window = { webContents: new EventEmitter() };
-		login.handleLoginDialogTry(window, 'alice', 'exit 3');
-		for (let i = 0; i < 2; i += 1) {
-			const { answers } = fire(window.webContents, 'https://adfs.corp.example/', 'adfs.corp.example');
-			assert.deepStrictEqual(answers, [[]]);
-		}
-		assert.strictEqual(relaunches, 0);
-	});
+	for (const [name, command, message] of [
+		['fails', 'exit 3', /Status Code: 3/],
+		['prints nothing', 'exit 0', /empty output/],
+		['prints an empty first line', 'node -e "console.log();console.log(1)"', /empty output/],
+	]) {
+		it(`cancels the challenge when the password command ${name}, and runs it again next time`, (t) => {
+			t.mock.method(console, 'debug', () => {});
+			const error = t.mock.method(console, 'error', () => {});
+			const window = { webContents: new EventEmitter() };
+			login.handleLoginDialogTry(window, 'alice', command);
+			for (let i = 0; i < 2; i += 1) {
+				const { answers } = fire(window.webContents, 'https://adfs.corp.example/', 'adfs.corp.example');
+				assert.deepStrictEqual(answers, [[]]);
+			}
+			assert.strictEqual(error.mock.callCount(), 2);
+			assert.match(error.mock.calls[0].arguments[0], message);
+			assert.strictEqual(relaunches, 0);
+		});
+	}
 });
