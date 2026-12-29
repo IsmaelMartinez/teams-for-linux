@@ -84,7 +84,9 @@ function chooseKey(devices, timeoutMs) {
       win.focus();
     });
 
-    const fail = (err) => settle(() => reject(err));
+    // A fixed message: the caller returns it to the sign-in page, and the real
+    // one can contain the install path.
+    const fail = () => settle(() => reject(new Error("security key picker failed to load")));
     // Filled in from here rather than through a query string, which kept the
     // touch prompt's window from ever showing on Wayland with the GPU off.
     win.webContents.once("dom-ready", () => {

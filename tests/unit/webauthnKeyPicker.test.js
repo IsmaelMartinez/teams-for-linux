@@ -151,9 +151,9 @@ describe('WebAuthn key picker', () => {
 	});
 
 	it('rejects instead of hanging when the page fails to load', async () => {
-		loadError = new Error('ERR_FILE_NOT_FOUND');
+		loadError = new Error('ERR_FILE_NOT_FOUND loading /home/someone/keyPicker.html');
 
-		await assert.rejects(chooseKey(), loadError);
+		await assert.rejects(chooseKey(), { message: 'security key picker failed to load' });
 		assert.strictEqual(windows[0].isDestroyed(), true);
 	});
 
