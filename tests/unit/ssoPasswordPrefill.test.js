@@ -6,6 +6,8 @@ const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const { attach, isLoginUrl } = require('../../app/ssoPasswordPrefill/index');
 
+const electronPath = require.resolve('electron');
+
 // isLoginUrl is the gate that decides where the pre-fill injects a password,
 // so its host- and scheme-matching is security-relevant and covered here.
 describe('ssoPasswordPrefill.isLoginUrl', () => {
@@ -60,23 +62,31 @@ const TEAMS = 'https://teams.cloud.microsoft/v2/';
 // A window whose pages run the real injected scripts. Every login page shows a
 // password form; clicking its button counts as a submission and, as the
 // Microsoft page does, loads whatever `afterSubmit` answers.
-function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, nextReadyAfter = 0, speed = 5 } = {}) {
+function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, nextReadyAfter = 0, speed = 5, account = () => 'me@example.org' } = {}) {
   const submissions = [];
   const nexts = [];
   let fills = 0;
   const wc = new EventEmitter();
+  wc.session = {};
 
-  function page(url) {
+  function page(url, navigate = (next) => wc.go(next)) {
     class HTMLInputElement {
       #value = '';
       get value() { return this.#value; }
       set value(v) { this.#value = v; fills += 1; }
+      // A key press by the user, which no script's value setter accounts for.
+      key(v) { this.#value = v; }
+      matches() { return false; }
       offsetParent = {};
       focus() {}
       dispatchEvent() {}
     }
     const password = new HTMLInputElement();
     password.getAttribute = () => null;
+    password.type = 'password';
+    const listeners = new Map();
+    const listenersOf = (type) => listeners.get(type) ?? listeners.set(type, new Set()).get(type);
+    const fire = (type, event) => { for (const listener of [...listenersOf(type)]) listener({ type, ...event }); };
     // As on the Microsoft page: the field is there on the email step, unseen.
     password.checkVisibility = () => !onEmailStep;
     let onEmailStep = emailStep;
@@ -94,7 +104,9 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
       focus() {},
       // The observer clicks Next through a chain of mouse events.
       dispatchEvent(event) { if (event.type === 'click') this.click(); },
+      closest: () => button,
       click: () => {
+        fire('click', { target: button });
         if (onEmailStep) {
           if (pageNow() - loadedAt < nextReadyAfter) return;
           nexts.push(password.value);
@@ -104,20 +116,28 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
         }
         submissions.push({ url, password: password.value });
         const next = afterSubmit(url);
-        if (next) setImmediate(() => wc.go(next));
+        if (next) setImmediate(() => navigate(next));
       },
     };
     const email = new HTMLInputElement();
     email.matches = () => true;
-    const inputListeners = [];
     const typeEmail = (value) => {
       email.value = value;
-      for (const listener of inputListeners) listener({ isTrusted: true, target: email });
+      fire('input', { isTrusted: true, target: email });
     };
-    const isForm = url.startsWith('https://login.') || url.startsWith('https://adfs.');
+    const typePassword = (value) => {
+      password.key(value);
+      fire('input', { isTrusted: true, target: password });
+    };
+    const pressEnter = () => {
+      fire('keydown', { key: 'Enter', target: password });
+      button.click();
+    };
+    const isForm = !/logout|signout/.test(url) && (url.startsWith('https://login.') || url.startsWith('https://adfs.'));
     const find = (sel) => {
       if (!isForm) return [];
       if (sel === 'input[type=password]') return [password];
+      if (sel === '#displayName') return [{ textContent: account() }];
       if (sel.includes('submit')) return [button];
       return sel.includes('loginfmt') && onEmailStep ? [email] : [];
     };
@@ -133,7 +153,8 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
       },
       document: {
         documentElement: {},
-        addEventListener: (type, listener) => { if (type === 'input') inputListeners.push(listener); },
+        addEventListener: (type, listener) => listenersOf(type).add(listener),
+        removeEventListener: (type, listener) => listenersOf(type).delete(listener),
         querySelector: (sel) => find(sel)[0] ?? null,
         querySelectorAll: find,
       },
@@ -147,15 +168,28 @@ function fakeWindow(afterSubmit, { signInEnabled = true, emailStep = false, next
     context.window = context;
     vm.createContext(context);
     const enableSignIn = () => { button.disabled = false; mutate(); };
-    return { url, close, enableSignIn, clickNext: () => button.click(), email, typeEmail, password, now: pageNow, watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
+    return { url, close, enableSignIn, clickNext: () => button.click(), clickSignIn: () => button.click(), pressEnter, email, typeEmail, password, typePassword, now: pageNow, watchers: () => observers.size, executeJavaScript: async (script) => vm.runInContext(script, context) };
   }
 
-  const close = () => wc.mainFrame?.framesInSubtree[0].close();
+  const close = () => wc.mainFrame?.framesInSubtree.forEach((f) => f.close());
   wc.go = (url) => {
     close();
     wc.mainFrame = { framesInSubtree: [page(url)] };
     wc.emit('did-navigate', {}, url);
     wc.emit('dom-ready');
+  };
+  // Loads `url` in an iframe of the current page, which itself stays put. The
+  // frame keeps its frameTreeNodeId from one document to the next.
+  let documents = 0;
+  wc.frameGo = (url, frameTreeNodeId = 7) => {
+    const main = wc.mainFrame.framesInSubtree[0];
+    const others = wc.mainFrame.framesInSubtree.slice(1);
+    others.find((f) => f.frameTreeNodeId === frameTreeNodeId)?.close();
+    documents += 1;
+    const frame = { ...page(url, (next) => wc.frameGo(next, frameTreeNodeId)), frameTreeNodeId, processId: 1, routingId: documents };
+    wc.mainFrame = { framesInSubtree: [main, ...others.filter((f) => f.frameTreeNodeId !== frameTreeNodeId), frame] };
+    wc.emit('did-frame-navigate', {}, url, 200, 'OK', false, frame.processId, frame.routingId);
+    return frame;
   };
   return { window: { webContents: wc }, wc, close, submissions, nexts, go: wc.go, fills: () => fills };
 }
@@ -171,17 +205,20 @@ async function until(condition) {
   }
 }
 
-function setUp(t, { autoSubmit = true, afterSubmit = () => null, extraHosts, user, ...page } = {}) {
+function setUp(t, { autoSubmit = true, afterSubmit = () => null, extraHosts, user, passwordCommand = 'echo secret', rememberPassword, ...page } = {}) {
   t.mock.method(console, 'info', () => {});
   const clock = { now: 1_000_000 };
   t.mock.method(Date, 'now', () => clock.now);
   const fake = fakeWindow(afterSubmit, page);
   t.after(fake.close);
+  const app = new EventEmitter();
+  require.cache[electronPath] = { id: electronPath, filename: electronPath, loaded: true, exports: { app } };
+  t.after(() => delete require.cache[electronPath]);
   attach(fake.window, {
     app: { url: 'https://teams.cloud.microsoft' },
-    auth: { webLogin: { user, passwordCommand: 'echo secret', autoSubmit, extraHosts } },
+    auth: { webLogin: { user, passwordCommand, autoSubmit, extraHosts, rememberPassword } },
   });
-  return { ...fake, clock };
+  return { ...fake, clock, app };
 }
 
 describe('ssoPasswordPrefill auto-submit', () => {
@@ -351,5 +388,295 @@ describe('ssoPasswordPrefill auto-submit', () => {
     await until(() => fills() === 2);
     await settle();
     assert.strictEqual(submissions.length, 0);
+  });
+});
+
+describe('ssoPasswordPrefill rememberPassword', () => {
+  const frameOf = (wc) => wc.mainFrame.framesInSubtree[0];
+
+  function setUpRemember(t, options) {
+    const answers = { next: TEAMS, account: 'Me@Example.org' };
+    const fake = setUp(t, {
+      autoSubmit: false,
+      passwordCommand: '',
+      rememberPassword: true,
+      afterSubmit: () => answers.next,
+      account: () => answers.account,
+      ...options,
+    });
+    const logged = () => JSON.stringify(console.info.mock.calls.map((call) => call.arguments));
+    const open = async () => {
+      fake.go(LOGIN);
+      // The step is seen and the submit watch is in place.
+      await wait(20);
+      return frameOf(fake.wc);
+    };
+    // The user types a password and sends it.
+    const signIn = async (password, send = 'pressEnter') => {
+      const page = await open();
+      page.typePassword(password);
+      const sent = fake.submissions.length;
+      page[send]();
+      await until(() => fake.submissions.length > sent && frameOf(fake.wc) !== page);
+      await wait(20);
+    };
+    return { ...fake, answers, logged, open, signIn };
+  }
+
+  for (const send of ['pressEnter', 'clickSignIn']) {
+    it(`fills in what the user sent with ${send}, without submitting it`, async (t) => {
+      const { open, signIn, submissions, logged } = setUpRemember(t);
+      await signIn('s3cr"et\\', send);
+      const page = await open();
+      await until(() => page.password.value === 's3cr"et\\');
+      await settle();
+      assert.strictEqual(submissions.length, 1);
+      assert.ok(!logged().includes('s3cr'), 'the password is never logged');
+    });
+  }
+
+  it('fills nothing before the user has signed in once', async (t) => {
+    const { open, fills } = setUpRemember(t);
+    await open();
+    await settle();
+    assert.strictEqual(fills(), 0);
+  });
+
+  it('keeps it for the account it was typed for only', async (t) => {
+    const { open, signIn, answers, fills } = setUpRemember(t);
+    await signIn('secret');
+    answers.account = 'other@example.org';
+    await open();
+    await settle();
+    assert.strictEqual(fills(), 0);
+    answers.account = 'me@example.org';
+    const page = await open();
+    await until(() => page.password.value === 'secret');
+  });
+
+  it('does not keep a password the page asks for again', async (t) => {
+    const { open, signIn, answers, wc, fills } = setUpRemember(t);
+    answers.next = LOGIN;
+    await signIn('wrong');
+    await settle();
+    assert.strictEqual(fills(), 0);
+    wc.go(TEAMS);
+    await open();
+    await settle();
+    assert.strictEqual(fills(), 0);
+  });
+
+  it('does not click Sign in if the user starts typing just before', async (t) => {
+    const { open, signIn, submissions } = setUpRemember(t, { autoSubmit: true });
+    await signIn('secret');
+    const page = await open();
+    const run = page.executeJavaScript;
+    let clickTried = false;
+    page.executeJavaScript = (script) => {
+      // The click script, which runs once the fill has reported ready.
+      if (script.includes('window.__ssoPrefill.submitted = true')) {
+        page.typePassword('new');
+        clickTried = true;
+      }
+      return run(script);
+    };
+    await until(() => clickTried);
+    await settle();
+    assert.strictEqual(submissions.length, 1);
+    assert.strictEqual(page.password.value, 'new');
+  });
+
+  // Signs in inside an iframe of the Teams page, up to the submission.
+  async function signInInFrame(wc, submissions) {
+    wc.go(TEAMS);
+    const frame = wc.frameGo(LOGIN);
+    await wait(20);
+    frame.typePassword('secret');
+    frame.pressEnter();
+    await until(() => submissions.length === 1);
+    await wait(20);
+  }
+
+  it('keeps a password whose sign-in finishes inside an iframe', async (t) => {
+    const { wc, submissions, answers } = setUpRemember(t);
+    answers.next = TEAMS;
+    await signInInFrame(wc, submissions);
+    const again = wc.frameGo(LOGIN);
+    await until(() => again.password.value === 'secret');
+    assert.strictEqual(again.password.value, 'secret');
+  });
+
+  it('is not convinced by another iframe loading Teams', async (t) => {
+    const { wc, submissions, answers, fills } = setUpRemember(t);
+    answers.next = null;
+    await signInInFrame(wc, submissions);
+    wc.frameGo(TEAMS, 8);
+    wc.frameGo(LOGIN);
+    await settle();
+    assert.strictEqual(fills(), 0);
+  });
+
+  const SIGNED_OUT = 'https://login.microsoftonline.com/common/oauth2/v2.0/logoutsession';
+
+  for (const [how, url] of [
+    ['the signed-out page', SIGNED_OUT],
+    ['a sign-out on login.microsoft.com', 'https://login.microsoft.com/common/oauth2/v2.0/logout'],
+    ['a sign-out on login.live.com', 'https://login.live.com/oidc_logout.srf'],
+    ['a federated sign-out on an extra host', 'https://adfs.example.org/adfs/ls/?wa=wsignout1.0'],
+    ['the window being blanked', 'about:blank'],
+  ]) {
+    it(`forgets it on ${how}`, async (t) => {
+      const { open, signIn, wc, fills } = setUpRemember(t, { extraHosts: ['example.org'] });
+      await signIn('secret');
+      wc.go(url);
+      await open();
+      await settle();
+      assert.strictEqual(fills(), 0);
+    });
+  }
+
+  it('forgets it on a sign-out inside an iframe', async (t) => {
+    const { open, signIn, wc, fills } = setUpRemember(t, { extraHosts: ['example.org'] });
+    await signIn('secret');
+    wc.frameGo('https://adfs.example.org/adfs/ls/?wa=wsignout1.0');
+    await open();
+    await settle();
+    assert.strictEqual(fills(), 0);
+  });
+
+  // Another page of the app, such as the second window or an in-app tab.
+  function otherPage(app, session) {
+    const contents = new EventEmitter();
+    contents.session = session;
+    app.emit('web-contents-created', {}, contents);
+    return contents;
+  }
+
+  for (const [where, event] of [
+    ['another window of the same session', 'did-navigate'],
+    ['an iframe in another window of the same session', 'did-frame-navigate'],
+  ]) {
+    it(`forgets it on a sign-out in ${where}`, async (t) => {
+      const { open, signIn, wc, app, fills } = setUpRemember(t);
+      await signIn('secret');
+      otherPage(app, wc.session).emit(event, {}, SIGNED_OUT);
+      await open();
+      await settle();
+      assert.strictEqual(fills(), 0);
+    });
+  }
+
+  it('cancels an in-flight fill and auto-submit when another window signs out', async (t) => {
+    const { signIn, wc, app, submissions } = setUpRemember(t, { autoSubmit: true });
+    await signIn('secret');
+    wc.go(LOGIN);
+    const page = frameOf(wc);
+    const run = page.executeJavaScript;
+    let signedOut = false;
+    page.executeJavaScript = async (script) => {
+      const result = await run(script);
+      // Sign out in another window right as the fill reports ready.
+      if (result === 'ready' && !signedOut) {
+        signedOut = true;
+        otherPage(app, wc.session).emit('did-navigate', {}, SIGNED_OUT);
+      }
+      return result;
+    };
+    await until(() => signedOut);
+    await settle();
+    assert.strictEqual(submissions.length, 1);
+    assert.strictEqual(page.password.value, '');
+  });
+
+  it('stops a running fill script when another window signs out', async (t) => {
+    const { open, signIn, wc, app } = setUpRemember(t);
+    await signIn('secret');
+    const page = await open();
+    await until(() => page.password.value === 'secret');
+    otherPage(app, wc.session).emit('did-navigate', {}, SIGNED_OUT);
+    await settle();
+    assert.strictEqual(page.password.value, '');
+  });
+
+  it('stops watching other pages once the window is destroyed', (t) => {
+    const { wc, app } = setUpRemember(t);
+    const { session } = wc;
+    // As Electron does: a destroyed window's contents cannot be read.
+    Object.defineProperty(wc, 'session', { get: () => { throw new TypeError('Object has been destroyed'); } });
+    wc.emit('destroyed');
+    assert.doesNotThrow(() => otherPage(app, session));
+    assert.strictEqual(app.listenerCount('web-contents-created'), 0);
+  });
+
+  for (const [what, url, sameSession] of [
+    ['a sign-out in another session', SIGNED_OUT, false],
+    ['a blank pop-out', 'about:blank', true],
+    ['a logout path outside the login hosts', 'https://teams.cloud.microsoft/v2/logout', true],
+  ]) {
+    it(`keeps it on ${what}`, async (t) => {
+      const { open, signIn, wc, app } = setUpRemember(t);
+      await signIn('secret');
+      otherPage(app, sameSession ? wc.session : {}).emit('did-navigate', {}, url);
+      const page = await open();
+      await until(() => page.password.value === 'secret');
+      assert.strictEqual(page.password.value, 'secret');
+    });
+  }
+
+  it('does not submit it again after a sign-out, with autoSubmit', async (t) => {
+    const { open, signIn, wc, submissions, clock } = setUpRemember(t, { autoSubmit: true });
+    await signIn('secret');
+    // A stay on Teams, which would allow the next sign-in to submit by itself.
+    clock.now += 120_000;
+    wc.go(SIGNED_OUT);
+    await open();
+    await settle();
+    assert.strictEqual(submissions.length, 1);
+  });
+
+  it('forgets a remembered password once it is rejected', async (t) => {
+    const { open, signIn, answers, fills, wc } = setUpRemember(t);
+    await signIn('old');
+    const page = await open();
+    await until(() => page.password.value === 'old');
+    answers.next = LOGIN;
+    const before = fills();
+    page.clickSignIn();
+    await until(() => frameOf(wc) !== page);
+    await settle();
+    assert.strictEqual(fills(), before);
+  });
+
+  it('submits it once by itself with autoSubmit', async (t) => {
+    const { open, signIn, submissions, clock, wc } = setUpRemember(t, { autoSubmit: true });
+    await signIn('secret');
+    await open();
+    await until(() => submissions.length === 2 && frameOf(wc).url === TEAMS);
+    assert.strictEqual(submissions[1].password, 'secret');
+
+    // Asked again right away: filled in, but left to the user.
+    clock.now += 5000;
+    const page = await open();
+    await until(() => page.password.value === 'secret');
+    await settle();
+    assert.strictEqual(submissions.length, 2);
+  });
+
+  it('leaves a field the user is typing in alone', async (t) => {
+    const { open, signIn } = setUpRemember(t);
+    await signIn('secret');
+    const page = await open();
+    await until(() => page.password.value === 'secret');
+    page.typePassword('something else');
+    await settle();
+    assert.strictEqual(page.password.value, 'something else');
+  });
+
+  it('is left out when a password command is set', async (t) => {
+    const { open, signIn, logged } = setUpRemember(t, { passwordCommand: 'echo from-command' });
+    await signIn('typed');
+    const page = await open();
+    await until(() => page.password.value === 'from-command');
+    assert.ok(!logged().includes('Password remembered'));
   });
 });
