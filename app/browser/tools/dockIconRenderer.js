@@ -25,11 +25,11 @@ class DockIconRenderer {
 
     // Listen for status changes from the status monitor
     globalThis.addEventListener("user-status-changed-local", (event) => {
-      this.updateDockIcon(event.detail.status);
+      void this.updateDockIcon(event.detail.status);
     });
 
     // Run initial update to status 0 (offline)
-    this.updateDockIcon(0);
+    void this.updateDockIcon(0);
   }
 
   async updateDockIcon(status) {

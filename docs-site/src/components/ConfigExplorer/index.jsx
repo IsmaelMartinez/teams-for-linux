@@ -192,7 +192,10 @@ export default function ConfigExplorer() {
     if (typeof navigator === 'undefined' || !navigator.clipboard) {
       return;
     }
-    navigator.clipboard.writeText(json).then(() => setCopied(true));
+    navigator.clipboard.writeText(json).then(
+      () => setCopied(true),
+      () => setCopied(false)
+    );
   }
 
   return (

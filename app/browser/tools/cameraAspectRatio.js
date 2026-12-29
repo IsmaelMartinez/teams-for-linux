@@ -94,7 +94,7 @@ function applyCameraAspectRatioPatch() {
           `[CAMERA_ASPECT_RATIO] Monitoring video track: ${track.label}`
         );
 
-        fixVideoTrackAspectRatio(track);
+        void fixVideoTrackAspectRatio(track);
 
         track.addEventListener("ended", () => {
           activeVideoTracks.delete(track);
@@ -168,7 +168,7 @@ function applyCameraAspectRatioPatch() {
   if (window.screen?.addEventListener) {
     window.screen.addEventListener("change", () => {
       console.debug("[CAMERA_ASPECT_RATIO] Screen change detected");
-      handleWindowChange();
+      void handleWindowChange();
     });
   }
 

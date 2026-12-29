@@ -199,7 +199,7 @@ class HomeAssistantDiscovery {
 
 		// Handle race: if already connected when initialized, publish immediately
 		if (this.#mqttClient.isConnected) {
-			this.publishDiscovery();
+			void this.publishDiscovery();
 		}
 
 		console.info('[HomeAssistantDiscovery] Initialized');

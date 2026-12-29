@@ -63,7 +63,7 @@ class ConnectionManager {
     powerMonitor.on("resume", boundRefresh);
     this.window.webContents.on("did-fail-load", boundDidFailLoad);
 
-    this.refresh();
+    void this.refresh();
   }
 
   cleanup() {
@@ -94,7 +94,7 @@ class ConnectionManager {
 
     const timeout = setTimeout(() => {
       _ConnectionManager_refreshTimeout.set(this, null);
-      this.refresh();
+      void this.refresh();
     }, REFRESH_DEBOUNCE_MS);
 
     _ConnectionManager_refreshTimeout.set(this, timeout);
@@ -174,6 +174,9 @@ class ConnectionManager {
 
       _ConnectionManager_needsReload.set(this, false);
       await this.load(hasUrl);
+    } catch (err) {
+      // Callers do not wait for this, and an unhandled rejection exits the app.
+      console.error(`[CONNECTION] Refresh failed (code: ${err.code ?? err.name})`);
     } finally {
       _ConnectionManager_isRefreshing.set(this, false);
     }

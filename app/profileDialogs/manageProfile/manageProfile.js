@@ -45,7 +45,7 @@ function makeNameElement(profile) {
       if (e.key === "Enter") {
         e.preventDefault();
         e.stopPropagation();
-        commitRename(profile.id, input.value);
+        void commitRename(profile.id, input.value);
       } else if (e.key === "Escape") {
         // stopPropagation prevents the event bubbling to the document-level
         // Esc handler, which would otherwise see editingId === null after
@@ -60,7 +60,7 @@ function makeNameElement(profile) {
       // Only treat blur as save if we're still in edit mode for this id —
       // commitRename / cancelRename clear editingId synchronously.
       if (editingId === profile.id) {
-        commitRename(profile.id, input.value);
+        void commitRename(profile.id, input.value);
       }
     });
 

@@ -166,6 +166,19 @@ describe('ConnectionManager initial page load timing', () => {
 		assert.deepStrictEqual(loads, ['https://teams.cloud.microsoft']);
 	});
 
+	// The process-wide unhandledRejection handler exits the app.
+	it('logs a refresh that throws instead of rejecting, and can refresh again', async () => {
+		const fake = managerWithFakeWindow({ loadMs: 0 });
+		manager = fake.manager;
+		manager.isOnline = async () => { throw new TypeError('https://teams.cloud.microsoft/private'); };
+		await manager.refresh();
+		assert.deepStrictEqual(errors, ['[CONNECTION] Refresh failed (code: TypeError)']);
+
+		manager.isOnline = async () => true;
+		await manager.refresh();
+		assert.strictEqual(fake.loads.length, 1);
+	});
+
 	it('reports how long the connectivity check waited before giving up', async () => {
 		({ manager } = managerWithFakeWindow({ loadMs: 0 }));
 		manager.isOnline = async () => {

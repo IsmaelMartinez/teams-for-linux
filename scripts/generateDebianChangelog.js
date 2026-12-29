@@ -65,7 +65,7 @@ async function generateDebianChangelog(projectRoot = null) {
 
 // Generate and save changelog
 if (require.main === module) {
-  (async () => {
+  void (async () => {
     try {
       const changelog = await generateDebianChangelog();
       const outputPath = path.join(__dirname, "..", "debian-changelog");

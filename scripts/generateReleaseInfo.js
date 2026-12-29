@@ -116,7 +116,7 @@ async function generateReleaseInfo(projectRoot = null) {
 
 // CLI mode when run directly
 if (require.main === module) {
-  (async () => {
+  void (async () => {
     try {
       const { releaseInfo, versionInfo } = await generateReleaseInfo();
 

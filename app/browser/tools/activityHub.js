@@ -251,12 +251,12 @@ function handleCallEventEntityCommand(entityCommand) {
     { isIncomingCall: !!entityCommand.entityOptions?.isIncomingCall });
   const meetingStartId = getMeetingStartId(entityCommand.entityOptions);
   if (meetingStartId) {
-    onMeetingStarted(meetingStartId);
+    activityHub.emit('meeting-started', { id: meetingStartId });
   }
   if (entityCommand.entityOptions?.isIncomingCall) {
     if (isIncomingCallScenario(entityCommand.entityOptions?.crossClientScenarioName)) {
       // Gets triggered by incoming call.
-      onIncomingCallCreated({
+      activityHub.emit('incoming-call-created', {
         caller: entityCommand.entityOptions.title,
         image: entityCommand.entityOptions.mainImage?.src,
         text: entityCommand.entityOptions.text,
@@ -264,7 +264,7 @@ function handleCallEventEntityCommand(entityCommand) {
       });
     } else {
       // Gets triggered when incoming call toast gets dismissed regardless of accepting or declining the call
-      onIncomingCallEnded();
+      activityHub.emit('incoming-call-ended');
     }
   }
 }
@@ -350,53 +350,18 @@ function getMeetingStartId(entityOptions) {
   return null;
 }
 
-async function onMeetingStarted(meetingStartId) {
-  const handlers = getEventHandlers('meeting-started');
-  for (const handler of handlers) {
-    handler.handler({ id: meetingStartId });
-  }
-}
-
 function handleCallEventStep(step) {
   switch (step) {
     case "calling-screen-rendered":
       // Gets triggered when call is connected.
-      onCallConnected();
+      activityHub.emit('call-connected');
       break;
     case "render_disconected":
       // Gets triggered when call is disconnected.
-      onCallDisconnected();
+      activityHub.emit('call-disconnected');
       break;
     default:
       break;
-  }
-}
-
-async function onIncomingCallCreated(data) {
-  const handlers = getEventHandlers('incoming-call-created');
-  for (const handler of handlers) {
-    handler.handler(data);
-  }
-}
-
-async function onIncomingCallEnded() {
-  const handlers = getEventHandlers('incoming-call-ended');
-  for (const handler of handlers) {
-    handler.handler({});
-  }
-}
-
-async function onCallConnected() {
-  const handlers = getEventHandlers('call-connected');
-  for (const handler of handlers) {
-    handler.handler({});
-  }
-}
-
-async function onCallDisconnected() {
-  const handlers = getEventHandlers('call-disconnected');
-  for (const handler of handlers) {
-    handler.handler({});
   }
 }
 
