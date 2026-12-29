@@ -24,6 +24,7 @@ const anything = {
 };
 
 let Menus;
+const appCalls = [];
 
 function stub(path, exports) {
   require.cache[path] = { id: path, filename: path, loaded: true, exports };
@@ -32,7 +33,20 @@ function stub(path, exports) {
 before(() => {
   stub(
     electronPath,
-    new Proxy({ dialog: { showMessageBoxSync: () => 0 } }, anything),
+    new Proxy(
+      {
+        dialog: {
+          showMessageBoxSync: () => 0,
+          // "Restart now" after a theme change.
+          showMessageBox: async () => ({ response: 0 }),
+        },
+        app: {
+          relaunch: () => appCalls.push("relaunch"),
+          exit: () => appCalls.push("exit"),
+        },
+      },
+      anything,
+    ),
   );
   stub(autoUpdaterPath, {});
   delete require.cache[menusPath];
@@ -89,5 +103,33 @@ describe("Menus quit with app tabs", () => {
 
     assert.strictEqual(menus.allowQuit, false);
     assert.strictEqual(menus.confirmTabsClosed, hook);
+  });
+
+  describe("Restart now after a theme change", () => {
+    function themeMenus(confirmTabsClosed) {
+      const menus = fakeMenus(confirmTabsClosed);
+      menus.configGroup.setThemeSelection = () => true;
+      menus.updateMenu = () => {};
+      appCalls.length = 0;
+      return menus;
+    }
+
+    it("does not restart when a tab with unsaved work is kept", async () => {
+      const menus = themeMenus(async () => false);
+      await menus.selectTheme("dark");
+      assert.deepStrictEqual(appCalls, []);
+    });
+
+    it("restarts once the tabs agree", async () => {
+      const menus = themeMenus(async () => true);
+      await menus.selectTheme("dark");
+      assert.deepStrictEqual(appCalls, ["relaunch", "exit"]);
+    });
+
+    it("restarts as before when tabs are off", async () => {
+      const menus = themeMenus(null);
+      await menus.selectTheme("dark");
+      assert.deepStrictEqual(appCalls, ["relaunch", "exit"]);
+    });
   });
 });

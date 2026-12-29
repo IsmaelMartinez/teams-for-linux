@@ -644,6 +644,8 @@ class Menus {
         cancelId: 1,
       });
       if (response === 0) {
+        // app.exit skips the close handlers, so the app tabs are asked here.
+        if (this.confirmTabsClosed && !(await this.confirmTabsClosed())) return;
         app.relaunch();
         app.exit(0);
       }
