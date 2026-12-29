@@ -162,7 +162,7 @@ async function setOpen(next) {
 }
 
 function selectProfile(id) {
-  setOpen(false);
+  void setOpen(false);
   if (id === activeId) return;
   // The switch triggers a main→renderer state push, which re-renders the
   // pill; optimistically update so the UI feels instant.
@@ -170,7 +170,7 @@ function selectProfile(id) {
   renderPill();
   api.switch(id).catch(() => {
     // Switch failed (e.g. profile vanished mid-click); pull fresh state.
-    refresh();
+    void refresh();
   });
 }
 
@@ -190,16 +190,16 @@ pill.addEventListener("click", () => setOpen(!open));
 scrim.addEventListener("click", () => setOpen(false));
 
 addLink.addEventListener("click", () => {
-  setOpen(false);
+  void setOpen(false);
   api.openAddDialog();
 });
 manageLink.addEventListener("click", () => {
-  setOpen(false);
+  void setOpen(false);
   api.openManageDialog();
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") setOpen(false);
+  if (e.key === "Escape") void setOpen(false);
 });
 
 // Collapse the dropdown when the pill loses focus (user clicked into Teams).
@@ -231,4 +231,4 @@ api.onAuthState((payload) => {
 });
 
 // Pull initial state on load (robust against push/load ordering).
-refresh();
+void refresh();

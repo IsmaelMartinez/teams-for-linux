@@ -76,10 +76,10 @@ class CacheManager {
       checkInterval: `${this.checkIntervalMs / 1000}s`,
     });
 
-    this.checkAndCleanCache();
+    void this.checkAndCleanCache();
 
     this.intervalId = setInterval(() => {
-      this.checkAndCleanCache();
+      void this.checkAndCleanCache();
     }, this.checkIntervalMs);
   }
 

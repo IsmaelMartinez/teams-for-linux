@@ -490,7 +490,7 @@ function attach(window, config) {
       }
       return;
     }
-    for (const frame of frames) handleFrame(frame, gen);
+    for (const frame of frames) void handleFrame(frame, gen);
   };
 
   wc.on("dom-ready", onNav);
