@@ -73,6 +73,16 @@ const BLANK_RETRIES = 2;
 const BLANK_RETRY_DELAY_MS = 100;
 
 /**
+ * Delete what a removed profile leaves on disk. `clearStorageData` keeps the
+ * HTTP cache, so that is cleared separately.
+ * @param {Electron.Session} profileSession
+ * @returns {Promise<void>[]}
+ */
+function clearProfileSession(profileSession) {
+  return [profileSession.clearStorageData(), profileSession.clearCache()];
+}
+
+/**
  * ProfileViewManager — Phase 1c.1 of the multi-account profile switcher
  * (ADR-020). Owns the per-profile `WebContentsView` overlays that sit on
  * top of the main `BrowserWindow`'s content area.
@@ -631,10 +641,10 @@ class ProfileViewManager {
     }
     // All of them: Teams must not load while one is still being cleared.
     const results = await Promise.allSettled(
-      Array.from(sessions, (s) => s.clearStorageData())
+      Array.from(sessions, clearProfileSession).flat()
     );
     for (const { reason } of results.filter((r) => r.status === "rejected")) {
-      console.warn("[ProfileViewManager] clearStorageData failed for Profile 0", {
+      console.warn("[ProfileViewManager] Clearing the data of Profile 0 failed", {
         message: reason?.message,
       });
     }
@@ -1050,15 +1060,14 @@ class ProfileViewManager {
     // window close, and clearing there signed every secondary profile out on
     // each restart (#3183).
     if (clearStorage && meta?.partition) {
-      session
-        .fromPartition(meta.partition)
-        .clearStorageData()
-        .catch((error) =>
+      for (const cleared of clearProfileSession(session.fromPartition(meta.partition))) {
+        cleared.catch((error) =>
           console.warn(
-            "[ProfileViewManager] clearStorageData failed",
+            "[ProfileViewManager] Clearing the data of a removed profile failed",
             { profileId, message: error.message }
           )
         );
+      }
     }
 
     const wc = view?.webContents;
