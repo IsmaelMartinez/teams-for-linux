@@ -33,7 +33,7 @@ App tabs share the Teams session so the sign-in carries over, but get no preload
 
 - The Teams inset is CSS on Teams' page (`margin-top` on `<html>`). Teams content sized with `100vh` can lose its bottom edge by the bar's height while the bar is shown.
 - Tabs live in the main window. With `secondaryWindow.enabled`, a listed link clicked in the secondary window opens as a separate window beside the call instead.
-- Tabs are off while `multiAccount.enabled` is set, and listed hosts open as separate windows instead. Per-account tabs are a planned follow-up ([ADR-038](../../docs-site/docs/development/adr/038-in-app-tabs-for-listed-hosts.md)).
+- Tabs are off while `multiAccount.enabled` is set. Listed hosts then open as separate windows from the main account, and in the default browser from added profiles, whose window-open policy does not use `urlHandling.inAppHosts`. Per-account tabs are a planned follow-up ([ADR-038](../../docs-site/docs/development/adr/038-in-app-tabs-for-listed-hosts.md)).
 - Matching is exact, so an app that redirects to another host must have that host listed too for its own popups and permissions to work in a tab (for example `m365.cloud.microsoft` and the app's own host).
 - Tabs stay loaded until they are closed, at roughly 200 to 260 MB each. Putting hidden tabs to sleep, with a per-tab keep-awake choice, is a planned follow-up ([ADR-038](../../docs-site/docs/development/adr/038-in-app-tabs-for-listed-hosts.md)).
 - Microsoft sign-in cookies that the tenant issues as session-only (no "Stay signed in") are not kept across an app restart, so apps whose sign-in depends on them, such as SharePoint, OneDrive and OneNote, ask again after a restart. This is deliberate: persisting them would bypass the tenant's sign-in policy.

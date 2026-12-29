@@ -1637,7 +1637,7 @@ function createAppTabs() {
   // Tabs use the root window's (Profile 0's) session, and profile views fill
   // the content area over the bar (ADR-038), so they wait for a follow-up.
   if (config.multiAccount?.enabled) {
-    console.warn("[APP_TABS] appTabs is not supported with multiAccount yet, so listed hosts open as windows");
+    console.warn("[APP_TABS] appTabs is not supported with multiAccount yet, so listed hosts open as windows from the main account and in the browser from added profiles");
     return null;
   }
   if (inAppHosts.size === 0) {

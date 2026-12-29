@@ -33,7 +33,7 @@ The work lands in four steps:
    - the popup and permission limits below (done)
    - the user close that waits for `beforeunload` (done, with unit tests)
    - the navigation limits below, shared with the listed child windows (done)
-   - tabs off while `multiAccount.enabled` is set: listed hosts then open as child windows, and a warning is logged (done)
+   - tabs off while `multiAccount.enabled` is set: listed hosts then open as child windows from the main account and in the browser from added profiles, and a warning is logged (done)
 3. **Multi-account, as a follow-up PR.** This covers tab ownership, the per-account session and the shared layout, as described under Multi-account.
 4. **Sleep and keep-awake, as a follow-up PR.** This covers `appTabs.unloadHiddenAfterMinutes`, `appTabs.keepAwakeHosts`, the per-tab toggle and its store, as described under Memory. Until it lands, tabs stay loaded until the user closes them, and the README says so.
 
