@@ -184,7 +184,8 @@
       "environment": {
         "SPA_PLUGIN_DIR": "$SNAP/pipewire/spa-0.2",
         "PIPEWIRE_MODULE_DIR": "$SNAP/pipewire/modules",
-        "PIPEWIRE_CONFIG_DIR": "$SNAP/pipewire/conf"
+        "PIPEWIRE_CONFIG_DIR": "$SNAP/pipewire/conf",
+        "TMPDIR": "$XDG_RUNTIME_DIR"
       },
       "plugs": [
         "default",
