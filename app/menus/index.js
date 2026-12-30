@@ -8,6 +8,7 @@ const {
   ipcMain,
   shell,
   nativeTheme,
+  webContents,
 } = require("electron");
 const fs = require("node:fs"),
   path = require("node:path");
@@ -481,10 +482,11 @@ class Menus {
     nativeTheme.on("updated", () => {
       this.tray?.setBaseIconPath(this.#trayIconPath(), { keepBadge: true });
       // Main to renderer: the badge is drawn on a canvas, which main lacks.
-      this.window.webContents.send(
-        "tray-theme-changed",
-        nativeTheme.shouldUseDarkColors,
-      );
+      // Every page, because with multiple accounts each profile view draws
+      // its own badge.
+      for (const contents of webContents.getAllWebContents()) {
+        contents.send("tray-theme-changed", nativeTheme.shouldUseDarkColors);
+      }
     });
   }
 

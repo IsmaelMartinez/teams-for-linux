@@ -132,25 +132,38 @@ describe('trayIconRenderer appIcon config changes', () => {
     }
   });
 
-  it('follows the desktop theme when tray.iconDark is set, keeping the badge', () => {
+  it('follows the desktop theme when tray.iconDark is set, keeping the badge', async () => {
     let listener;
     globalThis.matchMedia = () => ({ matches: false });
     try {
       const renderer = require(rendererPath);
+      const updates = [];
       renderer.init(
         { tray: { icon: '/light.png', iconDark: '/dark.png' }, notifications: {} },
-        { on: (channel, cb) => { if (channel === 'tray-theme-changed') listener = cb; } },
+        {
+          on: (channel, cb) => { if (channel === 'tray-theme-changed') listener = cb; },
+          send: (channel, data) => { if (channel === 'tray-update') updates.push(data); },
+          invoke: async () => {},
+        },
       );
+      // Each redraw finishes a few microtasks after the event.
+      const settle = () => new Promise((resolve) => setImmediate(resolve));
       const counts = [];
       renderer.render = async (count) => { counts.push(count); return 'data:x'; };
-      renderer.updateActivityCount({ detail: { number: 3 } });
+      await renderer.updateActivityCount({ detail: { number: 3 } });
       createdPaths.length = 0;
 
       listener(null, true);
+      await settle();
       listener(null, false);
+      await settle();
 
       assert.deepStrictEqual(createdPaths, ['/dark.png', '/light.png']);
       assert.deepStrictEqual(counts, [3, 3, 3]);
+      assert.deepStrictEqual(
+        updates.map(({ icon, count }) => [icon, count]),
+        [['data:x', 3], ['data:x', 3], ['data:x', 3]],
+      );
     } finally {
       delete globalThis.matchMedia;
     }
