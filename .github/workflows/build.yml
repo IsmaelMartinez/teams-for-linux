@@ -544,8 +544,9 @@ jobs:
             out=$(rpmkeys --dbpath "$rpmdb" -K "$f")
             echo "$out"
             grep -q "digests signatures OK" <<< "$out"
-            v4sig=$(rpm --dbpath "$rpmdb" -qp --qf '%{rsaheader:pgpsig}' "$f")
-            if [ "$v4sig" = "(none)" ]; then
+            # The tag depends on the key: RSAHEADER for RSA, DSAHEADER for ECC.
+            v4sig=$(rpm --dbpath "$rpmdb" -qp --qf '%{rsaheader:pgpsig}%{dsaheader:pgpsig}' "$f")
+            if [ "$v4sig" = "(none)(none)" ]; then
               echo "::error::$(basename "$f") has no signature that rpm 4 can read"
               exit 1
             fi
