@@ -14,6 +14,42 @@
   <url type="bugtracker">https://github.com/IsmaelMartinez/teams-for-linux/issues</url>
   <launchable type="desktop-id">com.github.IsmaelMartinez.teams_for_linux.desktop</launchable>
   <releases>
+    <release version="2.38.0" date="2026-12-30">
+      <description>
+        <ul>
+          <li>browser: reply to a message on double click beside it (#3439)</li>
+          <li>meetings: open shared content in a window of its own (#3415)</li>
+          <li>mqtt: add Home Assistant entities for calls and status (#3436)</li>
+          <li>multi-account: custom backgrounds in every profile (#3438)</li>
+          <li>multi-account: cycle profiles from the keyboard and open one with --profile-id (#3419)</li>
+          <li>secondaryWindow: opt-in second Teams window for calls (#3401)</li>
+          <li>url-handling: open listed sites in the app, as windows or tabs (#3314)</li>
+          <li>webauthn: find Chrome and Edge beta for the browser backend (#3421)</li>
+          <li>cache: clean the cache of every profile partition (#3422)</li>
+          <li>config: stop warning that six working options will be ignored (#3454) (2ab5a83), closes #3452</li>
+          <li>connection: log a failed page refresh instead of exiting (#3448)</li>
+          <li>downloads: expand ~ in download.saveDirectory and refuse relative paths (#3424)</li>
+          <li>login: submit the sign-in password only once per sign-in (#3425)</li>
+          <li>login: treat empty output of the basic auth password command as a failure (#3443)</li>
+          <li>login: use the first line of the basic auth password command (#3423)</li>
+          <li>multi-account: close a popup that opens while Profile 0 is removed (#3435)</li>
+          <li>multi-account: delete the HTTP cache of a removed profile (#3444)</li>
+          <li>multi-account: sign the original account out when it is removed (#3426)</li>
+          <li>webauthn: use the shared secure prompt for the PIN dialog (#3431)</li>
+          <li>config: explain how to use a SOCKS5 proxy (#3445)</li>
+          <li>config: regenerate the config docs after two merges (#3451)</li>
+          <li>point Custom Background README link at example folder (#3455)</li>
+          <li>site: add a home page and refresh the documentation theme (#3432)</li>
+          <li>troubleshooting: document the WebRtcPipeWireCamera flag (#3447)</li>
+          <li>sign the release rpms so rpm 4 can check them too (#3458)</li>
+          <li>deps: bump @fontsource-variable/figtree (#3441)</li>
+          <li>deps: bump minimatch from 11.0.10 to 11.0.31 in /docs-site (#3457)</li>
+          <li>deps: bump minimatch from 11.0.12 to 11.0.31 (#3461)</li>
+          <li>deps: bump the minor-and-patch group with 3 updates (#3440)</li>
+          <li>deps: use patched domutils in /docs-site (#3437)</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.37.0" date="2026-12-23">
       <description>
         <ul>
