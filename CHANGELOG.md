@@ -56,6 +56,10 @@
 * **deps:** bump the minor-and-patch group with 3 updates ([#3440](https://github.com/IsmaelMartinez/teams-for-linux/issues/3440)) ([7c09375](https://github.com/IsmaelMartinez/teams-for-linux/commit/7c09375ca84cd3ac6ff1758f1fde7431444eee13))
 * **deps:** use patched domutils in /docs-site ([#3437](https://github.com/IsmaelMartinez/teams-for-linux/issues/3437)) ([0dffa04](https://github.com/IsmaelMartinez/teams-for-linux/commit/0dffa041d5f252d1c376703457a672678be6b9bc))
 
+### Thanks
+
+Big thanks to @abrahammurciano, @AdolfoCarneiro, @Apocalypse10110, @app/dependabot, @BalderSKY, @frederycomiguel, @hiswillbedun, @joakim-tjernlund, @jpenberthy, @KrishnDhola, @kunal-shetty, @schummar, @shi1720 for contributing to this release.
+
 ## [2.37.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.36.0...v2.37.0) (2026-12-23)
 
 
