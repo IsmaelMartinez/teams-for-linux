@@ -32,6 +32,13 @@ describe('docs samples', () => {
 		assert.deepStrictEqual(validateConfigFile(sample, options), []);
 	});
 
+	it('the default of every option validates without warnings', () => {
+		const config = Object.fromEntries(
+			Object.entries(options).map(([name, def]) => [name, def.default]),
+		);
+		assert.deepStrictEqual(validateConfigFile(config, options), []);
+	});
+
 	it('no docs page uses the JSON form of --logConfig', () => {
 		const offenders = markdownFiles(DOCS_DIR).filter((file) =>
 			readFileSync(file, 'utf8').includes("--logConfig='{"),

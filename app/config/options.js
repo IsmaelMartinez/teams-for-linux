@@ -258,10 +258,21 @@ module.exports = {
             describe:
               "Prefix the main window title with download progress as a portable fallback where other progress signals are not rendered.",
           },
-          // saveDirectory / alwaysAskWhereToSave / openWhenDone are documented
-          // in the option's `describe` above rather than as per-leaf entries —
-          // their boolean shape duplicates the media.fields block and trips
-          // SonarCloud's copy-paste detector on new code.
+          "saveDirectory": {
+            type: "string",
+            describe:
+              "Absolute path to always save allowed downloads into without prompting. A leading ~/ is your home folder; any other relative path is ignored with a warning in the log. An empty string uses the OS default download directory.",
+          },
+          "alwaysAskWhereToSave": {
+            type: "boolean",
+            describe:
+              "Show the native Save As dialog for every download. Takes precedence over saveDirectory.",
+          },
+          "openWhenDone": {
+            type: "boolean",
+            describe:
+              "Open each completed download in the OS default handler.",
+          },
         },
         applyMode: "restart",
       },
@@ -634,9 +645,16 @@ module.exports = {
             describe:
               "Show Teams' own \"Pop out\" button, which opens the content shared in a meeting in a window of its own. Relies on undocumented parts of Teams and switches itself off when they change. Off by default.",
           },
-          // preventDeviceSwitching and documentPictureInPicture are documented
-          // in the option's `describe` above; see the note in the
-          // download.fields block on why they aren't per-leaf entries.
+          "preventDeviceSwitching": {
+            type: "boolean",
+            describe:
+              "Prevent automatic audio/video device switching by blocking device change notifications.",
+          },
+          "documentPictureInPicture": {
+            type: "boolean",
+            describe:
+              "Replace Electron's non-functional Document Picture-in-Picture API so Teams can show its floating call controls (Call Monitor) in a small always-on-top window; set false to fall back to Electron's native (broken) API.",
+          },
         },
         applyMode: "restart",
       },
@@ -733,6 +751,11 @@ module.exports = {
           "homeAssistant.deviceName": {
             type: "string",
             describe: "Device name shown in Home Assistant.",
+          },
+          "mediaTopics": {
+            type: "object",
+            describe:
+              "Custom subtopic names for the call, camera, microphone and screen-sharing topics.",
           },
           "incomingCallCaller.enabled": {
             type: "boolean",
