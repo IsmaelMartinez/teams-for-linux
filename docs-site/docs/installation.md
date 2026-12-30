@@ -198,20 +198,20 @@ sudo apt-get install -f  # Fix dependencies if needed
 
 ```bash
 # Fedora
-sudo dnf install teams-for-linux_*.rpm
+sudo dnf install teams-for-linux-*.rpm
 
 # RHEL/CentOS
-sudo rpm -i teams-for-linux_*.rpm
+sudo rpm -i teams-for-linux-*.rpm
 ```
 
 #### AppImage
 
 ```bash
 # Make executable
-chmod +x teams-for-linux_*.AppImage
+chmod +x teams-for-linux-*.AppImage
 
 # Run directly
-./teams-for-linux_*.AppImage
+./teams-for-linux-*.AppImage
 
 # For better desktop integration, use AppImageLauncher
 ```
@@ -221,17 +221,17 @@ For AppImage files, install [`AppImageLauncher`](https://github.com/TheAssassin/
 :::
 
 :::note FUSE requirement
-From 2.30.0 the AppImage uses the static AppImage runtime, so `libfuse2` is no longer needed. It still mounts itself through FUSE, which needs the `fusermount` or `fusermount3` command (the `fuse` or `fuse3` package; most desktop distributions install one). Where FUSE is not available at all, such as in some containers, run it with `./teams-for-linux_*.AppImage --appimage-extract-and-run`.
+From 2.30.0 the AppImage uses the static AppImage runtime, so `libfuse2` is no longer needed. It still mounts itself through FUSE, which needs the `fusermount` or `fusermount3` command (the `fuse` or `fuse3` package; most desktop distributions install one). Where FUSE is not available at all, such as in some containers, run it with `./teams-for-linux-*.AppImage --appimage-extract-and-run`.
 :::
 
 #### Portable Installation (tar.gz)
 
 ```bash
-# Extract
-tar -xzf teams-for-linux_*.tar.gz
+# Extract (use the name of the file you downloaded; ARM64 names end in -arm64)
+tar -xzf teams-for-linux-2.37.0.tar.gz
 
-# Run
-cd teams-for-linux/
+# Run (the folder has the same name, without .tar.gz)
+cd teams-for-linux-2.37.0/
 ./teams-for-linux
 ```
 
