@@ -227,10 +227,10 @@ From 2.30.0 the AppImage uses the static AppImage runtime, so `libfuse2` is no l
 #### Portable Installation (tar.gz)
 
 ```bash
-# Extract (use the version you downloaded)
+# Extract (use the name of the file you downloaded; ARM64 names end in -arm64)
 tar -xzf teams-for-linux-2.37.0.tar.gz
 
-# Run
+# Run (the folder has the same name, without .tar.gz)
 cd teams-for-linux-2.37.0/
 ./teams-for-linux
 ```
