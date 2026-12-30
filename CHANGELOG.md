@@ -1,5 +1,61 @@
 # Changelog
 
+## [2.38.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.37.0...v2.38.0) (2026-12-30)
+
+
+### Features
+
+* **browser:** reply to a message on double click beside it ([#3439](https://github.com/IsmaelMartinez/teams-for-linux/issues/3439)) ([bb670e5](https://github.com/IsmaelMartinez/teams-for-linux/commit/bb670e5108fa93bac1b84a42bcbfefea883b4260))
+* **meetings:** open shared content in a window of its own ([#3415](https://github.com/IsmaelMartinez/teams-for-linux/issues/3415)) ([b2e8329](https://github.com/IsmaelMartinez/teams-for-linux/commit/b2e83291fab51597a65afd7d8a81520df834f6c5))
+* **mqtt:** add Home Assistant entities for calls and status ([#3436](https://github.com/IsmaelMartinez/teams-for-linux/issues/3436)) ([615b320](https://github.com/IsmaelMartinez/teams-for-linux/commit/615b3203398aa1f6ee7066c4d6b0ca9b93214cbc))
+* **multi-account:** custom backgrounds in every profile ([#3438](https://github.com/IsmaelMartinez/teams-for-linux/issues/3438)) ([2f0db8c](https://github.com/IsmaelMartinez/teams-for-linux/commit/2f0db8c93c6b7c5777c9b55a4190e38aaaa180fa))
+* **multi-account:** cycle profiles from the keyboard and open one with --profile-id ([#3419](https://github.com/IsmaelMartinez/teams-for-linux/issues/3419)) ([5838690](https://github.com/IsmaelMartinez/teams-for-linux/commit/5838690bf313781f50b2b34a0aace14f4a738b01))
+* **secondaryWindow:** opt-in second Teams window for calls ([#3401](https://github.com/IsmaelMartinez/teams-for-linux/issues/3401)) ([b772ffc](https://github.com/IsmaelMartinez/teams-for-linux/commit/b772ffc99fe64d32da83d5b7420d31b0a1ff32d9))
+* **url-handling:** open listed sites in the app, as windows or tabs ([#3314](https://github.com/IsmaelMartinez/teams-for-linux/issues/3314)) ([e2f6c26](https://github.com/IsmaelMartinez/teams-for-linux/commit/e2f6c264315f54e435ea5ac770d38b1120224aa1))
+* **webauthn:** find Chrome and Edge beta for the browser backend ([#3421](https://github.com/IsmaelMartinez/teams-for-linux/issues/3421)) ([76febed](https://github.com/IsmaelMartinez/teams-for-linux/commit/76febed75708c992697951c4f0b0147c74581ea8))
+
+
+### Bug Fixes
+
+* **cache:** clean the cache of every profile partition ([#3422](https://github.com/IsmaelMartinez/teams-for-linux/issues/3422)) ([fff3893](https://github.com/IsmaelMartinez/teams-for-linux/commit/fff3893fa4fce1f549fd2061c469c8d39bb4bf8f))
+* **config:** stop warning that six working options will be ignored ([#3454](https://github.com/IsmaelMartinez/teams-for-linux/issues/3454)) ([2ab5a83](https://github.com/IsmaelMartinez/teams-for-linux/commit/2ab5a83434e662ad8f22429ae688961f52605061)), closes [#3452](https://github.com/IsmaelMartinez/teams-for-linux/issues/3452)
+* **connection:** log a failed page refresh instead of exiting ([#3448](https://github.com/IsmaelMartinez/teams-for-linux/issues/3448)) ([b303ce1](https://github.com/IsmaelMartinez/teams-for-linux/commit/b303ce1d95b1f0e3979989d1e1936234be6312ed))
+* **downloads:** expand ~ in download.saveDirectory and refuse relative paths ([#3424](https://github.com/IsmaelMartinez/teams-for-linux/issues/3424)) ([a11cd1f](https://github.com/IsmaelMartinez/teams-for-linux/commit/a11cd1fcd2c6aaf89ed327f9ea2fb4c25bd5b598))
+* **login:** submit the sign-in password only once per sign-in ([#3425](https://github.com/IsmaelMartinez/teams-for-linux/issues/3425)) ([1c9de33](https://github.com/IsmaelMartinez/teams-for-linux/commit/1c9de33359643ab365529dae3afd0ba2e36baa48))
+* **login:** treat empty output of the basic auth password command as a failure ([#3443](https://github.com/IsmaelMartinez/teams-for-linux/issues/3443)) ([49b720b](https://github.com/IsmaelMartinez/teams-for-linux/commit/49b720bf9093218a5ccc3eeae19ecb64386c7a6b))
+* **login:** use the first line of the basic auth password command ([#3423](https://github.com/IsmaelMartinez/teams-for-linux/issues/3423)) ([7b36c25](https://github.com/IsmaelMartinez/teams-for-linux/commit/7b36c25077be9595e063d5a405347bbbfad4951d))
+* **multi-account:** close a popup that opens while Profile 0 is removed ([#3435](https://github.com/IsmaelMartinez/teams-for-linux/issues/3435)) ([6363c71](https://github.com/IsmaelMartinez/teams-for-linux/commit/6363c71eca50c7270bfe93ecb40eb56752977528))
+* **multi-account:** delete the HTTP cache of a removed profile ([#3444](https://github.com/IsmaelMartinez/teams-for-linux/issues/3444)) ([3761875](https://github.com/IsmaelMartinez/teams-for-linux/commit/376187558300ea0bcf66a31cf5370b9af7273687))
+* **multi-account:** sign the original account out when it is removed ([#3426](https://github.com/IsmaelMartinez/teams-for-linux/issues/3426)) ([8e0f331](https://github.com/IsmaelMartinez/teams-for-linux/commit/8e0f331f4037175e1bc2ec99ac21fb97e8671748))
+
+
+### Code Improvements
+
+* **webauthn:** use the shared secure prompt for the PIN dialog ([#3431](https://github.com/IsmaelMartinez/teams-for-linux/issues/3431)) ([ba8e5f6](https://github.com/IsmaelMartinez/teams-for-linux/commit/ba8e5f6c0d13d103deae9d393935c3b1c1105359))
+
+
+### Documentation
+
+* **config:** explain how to use a SOCKS5 proxy ([#3445](https://github.com/IsmaelMartinez/teams-for-linux/issues/3445)) ([fa96e3e](https://github.com/IsmaelMartinez/teams-for-linux/commit/fa96e3ea236b24e4213b4df8876d6f1881cf37d3))
+* **config:** regenerate the config docs after two merges ([#3451](https://github.com/IsmaelMartinez/teams-for-linux/issues/3451)) ([ef4a682](https://github.com/IsmaelMartinez/teams-for-linux/commit/ef4a6822b2aed2e44dd56d39cdd7abedcfd16d26))
+* point Custom Background README link at example folder ([#3455](https://github.com/IsmaelMartinez/teams-for-linux/issues/3455)) ([9302910](https://github.com/IsmaelMartinez/teams-for-linux/commit/93029101634503c3aedbe4d29e9b07dfafb56990))
+* **site:** add a home page and refresh the documentation theme ([#3432](https://github.com/IsmaelMartinez/teams-for-linux/issues/3432)) ([2770178](https://github.com/IsmaelMartinez/teams-for-linux/commit/2770178a8cd361444085a0eb8fcac2a20981e4cf))
+* **troubleshooting:** document the WebRtcPipeWireCamera flag ([#3447](https://github.com/IsmaelMartinez/teams-for-linux/issues/3447)) ([41f2e08](https://github.com/IsmaelMartinez/teams-for-linux/commit/41f2e08f9148c8444baaf55547f6d9c1853d2d38))
+
+
+### CI/CD
+
+* sign the release rpms so rpm 4 can check them too ([#3458](https://github.com/IsmaelMartinez/teams-for-linux/issues/3458)) ([ae19090](https://github.com/IsmaelMartinez/teams-for-linux/commit/ae190902bcd9bf8af03c6e997a267db9624458b1))
+
+
+### Maintenance
+
+* **deps:** bump @fontsource-variable/figtree ([#3441](https://github.com/IsmaelMartinez/teams-for-linux/issues/3441)) ([1712536](https://github.com/IsmaelMartinez/teams-for-linux/commit/17125368539a549eb0b290012959294c79bfec55))
+* **deps:** bump minimatch from 11.0.10 to 11.0.31 in /docs-site ([#3457](https://github.com/IsmaelMartinez/teams-for-linux/issues/3457)) ([67d5f1b](https://github.com/IsmaelMartinez/teams-for-linux/commit/67d5f1b7598931d475c2296d537c7ec8d8da7e76))
+* **deps:** bump minimatch from 11.0.12 to 11.0.31 ([#3461](https://github.com/IsmaelMartinez/teams-for-linux/issues/3461)) ([0bb507b](https://github.com/IsmaelMartinez/teams-for-linux/commit/0bb507b28cae158734801ed6086bf9dd53a0f4f2))
+* **deps:** bump the minor-and-patch group with 3 updates ([#3440](https://github.com/IsmaelMartinez/teams-for-linux/issues/3440)) ([7c09375](https://github.com/IsmaelMartinez/teams-for-linux/commit/7c09375ca84cd3ac6ff1758f1fde7431444eee13))
+* **deps:** use patched domutils in /docs-site ([#3437](https://github.com/IsmaelMartinez/teams-for-linux/issues/3437)) ([0dffa04](https://github.com/IsmaelMartinez/teams-for-linux/commit/0dffa041d5f252d1c376703457a672678be6b9bc))
+
 ## [2.37.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.36.0...v2.37.0) (2026-12-23)
 
 
