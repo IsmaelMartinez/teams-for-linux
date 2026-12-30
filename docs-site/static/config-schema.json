@@ -309,6 +309,24 @@
           "type": "boolean",
           "default": true,
           "description": "Prefix the main window title with download progress as a portable fallback where other progress signals are not rendered."
+        },
+        {
+          "path": "saveDirectory",
+          "type": "string",
+          "default": "",
+          "description": "Absolute path to always save allowed downloads into without prompting. A leading ~/ is your home folder; any other relative path is ignored with a warning in the log. An empty string uses the OS default download directory."
+        },
+        {
+          "path": "alwaysAskWhereToSave",
+          "type": "boolean",
+          "default": false,
+          "description": "Show the native Save As dialog for every download. Takes precedence over saveDirectory."
+        },
+        {
+          "path": "openWhenDone",
+          "type": "boolean",
+          "default": false,
+          "description": "Open each completed download in the OS default handler."
         }
       ]
     },
@@ -766,6 +784,18 @@
           "type": "boolean",
           "default": false,
           "description": "Show Teams' own \"Pop out\" button, which opens the content shared in a meeting in a window of its own. Relies on undocumented parts of Teams and switches itself off when they change. Off by default."
+        },
+        {
+          "path": "preventDeviceSwitching",
+          "type": "boolean",
+          "default": false,
+          "description": "Prevent automatic audio/video device switching by blocking device change notifications."
+        },
+        {
+          "path": "documentPictureInPicture",
+          "type": "boolean",
+          "default": true,
+          "description": "Replace Electron's non-functional Document Picture-in-Picture API so Teams can show its floating call controls (Call Monitor) in a small always-on-top window; set false to fall back to Electron's native (broken) API."
         }
       ]
     },
@@ -885,6 +915,20 @@
           "type": "string",
           "default": "Teams for Linux",
           "description": "Device name shown in Home Assistant."
+        },
+        {
+          "path": "mediaTopics",
+          "type": "object",
+          "default": {
+            "inCall": "in-call",
+            "incomingCall": "incoming-call",
+            "meetingStarted": "meeting-started",
+            "camera": "camera",
+            "microphone": "microphone",
+            "microphoneControl": "microphone/control",
+            "screenSharing": "screen-sharing"
+          },
+          "description": "Custom subtopic names for the call, camera, microphone and screen-sharing topics."
         },
         {
           "path": "incomingCallCaller.enabled",

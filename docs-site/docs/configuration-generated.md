@@ -107,6 +107,9 @@ Object options group several related settings. The tables below list each nested
 | `download.notifyOnDownloadComplete` | `boolean` | `true` | Show a system notification when a file download finishes (click opens the containing folder). |
 | `download.showProgressBar` | `boolean` | `true` | Drive the taskbar progress bar and KDE JobView / Unity LauncherEntry signals while downloads are in flight. |
 | `download.showTitlePrefix` | `boolean` | `true` | Prefix the main window title with download progress as a portable fallback where other progress signals are not rendered. |
+| `download.saveDirectory` | `string` | `""` | Absolute path to always save allowed downloads into without prompting. A leading ~/ is your home folder; any other relative path is ignored with a warning in the log. An empty string uses the OS default download directory. |
+| `download.alwaysAskWhereToSave` | `boolean` | `false` | Show the native Save As dialog for every download. Takes precedence over saveDirectory. |
+| `download.openWhenDone` | `boolean` | `false` | Open each completed download in the OS default handler. |
 
 ### notifications
 
@@ -190,6 +193,8 @@ Object options group several related settings. The tables below list each nested
 | `media.macPerformanceMode` | `boolean` | `true` | On macOS, force-enable native hardware/rendering optimizations (Metal ANGLE, GPU rasterization, hardware WebRTC codecs) at startup; set false to opt out without disabling the GPU entirely. |
 | `media.audioDeviceRecovery.enabled` | `boolean` | `false` | On Linux, keep audio working when devices appear or disappear while Teams is running, which Bluetooth headsets do every time PipeWire/PulseAudio switches them between the music (A2DP) and call (HFP) profiles. Checks the device list during calls and while the window has focus, and notifies Teams of changes (Chromium never does this on Linux for Bluetooth devices), waits a moment for a selected microphone or speaker that is missing mid-switch, and uses the system default if it does not come back. Off by default. |
 | `media.meetingPopout.sharedContent` | `boolean` | `false` | Show Teams' own "Pop out" button, which opens the content shared in a meeting in a window of its own. Relies on undocumented parts of Teams and switches itself off when they change. Off by default. |
+| `media.preventDeviceSwitching` | `boolean` | `false` | Prevent automatic audio/video device switching by blocking device change notifications. |
+| `media.documentPictureInPicture` | `boolean` | `true` | Replace Electron's non-functional Document Picture-in-Picture API so Teams can show its floating call controls (Call Monitor) in a small always-on-top window; set false to fall back to Electron's native (broken) API. |
 
 ### mqtt
 
@@ -207,6 +212,7 @@ Object options group several related settings. The tables below list each nested
 | `mqtt.homeAssistant.enabled` | `boolean` | `false` | Enable Home Assistant MQTT auto-discovery so entities are created automatically. |
 | `mqtt.homeAssistant.discoveryPrefix` | `string` | `"homeassistant"` | MQTT discovery topic prefix used by Home Assistant. |
 | `mqtt.homeAssistant.deviceName` | `string` | `"Teams for Linux"` | Device name shown in Home Assistant. |
+| `mqtt.mediaTopics` | `object` | `{"inCall":"in-call","incomingCall":"incoming-call","meetingStarted":"meeting-started","camera":"camera","microphone":"microphone","microphoneControl":"microphone/control","screenSharing":"screen-sharing"}` | Custom subtopic names for the call, camera, microphone and screen-sharing topics. |
 | `mqtt.incomingCallCaller.enabled` | `boolean` | `false` | Publish the ringing call's caller (name, number, call queue) as JSON to the incoming-call/caller topic, and carry it in the D-Bus incoming-call caller signal and state. Off by default because it sends callers' personal details to the broker and the session bus. |
 | `mqtt.calendarExport.enabled` | `boolean` | `false` | Let the get-calendar command publish your calendar events to the broker. Off by default, so get-calendar commands are refused until you turn it on; also needs graphApi.enabled and a command topic. |
 | `mqtt.meetingStartDetection.enabled` | `boolean` | `false` | Enable detection of a scheduled meeting starting (Teams' meeting-start banner/toast), published as a pulse to the meeting-started topic and the D-Bus meeting-started signal and state (experimental, see issue #2587). |
