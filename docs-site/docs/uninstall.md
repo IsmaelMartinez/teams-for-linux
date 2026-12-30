@@ -95,7 +95,7 @@ sudo rpm -e teams-for-linux
 AppImage files are standalone executables with no system-level installation. Delete the AppImage file you downloaded:
 
 ```bash
-rm teams-for-linux_*.AppImage
+rm teams-for-linux-*.AppImage
 ```
 
 If you used [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher), also remove the desktop integration it created.
@@ -105,7 +105,7 @@ If you used [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher),
 Delete the extracted directory:
 
 ```bash
-rm -rf teams-for-linux/
+rm -rf teams-for-linux-2.37.0/  # use the version you extracted
 ```
 
 ## Removing User Data

@@ -436,7 +436,7 @@ jobs:
           compression-level: 6
 
   # Signs the release rpms with the project's OpenPGP key, because RPM 6
-  # refuses unsigned packages by default (Fedora enables that from Fedora 45,
+  # refuses unsigned packages by default (Fedora does since Fedora 45,
   # #3311). Like attest, it checks out nothing and runs no project code, so the
   # key is never exposed to dependency install scripts. It signs the rpms in the
   # draft release in place, leaves published releases alone, and skips itself
@@ -527,7 +527,7 @@ jobs:
           fpr=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
           passfile="$RUNNER_TEMP/gpg-passphrase"
           ( umask 077; printf '%s' "${RPM_GPG_PASSPHRASE:-}" > "$passfile" )
-          # rpm 4.18 on the runner defaults %__gpg to gpg2, which is not installed.
+          # Some rpm versions default %__gpg to gpg2, which is not installed here.
           {
             echo "%__gpg /usr/bin/gpg"
             echo "%_gpg_name $fpr"
@@ -539,10 +539,16 @@ jobs:
           mkdir -p "$rpmdb"
           rpmkeys --dbpath "$rpmdb" --import "$RUNNER_TEMP/rpm-signing.asc"
           for f in rpms/*.rpm; do
-            rpmsign --addsign "$f"
+            # RPM 6 adds only a v6 signature by default, which rpm 4 cannot see.
+            rpmsign --rpmv4 --addsign "$f"
             out=$(rpmkeys --dbpath "$rpmdb" -K "$f")
             echo "$out"
             grep -q "digests signatures OK" <<< "$out"
+            v4sig=$(rpm --dbpath "$rpmdb" -qp --qf '%{rsaheader:pgpsig}' "$f")
+            if [ "$v4sig" = "(none)" ]; then
+              echo "::error::$(basename "$f") has no signature that rpm 4 can read"
+              exit 1
+            fi
           done
 
       # electron-builder lists each rpm's sha512 and size in latest-linux*.yml;
