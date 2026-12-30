@@ -32,6 +32,23 @@ describe('trayIconChooser appIcon resolution', () => {
   });
 });
 
+describe('trayIconChooser tray.iconDark', () => {
+  const chooser = (tray) => new TrayIconChooser({ tray: { iconType: 'default', ...tray } });
+
+  it('is used by the tray only while the desktop is dark', () => {
+    const both = chooser({ icon: '/light.png', iconDark: '/dark.png' });
+    assert.strictEqual(both.getTrayFile(true), '/dark.png');
+    assert.strictEqual(both.getTrayFile(false), '/light.png');
+    assert.strictEqual(both.getFile(), '/light.png');
+  });
+
+  it('changes nothing when unset', () => {
+    for (const iconDark of [undefined, null, '', '   ']) {
+      assert.strictEqual(chooser({ icon: '/light.png', iconDark }).getTrayFile(true), '/light.png');
+    }
+  });
+});
+
 describe('trayIconChooser windowImage', () => {
   const electronPath = require.resolve('electron');
   const chooserPath = require.resolve('../../app/browser/tools/trayIconChooser');

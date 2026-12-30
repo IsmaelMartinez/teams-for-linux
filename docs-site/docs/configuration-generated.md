@@ -40,7 +40,7 @@ For configuration examples, file locations, and platform-specific notes, see the
 | `platform` | `object` | `{"chromeUserAgent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<version> Safari/537.36","emulateWindowsChromium":false,"spellCheckerLanguages":[],"disableTimestampOnCopy":false,"disableUrlPreviews":false}` | Platform emulation and OS integration configuration. Replaces the retired chromeUserAgent, emulateWinChromiumPlatform, spellCheckerLanguages and disableTimestampOnCopy options. | `restart` |
 | `app` | `object` | `{"title":"Microsoft Teams","url":"https://teams.cloud.microsoft","partition":"persist:teams-4-linux"}` | Core application identity and the Teams URL it loads. Replaces the retired appTitle, url and partition options. | `restart` |
 | `window` | `object` | `{"frame":true,"titleBar":"system","menubar":"auto","minimized":false,"closeOnCross":false,"minimizeOnClose":false,"alwaysOnTop":true,"class":null}` | Main window geometry, decoration and close behaviour. Replaces the retired frame, menubar, minimized, closeAppOnCross, minimizeOnClose, alwaysOnTop and class options. | `restart` |
-| `tray` | `object` | `{"enabled":true,"icon":"","iconType":"default","useMutationTitleLogic":true}` | Tray icon configuration. Replaces the retired trayIconEnabled, appIcon, appIconType and useMutationTitleLogic options. | `restart` |
+| `tray` | `object` | `{"enabled":true,"icon":"","iconDark":"","iconType":"default","useMutationTitleLogic":true}` | Tray icon configuration. Replaces the retired trayIconEnabled, appIcon, appIconType and useMutationTitleLogic options. | `restart` |
 | `performance` | `object` | `{"disableGpu":false,"electronCLIFlags":[]}` | GPU and Chromium startup flag configuration. Replaces the retired disableGpu and electronCLIFlags options. | `restart` |
 | `development` | `object` | `{"webDebug":false,"watchConfigFile":false}` | Debugging and development aids. Replaces the retired webDebug and watchConfigFile options. | `restart` |
 
@@ -372,6 +372,7 @@ Object options group several related settings. The tables below list each nested
 |-------|------|---------|-------------|
 | `tray.enabled` | `boolean` | `true` | Enable tray icon |
 | `tray.icon` | `string` | `""` | Custom app icon (PNG) for the tray, the window icon on Windows and Linux, and the dock on macOS. Also settable from the App Icon menu, which on Linux can also copy it into the user icon theme (~/.local/share/icons) so the taskbar and launcher follow; those files outlive the package and are not written under Snap or Flatpak |
+| `tray.iconDark` | `string` | `""` | Custom tray icon (PNG) used while the desktop is in dark mode. Setting it makes the tray icon follow the desktop theme; in light mode it shows tray.icon, or the bundled icon. The window and dock icons are not affected |
 | `tray.iconType` | `string` | `"default"` | Type of tray icon to be used |
 | `tray.useMutationTitleLogic` | `boolean` | `true` | Use MutationObserver to update counter from title |
 

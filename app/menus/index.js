@@ -7,6 +7,7 @@ const {
   nativeImage,
   ipcMain,
   shell,
+  nativeTheme,
 } = require("electron");
 const fs = require("node:fs"),
   path = require("node:path");
@@ -321,6 +322,7 @@ class Menus {
         this.configGroup.startupConfig
       );
       this.tray.initialize();
+      this.#followThemeForTrayIcon();
     }
     this.spellCheckProvider = new SpellCheckProvider(this.window);
   }
@@ -391,7 +393,7 @@ class Menus {
       }
       this.configGroup.startupConfig.tray.icon = selectedPath;
       this.configGroup.legacyConfigStore.set("tray.icon", selectedPath);
-      this.tray?.setBaseIconPath(selectedPath);
+      this.tray?.setBaseIconPath(this.#trayIconPath());
       this.#updateWindowIcon(selectedPath);
       if (themeIcon.supported()) {
         this.#askThemeIcon(image);
@@ -460,10 +462,30 @@ class Menus {
     this.configGroup.legacyConfigStore.set("tray.icon", "");
     const iconChooser = new TrayIconChooser(this.configGroup.startupConfig);
     const iconPath = iconChooser.getFile();
-    this.tray?.setBaseIconPath(iconPath);
+    this.tray?.setBaseIconPath(this.#trayIconPath());
     this.#updateWindowIcon(iconPath);
     themeIcon.remove(this.#themeIconOptions());
     this.updateMenu();
+  }
+
+  #trayIconPath() {
+    return new TrayIconChooser(this.configGroup.startupConfig).getTrayFile(
+      nativeTheme.shouldUseDarkColors,
+    );
+  }
+
+  // Keeps the plain tray icon on the desktop theme, and tells the renderer to
+  // redraw the badged one (trayIconRenderer.js).
+  #followThemeForTrayIcon() {
+    if (!this.configGroup.startupConfig.tray.iconDark?.trim()) return;
+    nativeTheme.on("updated", () => {
+      this.tray?.setBaseIconPath(this.#trayIconPath(), { keepBadge: true });
+      // Main to renderer: the badge is drawn on a canvas, which main lacks.
+      this.window.webContents.send(
+        "tray-theme-changed",
+        nativeTheme.shouldUseDarkColors,
+      );
+    });
   }
 
   #updateWindowIcon(iconPath) {

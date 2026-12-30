@@ -131,4 +131,28 @@ describe('trayIconRenderer appIcon config changes', () => {
       delete globalThis.Image;
     }
   });
+
+  it('follows the desktop theme when tray.iconDark is set, keeping the badge', () => {
+    let listener;
+    globalThis.matchMedia = () => ({ matches: false });
+    try {
+      const renderer = require(rendererPath);
+      renderer.init(
+        { tray: { icon: '/light.png', iconDark: '/dark.png' }, notifications: {} },
+        { on: (channel, cb) => { if (channel === 'tray-theme-changed') listener = cb; } },
+      );
+      const counts = [];
+      renderer.render = async (count) => { counts.push(count); return 'data:x'; };
+      renderer.updateActivityCount({ detail: { number: 3 } });
+      createdPaths.length = 0;
+
+      listener(null, true);
+      listener(null, false);
+
+      assert.deepStrictEqual(createdPaths, ['/dark.png', '/light.png']);
+      assert.deepStrictEqual(counts, [3, 3, 3]);
+    } finally {
+      delete globalThis.matchMedia;
+    }
+  });
 });

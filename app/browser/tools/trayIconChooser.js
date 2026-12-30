@@ -29,6 +29,13 @@ class TrayIconChooser {
     );
   }
 
+  // The tray alone follows the desktop theme, and only when tray.iconDark is
+  // set. The window and dock icons keep getFile().
+  getTrayFile(useDarkColors) {
+    const dark = this.config.tray.iconDark?.trim();
+    return dark && useDarkColors ? dark : this.getFile();
+  }
+
   // X11 silently drops _NET_WM_ICON once the image no longer fits in one
   // request (about 240px square on Xwayland), so the window icon is capped.
   static windowImage(iconPath) {

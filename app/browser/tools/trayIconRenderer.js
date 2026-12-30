@@ -18,6 +18,7 @@ class TrayIconRenderer {
   #baseIconDataUrl = null;
   #statusCode = null;
   #currentCount = 0;
+  #useDarkColors = false;
   // Private: anything on `this` is reachable from page script, including via
   // the bind(this) below (GHSA-58j7-22f8-6xqp).
   #ipcRenderer = null;
@@ -25,8 +26,14 @@ class TrayIconRenderer {
   init(config, ipcRenderer) {
     this.#ipcRenderer = ipcRenderer;
     this.config = config;
+    this.#useDarkColors = Boolean(
+      config.tray?.iconDark?.trim() &&
+      globalThis.matchMedia("(prefers-color-scheme: dark)").matches,
+    );
     const iconChooser = new TrayIconChooser(config);
-    this.baseIcon = nativeImage.createFromPath(iconChooser.getFile());
+    this.baseIcon = nativeImage.createFromPath(
+      iconChooser.getTrayFile(this.#useDarkColors),
+    );
     // Defensive cache reset only; re-running init() is not otherwise safe
     // (it would double-register the unread-count listener)
     this.#baseIconDataUrl = null;
@@ -70,19 +77,31 @@ class TrayIconRenderer {
     }
     ipcRenderer.on('config-changed', (_event, changes) => {
       if (changes.tray && Object.hasOwn(changes.tray, 'icon') && changes.tray.icon !== this.config.tray?.icon) {
-        const chooser = new TrayIconChooser({ ...this.config, tray: { ...this.config.tray, icon: changes.tray.icon } });
-        this.baseIcon = nativeImage.createFromPath(chooser.getFile());
-        this.iconSize = this.baseIcon.getSize();
-        this.#baseIconDataUrl = null;
-        this.#lastRequestedCount = undefined;
-        // A new base icon drops the composited dot, so re-render it instead of
-        // waiting for the next unread-count event.
-        if (wantsPresenceStatus(this.config) && this.#statusCode !== null) {
-          this.updateActivityCount({ detail: { number: this.#currentCount } })
-            .catch(() => {});
-        }
+        this.#replaceBaseIcon({ ...this.config.tray, icon: changes.tray.icon });
       }
     });
+    // Main sends the later changes: a hidden window, the usual state for a tray
+    // app, does not get the media query's change event.
+    ipcRenderer.on('tray-theme-changed', (_event, useDarkColors) => {
+      this.#useDarkColors = useDarkColors;
+      this.#replaceBaseIcon(this.config.tray);
+    });
+  }
+
+  #replaceBaseIcon(tray) {
+    const chooser = new TrayIconChooser({ ...this.config, tray });
+    this.baseIcon = nativeImage.createFromPath(
+      chooser.getTrayFile(this.#useDarkColors),
+    );
+    this.iconSize = this.baseIcon.getSize();
+    this.#baseIconDataUrl = null;
+    this.#lastRequestedCount = undefined;
+    // A new base icon drops the composited badge and dot, so re-render them
+    // instead of waiting for the next unread-count event.
+    if (this.#currentCount > 0 || this.#presenceDotActive()) {
+      this.updateActivityCount({ detail: { number: this.#currentCount } })
+        .catch(() => {});
+    }
   }
 
   // Whether the next render has a presence dot to draw. The dot needs the

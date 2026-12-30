@@ -656,7 +656,7 @@ exports.onAppReady = async function onAppReady(configGroup, customBackground, sh
   connectionManager = new ConnectionManager();
 
   if (iconChooser) {
-    menus = new Menus(window, configGroup, iconChooser.getFile(), connectionManager, profilesManagerRef, resolveDeepLinkTarget, getDeepLinkActivator, getDeepLinkTeamsUrl);
+    menus = new Menus(window, configGroup, iconChooser.getTrayFile(nativeTheme.shouldUseDarkColors), connectionManager, profilesManagerRef, resolveDeepLinkTarget, getDeepLinkActivator, getDeepLinkTeamsUrl);
     menus.onSpellCheckerLanguageChanged = onSpellCheckerLanguageChanged;
   }
 
