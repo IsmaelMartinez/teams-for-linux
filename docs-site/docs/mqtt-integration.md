@@ -473,6 +473,8 @@ The microphone topic activates whenever `mqtt.enabled` is true (no separate togg
 
 The camera topic monitors video sender `track.enabled` in the same RTCPeerConnection poll loop used for microphone detection, filtering out screen-sharing tracks via `displaySurface`.
 
+The `incoming-call` topic normally returns to `"false"` when Teams reports that the ringing ended. If Teams never reports that, the app publishes `"false"` on its own when the ringing window connects to a call, reloads, or closes, or 200 seconds after the last ringing notification. If another call arrives before then and Teams gives the two calls different IDs, the topic publishes `"false"` and then `"true"`; otherwise it publishes `"true"` again.
+
 ### Incoming Call Caller
 
 This topic is off by default, since it sends the names and numbers of the people who call you (colleagues on Teams as well as outside callers) to the broker. Turn it on with:
