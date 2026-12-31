@@ -12,9 +12,12 @@
  *   (`auth.webLogin.passwordCommand`), e.g. `pass show teams`, so the app itself
  *   stores no secret,
  * - with `auth.webLogin.autoSubmit`, advances each step (clicks Next after the email,
- *   Sign in after the password, once per sign-in), and
+ *   Sign in after the password, once per sign-in),
  * - with `auth.webLogin.verifyMethod`, clicks the matching option on the "Verify your
- *   identity" MFA method-selection page (e.g. "Text").
+ *   identity" MFA method-selection page (e.g. "Text"), and
+ * - with `auth.webLogin.rememberPassword`, keeps the password the user typed in
+ *   the main process's memory until the user signs out or the app quits, and
+ *   fills it in when the same account is asked for it again.
  *
  * This is distinct from `app/login/` (the native HTTP Basic/NTLM dialog and its
  * `ssoBasicAuthPasswordCommand`); that never touches the web login form.
@@ -110,6 +113,12 @@ const RENDERER_PRELUDE = `
       const btn = document.querySelector(SUBMIT_SEL)
         || (el.form && el.form.querySelector('button, input[type=submit]'));
       return btn && editable(btn) ? btn : null;
+    };
+    // The account a password step is for, as the page shows it.
+    const accountShown = () => {
+      const shownName = document.querySelector('#displayName')?.textContent;
+      const name = shownName || document.querySelector('input[name=loginfmt]')?.value || '';
+      return name.trim().toLowerCase();
     };
 `;
 
@@ -254,7 +263,7 @@ function buildObserverScript(gen, user, verifyMethod, autoSubmit) {
 
 // Resolves 'ready' as soon as Sign in may be clicked (autoSubmit only; the click
 // is buildSignInScript's), else 'filled' or 'no-field' once it stops watching.
-function buildPasswordFillScript(password, autoSubmit) {
+function buildPasswordFillScript(password, autoSubmit, account = null) {
   // JSON.stringify safely encodes the password (quotes, backslashes, unicode,
   // newlines, `</script>`) as a JS string literal for embedding.
   //
@@ -268,6 +277,8 @@ function buildPasswordFillScript(password, autoSubmit) {
     ${RENDERER_PRELUDE}
     const PWD = ${JSON.stringify(password)};
     const AUTO = ${JSON.stringify(!!autoSubmit)};
+    // Set for a remembered password only, which belongs to this one account.
+    const ACCOUNT = ${JSON.stringify(account)};
     const NS = (window.__ssoPrefill = window.__ssoPrefill || {});
     let filled = false;
     let ready = false;
@@ -276,6 +287,7 @@ function buildPasswordFillScript(password, autoSubmit) {
     const done = () => { obs.disconnect(); clearInterval(iv); clearTimeout(t); resolve(!filled ? 'no-field' : (ready ? 'ready' : 'filled')); };
     const tick = () => {
       if (NS.submitted) return done(); // from here on the field is the user's
+      if (ACCOUNT !== null && (NS.passwordTyped || NS.forgotten || accountShown() !== ACCOUNT)) return done();
       ticks += 1;
       const el = findPwd();
       if (!el) { if (filled) return done(); return; } // field gone after submit -> done
@@ -305,6 +317,8 @@ function buildSignInScript() {
     ${RENDERER_PRELUDE}
     const el = findPwd();
     if (!window.__ssoPrefill?.ready || !el || !el.value) return false;
+    // The user may have started typing since the fill reported ready.
+    if (window.__ssoPrefill.passwordTyped || window.__ssoPrefill.forgotten) return false;
     const btn = findSignIn(el);
     if (!btn) return false;
     window.__ssoPrefill.submitted = true;
@@ -313,10 +327,80 @@ function buildSignInScript() {
   })()`;
 }
 
+// Stops any remembered-password fill or submit in this document, and empties
+// the field unless the user typed into it.
+function buildForgetScript() {
+  return `(() => {
+    ${RENDERER_PRELUDE}
+    const NS = (window.__ssoPrefill = window.__ssoPrefill || {});
+    NS.forgotten = true;
+    NS.ready = false;
+    const el = findPwd();
+    if (el && el.value && !NS.passwordTyped) setValue(el, '');
+  })()`;
+}
+
+// Resolves { account } once this document shows a password field, however long
+// that takes. Resolves null if the document is already being watched: the same
+// one is reported by several navigation events.
+function buildPasswordStepScript() {
+  return `(() => new Promise((resolve) => {
+    ${RENDERER_PRELUDE}
+    const NS = (window.__ssoPrefill = window.__ssoPrefill || {});
+    if (NS.watchesPassword) return resolve(null);
+    NS.watchesPassword = true;
+    // Real typing only: ours is untrusted.
+    document.addEventListener('input', (e) => {
+      if (e.isTrusted && e.target.type === 'password') NS.passwordTyped = true;
+    }, true);
+    let iv = null;
+    const step = () => {
+      if (!findPwd()) return;
+      obs.disconnect();
+      clearInterval(iv);
+      resolve({ account: accountShown() });
+    };
+    const obs = new MutationObserver(step);
+    // Not documentElement: this can run before the page has one.
+    obs.observe(document, { childList: true, subtree: true, attributes: true });
+    iv = setInterval(step, 500);
+    step();
+  }))()`;
+}
+
+// Resolves { password, account } the next time the password is submitted.
+function buildSubmitWatchScript() {
+  return `(() => new Promise((resolve) => {
+    ${RENDERER_PRELUDE}
+    const types = ['keydown', 'click', 'submit'];
+    const onEvent = (e) => {
+      if (e.type === 'keydown' && (e.key !== 'Enter' || e.target.type !== 'password')) return;
+      if (e.type === 'click' && !e.target.closest?.(SUBMIT_SEL)) return;
+      const el = findPwd();
+      if (!el || !el.value) return;
+      for (const type of types) document.removeEventListener(type, onEvent, true);
+      resolve({ password: el.value, account: accountShown() });
+    };
+    for (const type of types) document.addEventListener(type, onEvent, true);
+  }))()`;
+}
+
+// A sign-out page, for forgetting a remembered password. Wider than the check
+// in signOutReload.js, which decides a reload: here a false match only costs
+// typing the password again.
+const SIGN_OUT_PATH = /\/(logout(session)?(\.srf)?|oidc_logout\.srf|signout)\/?$/i;
+
+function isSignOutUrl(url, extraHosts) {
+  if (!isLoginUrl(url, extraHosts)) return false;
+  const { pathname, searchParams } = new URL(url);
+  // ADFS and other WS-Federation providers say it in the query.
+  return SIGN_OUT_PATH.test(pathname) || !!searchParams.get("wa")?.startsWith("wsignout");
+}
+
 /**
  * Attach the pre-fill behaviour to the main window. No-op unless at least one
  * of `auth.webLogin.user` / `auth.webLogin.passwordCommand` /
- * `auth.webLogin.verifyMethod` is set.
+ * `auth.webLogin.verifyMethod` / `auth.webLogin.rememberPassword` is set.
  * @param {Electron.BrowserWindow} window
  * @param {object} config startup config
  */
@@ -325,7 +409,9 @@ function attach(window, config) {
   const user = (webLogin.user || "").trim();
   const command = (webLogin.passwordCommand || "").trim();
   const verifyMethod = (webLogin.verifyMethod || "").trim();
-  if (!user && !command && !verifyMethod) return;
+  // A password command already answers every password step.
+  const remember = webLogin.rememberPassword === true && !command;
+  if (!user && !command && !verifyMethod && !remember) return;
 
   const extraHosts = Array.isArray(webLogin.extraHosts)
     ? webLogin.extraHosts
@@ -341,6 +427,11 @@ function attach(window, config) {
   // through two.
   const submittedOrigins = new Set();
   let onTeamsSince = null;
+
+  // rememberPassword: login origin -> { account, password }. Both live only in
+  // this closure. A submitted password is unproven until Teams loads.
+  const unproven = new Map();
+  const remembered = new Map();
 
   const originOf = (url) => {
     try {
@@ -457,11 +548,101 @@ function attach(window, config) {
     console.info("[SSO_PREFILL] Credential filled", { submitted: clicked });
   }
 
+  async function handleRememberedPassword(frame) {
+    try {
+      const origin = originOf(frame.url);
+      const page = await frame.executeJavaScript(buildPasswordStepScript(), true);
+      if (!page || !isLoginUrl(frame.url, extraHosts) || originOf(frame.url) !== origin) return;
+
+      // A new page asking again before Teams loaded has rejected the password.
+      if (unproven.delete(origin)) {
+        remembered.delete(origin);
+        console.info("[SSO_PREFILL] The password was not accepted, so it is not remembered");
+      }
+      void watchSubmits(frame, origin);
+
+      const entry = remembered.get(origin);
+      if (!entry) return;
+      if (entry.account !== page.account) {
+        console.info("[SSO_PREFILL] The remembered password is for another account, leaving the page to the user");
+        return;
+      }
+      const auto = autoSubmit && !submittedOrigins.has(origin);
+      const fill = await frame.executeJavaScript(
+        buildPasswordFillScript(entry.password, auto, entry.account),
+        true,
+      );
+      if (fill === "ready") {
+        // Another window may have signed out while the fill was running.
+        if (remembered.get(origin) === entry) await submitOnce(frame, origin);
+      } else {
+        console.info("[SSO_PREFILL] Remembered password filled", { result: fill });
+      }
+    } catch (error) {
+      // The frame is gone, or is a hidden sign-in frame. No message: it could
+      // quote the script, and with it the password.
+      console.debug("[SSO_PREFILL] Remembered password not used", { code: error?.code });
+    }
+  }
+
+  // Ends with the document: its frame then drops or rejects the script.
+  async function watchSubmits(frame, origin) {
+    try {
+      // Stays the same when the frame navigates.
+      const { frameTreeNodeId } = frame;
+      for (;;) {
+        const typed = await frame.executeJavaScript(buildSubmitWatchScript(), true);
+        if (!typed?.password) return;
+        if (typed.account) {
+          unproven.set(origin, { account: typed.account, password: typed.password, frameTreeNodeId });
+        } else {
+          console.info("[SSO_PREFILL] The page shows no account, so the password is not remembered");
+        }
+      }
+    } catch {
+      // The document is gone.
+    }
+  }
+
+  // With a frame id, only what was typed in that frame is proven.
+  const keepProvenPasswords = (frameTreeNodeId) => {
+    let kept = false;
+    for (const [origin, entry] of unproven) {
+      if (frameTreeNodeId !== undefined && entry.frameTreeNodeId !== frameTreeNodeId) continue;
+      remembered.set(origin, entry);
+      unproven.delete(origin);
+      kept = true;
+    }
+    if (kept) console.info("[SSO_PREFILL] Password remembered until sign-out or quit");
+  };
+
+  // Signing out is expected to take the password with it.
+  const forgetPasswords = () => {
+    if (remembered.size === 0 && unproven.size === 0) return;
+    remembered.clear();
+    unproven.clear();
+    for (const frame of loginFrames()) {
+      try {
+        void frame.executeJavaScript(buildForgetScript(), true).catch(() => {});
+      } catch {
+        // The frame is already gone.
+      }
+    }
+    console.info("[SSO_PREFILL] Signed out, the password is forgotten");
+  };
+
+  // A sign-in can also finish inside an iframe, with the window staying on Teams.
+  const keepProvenFromFrame = (processId, routingId) => {
+    const frame = allFrames().find((f) => f.processId === processId && f.routingId === routingId);
+    if (frame) keepProvenPasswords(frame.frameTreeNodeId);
+  };
+
   // A stay on Teams means the last sign-in worked, so the next one may submit
   // again. A short stop there does not: Teams also loads first when signed out.
   // Judged on leaving Teams, as the sign-in can start on a page not known here.
   const trackSignIn = (url) => {
     if (isTeamsUrl(url)) {
+      keepProvenPasswords();
       onTeamsSince ??= Date.now();
     } else {
       if (onTeamsSince !== null && Date.now() - onTeamsSince >= NEW_SIGN_IN_AFTER_MS) {
@@ -490,21 +671,48 @@ function attach(window, config) {
       }
       return;
     }
-    for (const frame of frames) void handleFrame(frame, gen);
+    for (const frame of frames) {
+      void handleFrame(frame, gen);
+      if (remember) void handleRememberedPassword(frame);
+    }
   };
 
   wc.on("dom-ready", onNav);
   wc.on("did-navigate", (_e, url) => {
+    // Removing the first multi-account profile is a sign-out too, and blanks
+    // this window instead.
+    if (url === "about:blank" || isSignOutUrl(url, extraHosts)) forgetPasswords();
     trackSignIn(url);
     onNav();
   });
-  // Subframe navigations don't fire did-navigate; catch login iframes too.
-  wc.on("did-frame-navigate", (_e, url) => {
-    if (isLoginUrl(url, extraHosts)) onNav();
+  // Subframe navigations don't fire did-navigate; catch login and sign-out iframes too.
+  wc.on("did-frame-navigate", (_e, url, _code, _status, isMainFrame, processId, routingId) => {
+    if (isSignOutUrl(url, extraHosts)) forgetPasswords();
+    else if (isLoginUrl(url, extraHosts)) onNav();
+    else if (!isMainFrame && isTeamsUrl(url)) keepProvenFromFrame(processId, routingId);
   });
+  // The second window, in-app tabs and pop-outs share the session, so a
+  // sign-out in any of them signs this window out too. Blank pages are normal
+  // there.
+  if (remember) {
+    const { app } = require("electron");
+    // Read once: the window's contents cannot be read after it is destroyed.
+    const { session } = wc;
+    const watchPage = (_event, contents) => {
+      if (contents.session !== session) return;
+      const onPageNav = (_e, url) => {
+        if (isSignOutUrl(url, extraHosts)) forgetPasswords();
+      };
+      contents.on("did-navigate", onPageNav);
+      contents.on("did-frame-navigate", onPageNav);
+    };
+    app.on("web-contents-created", watchPage);
+    wc.once("destroyed", () => app.removeListener("web-contents-created", watchPage));
+  }
   console.info("[SSO_PREFILL] Enabled", {
     emailPrefill: !!user,
     pwPrefill: !!command,
+    remember,
     verifyMethod: verifyMethod || null,
     autoSubmit,
     extraHosts: extraHosts.length,
