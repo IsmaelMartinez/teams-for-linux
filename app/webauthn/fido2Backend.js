@@ -189,23 +189,36 @@ async function isAvailable() {
 }
 
 /**
+ * Parse `fido2-token -L` output. Each line reads
+ * "/dev/hidraw11: vendor=0x1050, product=0x0407 (Yubico YubiKey OTP+FIDO+CCID)":
+ * the path, then the maker and product the device reports, either of which can
+ * be empty.
+ *
+ * @param {string} stdout - fido2-token -L output
+ * @returns {Array<{path: string, label: string}>}
+ */
+function parseDeviceList(stdout) {
+  const devices = [];
+  for (const line of stdout.split("\n")) {
+    // The path has a trailing colon that must be stripped (validated by rlavriv).
+    const match = /^(\/dev\/\S+?):/.exec(line);
+    if (!match) continue;
+    const open = line.indexOf("(");
+    const label = open === -1 ? "" : line.slice(open + 1, line.lastIndexOf(")")).trim();
+    devices.push({ path: match[1], label: label || "Security key" });
+  }
+  return devices;
+}
+
+/**
  * Discover connected FIDO2 USB devices.
- * @returns {Promise<string[]>} Array of device paths
+ * @returns {Promise<Array<{path: string, label: string}>>} label is for showing
+ *   to the user only and must not be logged
  */
 async function discoverDevices() {
   try {
     const { stdout } = await execFileAsync("fido2-token", ["-L"]);
-    // fido2-token -L output: "/dev/hidraw11: vendor=0x1050, product=0x0407 (...)"
-    // The device path has a trailing colon that must be stripped (validated by rlavriv).
-    return stdout
-      .trim()
-      .split("\n")
-      .filter((line) => line.length > 0)
-      .map((line) => {
-        const match = line.match(/^(\/dev\/\S+?):/);
-        return match ? match[1] : null;
-      })
-      .filter(Boolean);
+    return parseDeviceList(stdout);
   } catch (err) {
     log.error("[WEBAUTHN] Failed to discover FIDO2 devices", { errClass: log.classifyError(err) });
     return [];
@@ -217,12 +230,11 @@ async function discoverDevices() {
  * With `preferred` (the device whose ClientPin setting the caller checked),
  * that device is used, and the request fails if it is no longer connected.
  * Without it, the first connected device is used.
- * v1 limitation: only the first device is used. Multi-device selection is a future enhancement.
  * @param {string} [preferred] - Device path to use
  * @returns {Promise<string>} Device path
  */
 async function resolveDevice(preferred) {
-  const devices = await discoverDevices();
+  const devices = (await discoverDevices()).map((device) => device.path);
   if (devices.length === 0) {
     throw new Error(NO_DEVICE_MESSAGE);
   }
@@ -823,3 +835,4 @@ module.exports._parseAssertionOutput = parseAssertionOutput;
 module.exports._buildAssertArgs = buildAssertArgs;
 module.exports._deviceInfoHasClientPin = deviceInfoHasClientPin;
 module.exports._cableBridgeListed = cableBridgeListed;
+module.exports._parseDeviceList = parseDeviceList;

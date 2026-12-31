@@ -141,6 +141,7 @@ const allowedChannels = new Set([
   'webauthn:create',
   'webauthn:get',
   'webauthn:touch-cancel',
+  'webauthn:key-chosen',
 
   // Shared secure-prompt dialog (WebAuthn and client-certificate PINs)
   'secure-prompt:submit',
@@ -270,7 +271,7 @@ function validateIpcChannel(channel, payload = null) {
 // with the preload on every start and is trusted for device permissions, and
 // the Graph channels send messages as the user (GHSA-58j7-22f8-6xqp). The last
 // group is sent only by the app's own dialogs, prompts and toasts (security-key
-// PIN and touch prompts, the secure prompt, the HTTP login form, the
+// PIN and touch prompts and key picker, the secure prompt, the HTTP login form, the
 // join-meeting dialog, Quick Chat, the incoming-call and notification toasts,
 // the screen-share preview window and the profile switcher pill); neither a
 // Teams page nor the Teams preload sends any of them.
@@ -301,6 +302,7 @@ const appPageOnlyChannels = new Set([
   'graph-api-search-people',
   'graph-api-send-chat-message',
   'webauthn:touch-cancel',
+  'webauthn:key-chosen',
   'secure-prompt:submit',
   'secure-prompt:cancel',
   'submitForm',

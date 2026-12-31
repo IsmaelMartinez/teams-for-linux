@@ -857,6 +857,7 @@ module.exports = {
             extraHosts: [],
             autoSubmit: false,
             verifyMethod: "",
+            rememberPassword: false,
           },
           keepMsalCacheEncryptionCookie: {
             enabled: true,
@@ -968,6 +969,11 @@ module.exports = {
             type: "string",
             describe:
               "On the 'Verify your identity' (MFA) page, click the option whose label starts with this text, e.g. 'Text' for SMS. Empty disables it. Best-effort text match against the Microsoft method list.",
+          },
+          "webLogin.rememberPassword": {
+            type: "boolean",
+            describe:
+              "Keep the password you type on the web sign-in page in memory until you sign out or the app quits, and fill it in when the same account is asked for it again. Anyone at your unlocked desktop can use the filled-in page. The app never writes it to disk. Not used when webLogin.passwordCommand is set. Off by default.",
           },
           "keepMsalCacheEncryptionCookie.enabled": {
             type: "boolean",
