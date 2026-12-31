@@ -10,19 +10,6 @@ const { base64urlEncode, base64urlDecode, generateClientDataJSON, sanitizeForFid
 
 // ─── Test helpers hoisted to module scope (replicas of fido2Backend.js logic) ──
 
-/** Replicates discoverDevices()'s regex-based parsing. */
-function parseDevicePaths(stdout) {
-	return stdout
-		.trim()
-		.split('\n')
-		.filter((line) => line.length > 0)
-		.map((line) => {
-			const match = line.match(/^(\/dev\/\S+?):/);
-			return match ? match[1] : null;
-		})
-		.filter(Boolean);
-}
-
 // The real implementations, not replicas: a replica edited in lockstep with
 // the code it copies cannot catch the code being wrong.
 const {
@@ -30,6 +17,7 @@ const {
 	_buildAssertArgs: buildAssertArgs,
 	_deviceInfoHasClientPin: deviceInfoHasClientPin,
 	_cableBridgeListed: cableBridgeListed,
+	_parseDeviceList: parseDeviceList,
 } = require('../../app/webauthn/fido2Backend');
 
 /** Replicates the createCredential() stdout parsing logic. */
@@ -207,11 +195,11 @@ describe('WebAuthn helpers - sanitizeForFido2', () => {
 
 // ─── fido2Backend.js - device parsing ───────────────────────────────────────
 
-describe('WebAuthn fido2Backend - device path parsing', () => {
+describe('WebAuthn fido2Backend - device list parsing', () => {
 	it('parses single YubiKey device (rlavriv output)', () => {
 		const output = '/dev/hidraw5: vendor=0x1050, product=0x0407 (Yubico YubiKey OTP+FIDO+CCID)\n';
-		const devices = parseDevicePaths(output);
-		assert.deepStrictEqual(devices, ['/dev/hidraw5']);
+		const devices = parseDeviceList(output);
+		assert.deepStrictEqual(devices, [{ path: '/dev/hidraw5', label: 'Yubico YubiKey OTP+FIDO+CCID' }]);
 	});
 
 	it('parses multiple devices', () => {
@@ -219,21 +207,33 @@ describe('WebAuthn fido2Backend - device path parsing', () => {
 			'/dev/hidraw5: vendor=0x1050, product=0x0407 (Yubico YubiKey)',
 			'/dev/hidraw11: vendor=0x1050, product=0x0120 (Yubico Security Key)',
 		].join('\n');
-		const devices = parseDevicePaths(output);
-		assert.deepStrictEqual(devices, ['/dev/hidraw5', '/dev/hidraw11']);
+		const devices = parseDeviceList(output);
+		assert.deepStrictEqual(devices, [
+			{ path: '/dev/hidraw5', label: 'Yubico YubiKey' },
+			{ path: '/dev/hidraw11', label: 'Yubico Security Key' },
+		]);
+	});
+
+	it('keeps brackets that are part of the product name', () => {
+		const [device] = parseDeviceList('/dev/hidraw3: vendor=0x1234, product=0x0001 (Acme Key (USB-C))\n');
+		assert.strictEqual(device.label, 'Acme Key (USB-C)');
+	});
+
+	it('names a key that reports no maker or product', () => {
+		const [device] = parseDeviceList('/dev/hidraw3: vendor=0x1234, product=0x0001 ( )\n');
+		assert.strictEqual(device.label, 'Security key');
 	});
 
 	it('handles empty output', () => {
-		assert.deepStrictEqual(parseDevicePaths(''), []);
-		assert.deepStrictEqual(parseDevicePaths('\n'), []);
+		assert.deepStrictEqual(parseDeviceList(''), []);
+		assert.deepStrictEqual(parseDeviceList('\n'), []);
 	});
 
 	it('strips trailing colon from device path', () => {
 		// Bug 2 from community validation: trailing colon must be removed
 		const output = '/dev/hidraw0: vendor=0x1050\n';
-		const devices = parseDevicePaths(output);
-		assert.strictEqual(devices[0], '/dev/hidraw0');
-		assert.ok(!devices[0].endsWith(':'));
+		const devices = parseDeviceList(output);
+		assert.deepStrictEqual(devices, [{ path: '/dev/hidraw0', label: 'Security key' }]);
 	});
 });
 
@@ -1453,6 +1453,7 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 	const ORIGIN = 'https://login.microsoftonline.com';
 	const CANCELLED = 'Operation cancelled by user';
 	const NO_DEVICE = 'No FIDO2 hardware device found';
+	const KEY = { path: '/dev/hidraw0', label: 'Acme Key' };
 	const handlers = new Map();
 	const prompts = [];
 	let devices = [];
@@ -1480,7 +1481,7 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 				if (cancelDuringDiscovery && prompts.length > 0) {
 					cancelDuringDiscovery = false;
 					prompts.at(-1).cancel();
-					return ['/dev/hidraw0'];
+					return [KEY];
 				}
 				return devices;
 			},
@@ -1516,7 +1517,7 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 	});
 
 	it('shows no insert prompt when a key is already plugged in', async () => {
-		devices = ['/dev/hidraw0'];
+		devices = [KEY];
 		prompts.length = 0;
 
 		const result = await invokeGet();
@@ -1526,7 +1527,7 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 	});
 
 	it('does not open a fallback when the user cancels PIN entry', async () => {
-		devices = ['/dev/hidraw0'];
+		devices = [KEY];
 		modalPinCalls = 0;
 		standalonePinError = new Error('PIN entry cancelled');
 		try {
@@ -1540,7 +1541,7 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 	});
 
 	it('opens the fallback if the standalone PIN prompt fails to load', async () => {
-		devices = ['/dev/hidraw0'];
+		devices = [KEY];
 		modalPinCalls = 0;
 		standalonePinError = new Error('secure prompt failed to load');
 		try {
@@ -1562,7 +1563,7 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 		assert.deepStrictEqual(prompts.map((p) => p.view), ['insert']);
 		assert.strictEqual(pinCalls, 0, 'the PIN must not be asked for before a key is there');
 
-		devices = ['/dev/hidraw0'];
+		devices = [KEY];
 		const result = await pending;
 
 		assert.strictEqual(result.success, true);
@@ -1623,6 +1624,133 @@ describe('WebAuthn missing key - wait for one before the PIN', () => {
 	});
 });
 
+// ─── Several keys plugged in: the user chooses (issue #3430) ──────────────────
+
+describe('WebAuthn IPC handler - several security keys', () => {
+	const ORIGIN = 'https://login.microsoftonline.com';
+	const CANCELLED = 'Operation cancelled by user';
+	const NO_DEVICE = 'No FIDO2 hardware device found';
+	const FIRST = { path: '/dev/hidraw3', label: 'Acme Key' };
+	const SECOND = { path: '/dev/hidraw7', label: 'Other Key' };
+	const handlers = new Map();
+	const pickers = [];
+	const pinChecks = [];
+	const backendCalls = [];
+	let connected = [];
+	let pinCalls = 0;
+	let choose;
+
+	const record = async (options) => { backendCalls.push(options); return {}; };
+	const webauthnMain = loadWebauthnWith({
+		[require.resolve('electron')]: {
+			BrowserWindow: { fromWebContents: () => null },
+			ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+			webFrameMain: { fromId: () => null },
+		},
+		[require.resolve('../../app/webauthn/fido2Backend')]: {
+			CANCELLED_MESSAGE: CANCELLED,
+			NO_DEVICE_MESSAGE: NO_DEVICE,
+			isAvailable: async () => true,
+			discoverDevices: async () => connected,
+			deviceHasClientPin: async (device) => { pinChecks.push(device); return true; },
+			createCredential: record,
+			getAssertion: record,
+		},
+		[require.resolve('../../app/webauthn/keyPicker')]: {
+			chooseKey: async (devices, timeoutMs) => { pickers.push({ devices, timeoutMs }); return choose(devices); },
+		},
+		[require.resolve('../../app/webauthn/touchPrompt')]: {
+			showTouchPrompt: () => ({ dismiss: () => {} }),
+		},
+		[require.resolve('../../app/webauthn/pinDialog')]: {
+			requestPinPreCollect: async () => { pinCalls++; return '1234'; },
+			requestPinModal: async () => '1234',
+		},
+	});
+
+	const invoke = (channel) => handlers.get(channel)(
+		{ senderFrame: { origin: ORIGIN }, sender: { getURL: () => ORIGIN } },
+		{
+			challenge: 'Y2hhbGxlbmdl',
+			rpId: 'example.com',
+			userVerification: 'required',
+			authenticatorSelection: { userVerification: 'required' },
+			allowCredentials: [{ id: 'Y3JlZA', type: 'public-key' }],
+		},
+	);
+
+	before(async () => {
+		await webauthnMain.initialize(null, { auth: { webauthn: { enabled: true } } });
+	});
+
+	beforeEach(() => {
+		connected = [FIRST, SECOND];
+		choose = () => SECOND;
+		pickers.length = 0;
+		pinChecks.length = 0;
+		backendCalls.length = 0;
+		pinCalls = 0;
+	});
+
+	it('does not ask when only one key is plugged in', async () => {
+		connected = [FIRST];
+
+		const result = await invoke('webauthn:get');
+
+		assert.strictEqual(result.success, true);
+		assert.strictEqual(pickers.length, 0);
+		assert.strictEqual(backendCalls[0].device, FIRST.path);
+	});
+
+	for (const channel of ['webauthn:get', 'webauthn:create']) {
+		it(`runs ${channel} on the chosen key, from the PIN check onwards`, async () => {
+			const result = await invoke(channel);
+
+			assert.strictEqual(result.success, true);
+			assert.deepStrictEqual(pickers[0].devices, [FIRST, SECOND]);
+			assert.deepStrictEqual(pinChecks, [SECOND.path]);
+			assert.strictEqual(backendCalls[0].device, SECOND.path);
+		});
+	}
+
+	it('gives the picker no longer than the login page can wait', async () => {
+		await invoke('webauthn:get');
+
+		assert.ok(pickers[0].timeoutMs >= 20_000 && pickers[0].timeoutMs <= 60_000);
+	});
+
+	it('reports a cancelled choice as a cancel and asks for no PIN', async () => {
+		choose = () => null;
+
+		const result = await invoke('webauthn:get');
+
+		assert.strictEqual(result.success, false);
+		assert.strictEqual(result.error, CANCELLED);
+		assert.strictEqual(pinCalls, 0);
+		assert.strictEqual(backendCalls.length, 0);
+	});
+
+	it('stops before the PIN when the chosen key was unplugged meanwhile', async () => {
+		choose = () => { connected = [FIRST]; return SECOND; };
+
+		const result = await invoke('webauthn:get');
+
+		assert.strictEqual(result.success, false);
+		assert.strictEqual(result.error, NO_DEVICE);
+		assert.strictEqual(pinCalls, 0);
+		assert.strictEqual(backendCalls.length, 0);
+	});
+
+	it('does not accept another key that took over the chosen path', async () => {
+		choose = () => { connected = [{ ...FIRST, path: SECOND.path }]; return SECOND; };
+
+		const result = await invoke('webauthn:get');
+
+		assert.strictEqual(result.error, NO_DEVICE);
+		assert.strictEqual(backendCalls.length, 0);
+	});
+});
+
 // ─── PIN-less UV tokens skip the PIN dialog (issue #3352) ─────────────────────
 
 // A token such as cable-uhid-bridge advertises uv without CTAP ClientPin. The
@@ -1650,7 +1778,7 @@ describe('WebAuthn IPC handler - UV-only token (no ClientPin)', () => {
 			CANCELLED_MESSAGE: 'Operation cancelled by user',
 			NO_DEVICE_MESSAGE: 'No FIDO2 hardware device found',
 			isAvailable: async () => true,
-			discoverDevices: async () => ['/dev/hidraw7'],
+			discoverDevices: async () => [{ path: '/dev/hidraw7', label: 'Acme Key' }],
 			deviceHasClientPin: async (device) => { pinChecks.push(device); return hasClientPin; },
 			isCableBridgeDevice: async (device) => { bridgeChecks.push(device); return isBridge; },
 			getAssertion: async (options) => { backendCalls.push(options); return {}; },
@@ -1795,7 +1923,7 @@ function loadWebauthnWithRecordingBackend(handlers, backendCalls) {
 		[require.resolve('../../app/webauthn/fido2Backend')]: {
 			CANCELLED_MESSAGE: 'Operation cancelled by user',
 			isAvailable: async () => true,
-			discoverDevices: async () => ['/dev/hidraw0'],
+			discoverDevices: async () => [{ path: '/dev/hidraw0', label: 'Acme Key' }],
 			deviceHasClientPin: async () => true,
 			createCredential: async (options) => { backendCalls.push(options); return credentialResponse; },
 			getAssertion: async (options) => { backendCalls.push(options); return credentialResponse; },

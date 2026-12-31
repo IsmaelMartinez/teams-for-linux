@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Choose a security key</title>
+    <style>
+      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 16px; background: #f5f5f5; }
+      h3 { margin: 0 0 8px; font-size: 14px; color: #333; }
+      p { font-size: 12px; color: #666; margin: 0 0 12px; }
+      button { padding: 6px 16px; font-size: 13px; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; background: #fff; color: #333; }
+      #keys button { display: block; width: 100%; height: 48px; margin-bottom: 8px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      small { display: block; font-size: 11px; color: #666; }
+      .buttons { margin-top: 12px; display: flex; justify-content: flex-end; }
+    </style>
+  </head>
+  <body>
+    <h3>Choose a security key</h3>
+    <p>Pick the one registered for this account.</p>
+    <div id="keys"></div>
+    <div class="buttons">
+      <button type="button" id="cancel-btn">Cancel</button>
+    </div>
+    <script>
+      // Called by keyPicker.js once the page is ready. The names come from the
+      // USB devices themselves, so they are only ever set as text.
+      function showKeys(devices) {
+        const list = document.getElementById("keys");
+        devices.forEach((device, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = device.label;
+          // Two keys of the same model share a name; the path tells them apart.
+          const devicePath = document.createElement("small");
+          devicePath.textContent = device.path;
+          button.append(devicePath);
+          button.addEventListener("click", () => globalThis.api.chooseKey(index));
+          list.append(button);
+        });
+        list.querySelector("button").focus();
+      }
+      document.getElementById("cancel-btn").addEventListener("click", () => {
+        globalThis.api.cancel();
+      });
+    </script>
+  </body>
+</html>
