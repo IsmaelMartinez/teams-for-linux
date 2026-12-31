@@ -15,6 +15,25 @@
 // `build.protocols.schemes` in package.json.
 const PROTOCOL_SCHEMES = ["msteams", "web+msteams"];
 
+/**
+ * Registers the app for its protocol schemes, unless
+ * `urlHandling.registerProtocols` is off. Electron has no call to register
+ * without also becoming the default handler, so the option covers both.
+ * Turning it off does not remove an existing registration.
+ *
+ * @param {Electron.App} app - Electron app, passed in to keep this module free of Electron imports
+ * @param {{urlHandling: {registerProtocols: boolean}}} config
+ * @param {string} execPath - Executable to register
+ */
+function registerProtocolClients(app, config, execPath) {
+  if (!config.urlHandling.registerProtocols) return;
+  for (const scheme of PROTOCOL_SCHEMES) {
+    if (!app.isDefaultProtocolClient(scheme, execPath)) {
+      app.setAsDefaultProtocolClient(scheme, execPath);
+    }
+  }
+}
+
 const WEB_PREFIX = /^web\+(?=msteams:)/i;
 
 /**
@@ -64,4 +83,4 @@ function resolveLaunchUrl(args, config) {
   return null;
 }
 
-module.exports = { PROTOCOL_SCHEMES, stripWebPrefix, resolveLaunchUrl };
+module.exports = { PROTOCOL_SCHEMES, registerProtocolClients, stripWebPrefix, resolveLaunchUrl };

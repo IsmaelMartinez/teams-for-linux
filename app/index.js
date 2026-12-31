@@ -43,7 +43,7 @@ const { selectRequestedProfile } = require("./profilesManager/profileIdArg");
 const ProfileViewManager = require("./mainAppWindow/profileViewManager");
 const { PIP_FRAME_NAME } = require("./mainAppWindow/documentPictureInPicture");
 const { MEETING_POPOUT_FRAME_PREFIX } = require("./mainAppWindow/meetingPopout");
-const { PROTOCOL_SCHEMES } = require("./mainAppWindow/protocolLink");
+const { registerProtocolClients } = require("./mainAppWindow/protocolLink");
 const TeamsControlService = require("./control/teamsControlService");
 const TeamsStateService = require("./control/teamsStateService");
 const IdleMonitor = require("./idle/monitor");
@@ -265,11 +265,7 @@ if (isMac) {
   void requestMediaAccess();
 }
 
-for (const protocolClient of PROTOCOL_SCHEMES) {
-  if (!app.isDefaultProtocolClient(protocolClient, process.execPath)) {
-    app.setAsDefaultProtocolClient(protocolClient, process.execPath);
-  }
-}
+registerProtocolClients(app, config, process.execPath);
 
 if (gotTheLock) {
   app.on("second-instance", mainAppWindow.onAppSecondInstance);

@@ -207,10 +207,11 @@ Each profile can have its own `config.json` file in its respective user data dir
 [Desktop Entry]
 Name=Teams for Linux (Work)
 Comment=Microsoft Teams for Linux - Work Profile
-Exec=/path/to/teams-for-linux --window.class=teams-work --user-data-dir=%h/.config/teams-profile-work --tray.icon=%h/.local/share/icons/teams-work.png
+Exec=/path/to/teams-for-linux --window.class=teams-work --user-data-dir=/home/user/.config/teams-profile-work --tray.icon=/home/user/.local/share/icons/teams-work.png %U
 Icon=teams-work
 Terminal=false
 Type=Application
+MimeType=x-scheme-handler/msteams;x-scheme-handler/web+msteams;
 Categories=Network;InstantMessaging;
 StartupWMClass=teams-work
 ```
@@ -220,12 +221,49 @@ StartupWMClass=teams-work
 [Desktop Entry]
 Name=Teams for Linux (Personal)
 Comment=Microsoft Teams for Linux - Personal Profile
-Exec=/path/to/teams-for-linux --window.class=teams-personal --user-data-dir=%h/.config/teams-profile-personal --tray.icon=%h/.local/share/icons/teams-personal.png
+Exec=/path/to/teams-for-linux --window.class=teams-personal --user-data-dir=/home/user/.config/teams-profile-personal --tray.icon=/home/user/.local/share/icons/teams-personal.png %U
 Icon=teams-personal
 Terminal=false
 Type=Application
+MimeType=x-scheme-handler/msteams;x-scheme-handler/web+msteams;
 Categories=Network;InstantMessaging;
 StartupWMClass=teams-personal
+```
+
+### Choosing Which Instance Opens Teams Links
+
+At startup, each instance registers itself for `msteams:` and `web+msteams:` links, the ones a browser uses to open a meeting in the app. Registering also makes it the default handler, so by default the links go to the instance started last.
+
+To send them to one instance, set `urlHandling.registerProtocols` to `false` in the `config.json` of every other instance:
+
+```json
+{
+  "urlHandling": {
+    "registerProtocols": false
+  }
+}
+```
+
+Or add `--urlHandling.registerProtocols=false` to their command lines. Those instances then no longer register themselves, and still open any link they are given.
+
+Turning the option off does not undo an earlier registration. Restart the other instances with it off, then restart the one that should open the links, so that it becomes the default again.
+
+On Linux, an instance registers the desktop entry named after its `--window.class`: `teams-work.desktop` for `--window.class=teams-work`. Without a custom class, it registers the packaged entry, which opens the default profile. For an instance's own entry to receive links:
+
+- Save it under that name in `~/.local/share/applications/`.
+- Keep `%U` at the end of `Exec=`. It passes the link to the app.
+- Keep the `MimeType=` line. It lists the instance as an available handler even when the app does not register itself. After adding it, run `update-desktop-database ~/.local/share/applications`.
+
+You can also turn the option off in every instance and choose the default yourself:
+
+```bash
+xdg-mime default teams-work.desktop x-scheme-handler/msteams x-scheme-handler/web+msteams
+```
+
+To see the current default:
+
+```bash
+xdg-mime query default x-scheme-handler/msteams
 ```
 
 ### Shell Scripts for Easy Launch
@@ -323,6 +361,9 @@ $HOME/.config/
 - **Check user-data-dir**: Ensure each profile uses a different directory
 - **Verify class names**: Different `--window.class` values help window managers distinguish instances
 - **Clear conflicting cache**: Remove cache if profiles seem to share data
+
+### Teams Links Open in the Wrong Profile
+- **Check which instances register**: By default the instance started last takes the links, see [Choosing Which Instance Opens Teams Links](#choosing-which-instance-opens-teams-links)
 
 ### Icons Not Showing
 - **Check file paths**: Ensure icon files exist and are readable

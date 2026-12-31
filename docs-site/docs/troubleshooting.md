@@ -837,6 +837,16 @@ The systemd man pages document prefix drop-ins in general but do not list `Timeo
 
 **Related GitHub Issues:** [Issue #3161](https://github.com/IsmaelMartinez/teams-for-linux/issues/3161)
 
+#### Issue: Teams links open in the wrong instance
+
+**Description:** With several instances running, each with its own `--user-data-dir`, "Join on the Teams app" and other `msteams:` links open in a different instance than the one you want.
+
+**Cause:** Each instance registers itself for these links when it starts, which also makes it the default handler, so the instance started last gets them. A default set with `xdg-mime` is replaced the same way.
+
+**Solution:** Set `urlHandling.registerProtocols` to `false` in every instance that should not open the links. See [Choosing Which Instance Opens Teams Links](multiple-instances.md#choosing-which-instance-opens-teams-links).
+
+**Related GitHub Issues:** [Issue #3471](https://github.com/IsmaelMartinez/teams-for-linux/issues/3471)
+
 #### Issue: Meeting links from a calendar open in the browser instead of the app
 
 **Description:** Calendar invitations can wrap Teams links in a redirect URL. Clicking one in the browser ends in the Teams web app instead of Teams for Linux, and the wrapped link is not accepted as a meeting link when pasted into the app or clicked in a chat.

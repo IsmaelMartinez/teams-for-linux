@@ -1351,6 +1351,7 @@
         "defaultHandler": "",
         "meetupJoinRegEx": "^https://teams\\.(?:microsoft\\.com|live\\.com|cloud\\.microsoft)/(v2/\\?meetingjoin=|meet/|l/(?:app|call|channel|chat|entity|file|meet(?:ing|up-join)|message|task|team)/)",
         "openMeetupJoinInApp": true,
+        "registerProtocols": true,
         "navigationLock": {
           "enabled": false,
           "extraOrigins": []
@@ -1377,6 +1378,12 @@
           "type": "boolean",
           "default": true,
           "description": "Open meetupJoinRegEx URLs in the app instead of the default browser"
+        },
+        {
+          "path": "registerProtocols",
+          "type": "boolean",
+          "default": true,
+          "description": "Register the app for msteams: and web+msteams: links at startup, which also makes it the default handler. Set to false to not register it at all, for example when another instance should open the links. Links handed to the app still open."
         },
         {
           "path": "navigationLock.enabled",

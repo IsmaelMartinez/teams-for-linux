@@ -16,10 +16,12 @@ const path = require("node:path");
 
 const {
   PROTOCOL_SCHEMES,
+  registerProtocolClients,
   stripWebPrefix,
   resolveLaunchUrl,
 } = require("../../app/mainAppWindow/protocolLink");
 const options = require("../../app/config/options");
+const { applyObjectDefaults } = require("../../app/config/mergeDefaults");
 const pkg = require("../../package.json");
 
 const config = {
@@ -182,4 +184,38 @@ test("the packaged protocol schemes match the schemes registered at runtime", ()
 test("both launcher schemes are registered", () => {
   assert.ok(PROTOCOL_SCHEMES.includes("msteams"));
   assert.ok(PROTOCOL_SCHEMES.includes("web+msteams"));
+});
+
+// Registers with a stub app and returns the schemes it was made default for.
+function registeredSchemes(urlHandling, alreadyDefault = []) {
+  const parsed = { urlHandling };
+  applyObjectDefaults(parsed, options);
+  const registered = [];
+  const app = {
+    isDefaultProtocolClient: (scheme) => alreadyDefault.includes(scheme),
+    setAsDefaultProtocolClient: (scheme, execPath) => registered.push([scheme, execPath]),
+  };
+  registerProtocolClients(app, parsed, "/path/to/app");
+  return registered;
+}
+
+test("registerProtocolClients registers every scheme by default", () => {
+  const expected = PROTOCOL_SCHEMES.map((scheme) => [scheme, "/path/to/app"]);
+  assert.deepStrictEqual(registeredSchemes({}), expected);
+});
+
+test("registerProtocolClients skips a scheme the app already handles", () => {
+  assert.deepStrictEqual(registeredSchemes({}, ["msteams"]), [["web+msteams", "/path/to/app"]]);
+});
+
+test("registerProtocolClients registers nothing when urlHandling.registerProtocols is off", () => {
+  assert.deepStrictEqual(registeredSchemes({ registerProtocols: false }), []);
+  // `--urlHandling.registerProtocols=false` arrives as a string.
+  assert.deepStrictEqual(registeredSchemes({ registerProtocols: "false" }), []);
+});
+
+test("startup registers the schemes through registerProtocolClients only", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../../app/index.js"), "utf8");
+  assert.match(source, /registerProtocolClients\(app, config, process\.execPath\)/);
+  assert.doesNotMatch(source, /setAsDefaultProtocolClient/);
 });

@@ -1121,6 +1121,7 @@ module.exports = {
           defaultHandler: "",
           meetupJoinRegEx: defaults.meetupJoinRegEx,
           openMeetupJoinInApp: true,
+          registerProtocols: true,
           navigationLock: {
             enabled: false,
             extraOrigins: [],
@@ -1142,6 +1143,11 @@ module.exports = {
           "openMeetupJoinInApp": {
             type: "boolean",
             describe: "Open meetupJoinRegEx URLs in the app instead of the default browser",
+          },
+          "registerProtocols": {
+            type: "boolean",
+            describe:
+              "Register the app for msteams: and web+msteams: links at startup, which also makes it the default handler. Set to false to not register it at all, for example when another instance should open the links. Links handed to the app still open.",
           },
           "navigationLock.enabled": {
             type: "boolean",
