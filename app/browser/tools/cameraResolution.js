@@ -156,7 +156,7 @@ const applyCameraResolutionPatch = function (resolutionConfig) {
   );
 
   console.debug(
-    `[CAMERA_RESOLUTION] Successfully initialized - mode: ${mode}${mode === "override" ? `, target: ${targetWidth}x${targetHeight}` : ""}`
+    `[CAMERA_RESOLUTION] Successfully initialized - mode: ${mode}${mode === "override" && targetWidth && targetHeight ? `, target: ${targetWidth}x${targetHeight}` : ""}`
   );
 };
 
@@ -177,9 +177,13 @@ function init(config) {
       console.info(
         "[CAMERA_RESOLUTION] Camera resolution constraints will be removed"
       );
-    } else {
+    } else if (resolutionConfig.width && resolutionConfig.height) {
       console.info(
         `[CAMERA_RESOLUTION] Camera resolution will be set to ${resolutionConfig.width}x${resolutionConfig.height}`
+      );
+    } else {
+      console.warn(
+        "[CAMERA_RESOLUTION] Override mode requires both media.camera.resolution.width and media.camera.resolution.height; video constraints will be left unchanged"
       );
     }
   } catch (error) {
