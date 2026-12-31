@@ -465,6 +465,8 @@ When MQTT is enabled, Teams for Linux publishes to the following topics. The gen
 | `{topicPrefix}/screen-sharing` | `"true"` or `"false"` | Screen sharing active state |
 | `{topicPrefix}/calendar` | JSON object | Calendar events, only in answer to a [`get-calendar` command](#calendar-data-export); not retained, requires `mqtt.calendarExport.enabled`, `graphApi.enabled` and a command topic |
 
+The `incoming-call` topic can go back to `"false"` without an answer or a dismissal. If Teams never reports that the ringing ended, the app publishes `"false"` when the ringing window connects to a call or reloads, or 200 seconds after the last ringing notification. If another call arrives before that and Teams gives the two calls different IDs, the topic publishes `"false"` and then `"true"`; otherwise it publishes `"true"` again. An automation that starts on `"true"` can therefore run again while you are still being called.
+
 The media topic names after the prefix (`in-call`, `incoming-call`, `incoming-call/caller`, `meeting-started`, `camera`, `microphone`, `microphone/control`, `screen-sharing`) are defaults and can be customized via [`mqtt.mediaTopics`](#media-topics).
 
 The retained topics give subscribers the last known state immediately on connect. The `connected` topic uses a last will: if the app crashes or loses network, the broker publishes `"false"` on it, and it is the only topic that is cleared that way. Every message is published with QoS 0.

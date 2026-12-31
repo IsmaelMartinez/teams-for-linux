@@ -62,6 +62,10 @@ Costs: a browser window appears during sign-in, a Chromium browser must be insta
 
 Issue #3352: a token can advertise user verification without CTAP ClientPin (cable-uhid-bridge verifies on the phone), and `fido2-assert -v` then fails asking for a PIN before GetAssertion. Before a ceremony the handler reads `fido2-token -I` for the device it will use (`deviceHasClientPin`). For a get request on a token without ClientPin it asks for no PIN and runs `fido2-assert` with `-t uv=true -t pin=false`, on that same device. If `fido2-token -I` fails, the token is assumed to have a ClientPin. Registration is unchanged (`fido2-cred -M -v` asks for a PIN only when the key requires one). The touch prompt is skipped only for the cable-uhid-bridge token, recognised by its product name in `fido2-token -L`, because the bridge's own window is the prompt. Other keys keep it, including a UV-only key without ClientPin.
 
+### Addendum (2026-12): choosing between several keys
+
+Issue [#3430](https://github.com/IsmaelMartinez/teams-for-linux/issues/3430): the backend took the first key `fido2-token -L` listed, so sign-in failed when the account was registered on another one. With more than one key plugged in, `app/webauthn/keyPicker.js` now asks which to use before the PIN prompt; with one key nothing changes. The window shows the maker and product with the device path below, because the tools report nothing else that separates two keys of the same model. The chosen key is looked up again after the choice, so one unplugged meanwhile fails the request before its PIN is asked for.
+
 ## Erratum (2026-11-26)
 
 The root cause above overstates the gap: Electron's native WebAuthn did work with user-verifying (biometric) USB keys on Linux over hidraw, with no PIN asked, as reported in [#3261](https://github.com/IsmaelMartinez/teams-for-linux/issues/3261). What is missing is any UI for PIN entry, phone flows and cancel. The renderer gate therefore keeps native WebAuthn when a FIDO device is plugged in and hides it only when nothing can answer.
@@ -96,11 +100,9 @@ Teams for Linux becomes responsible for a CLI-scraping integration that is sensi
 
 Per-ceremony process spawn has latency cost (a few hundred milliseconds) compared to an in-process authenticator. Acceptable for an authentication flow, noticeable but tolerable for ambient passkey autofill (which we disable anyway by passing `mediation === "conditional"` through to the native path).
 
-The v1 implementation uses only the first connected FIDO2 device. Users with multiple keys plugged in simultaneously do not get a device picker.
-
 ### Known limitations
 
-- First-device-only: `fido2-token -L` returns all connected devices; we use `devices[0]`. Multi-device selection is a future enhancement.
+- Two keys of the same model differ only by device path in the key picker, and the path can change when a key is replugged.
 - Assertion echo-offset heuristic: libfido2 1.16.0+ echoes two lines of input back on stdout before the actual assertion data; older versions do not. We detect by checking whether line 1 matches the `rpId` we passed. This heuristic has been validated against 1.16.0 on Arch; behaviour on older libfido2 builds or future divergent builds is untested.
 - PIN-prompt stderr pattern matching: we detect readiness for PIN input by scanning stderr for the literal string `Enter PIN for`. Localised libfido2 builds could emit a translated prompt and break detection.
 - Touch prompt spans the whole call: `fido2-assert` / `fido2-cred` print the PIN prompt to stderr but emit nothing at the user-presence step, so the "touch your security key" window (`app/webauthn/touchPrompt.js`, #2631) covers the entire security-key call rather than firing at the instant the key's LED starts blinking. Cancel aborts the fido2 child rather than merely closing the window.

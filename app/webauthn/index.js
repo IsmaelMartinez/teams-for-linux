@@ -23,6 +23,7 @@ const browserBackend = require("./browserBackend");
 const { backendName, findBrowser } = require("./backendStatus");
 const { requestPinPreCollect, requestPinModal } = require("./pinDialog");
 const { showTouchPrompt } = require("./touchPrompt");
+const { chooseKey } = require("./keyPicker");
 const { DEFAULT_ORIGINS, buildAllowedOrigins } = require("./originAllowlist");
 const { hasAnyDomainSuffix } = require("../helpers/teamsHosts");
 const log = require("./log");
@@ -186,6 +187,30 @@ async function collectPin(sender) {
 }
 
 /**
+ * Pick the key a request runs on: the only one plugged in, or the one the user
+ * chooses when there are several.
+ *
+ * @param {Array<{path: string, label: string}>} devices - at least one
+ * @param {number} timeoutMs - how long the picker waits for a choice
+ * @returns {Promise<string>} Device path
+ */
+async function selectDevice(devices, timeoutMs) {
+  if (devices.length === 1) return devices[0].path;
+
+  const chosen = await chooseKey(devices, timeoutMs);
+  if (!chosen) throw new Error(fido2Backend.CANCELLED_MESSAGE);
+
+  // The key may have been unplugged while the picker was open. Stop before
+  // asking for its PIN. The label is compared too, because another key plugged
+  // in meanwhile can be given the same path.
+  const connected = await fido2Backend.discoverDevices();
+  if (!connected.some(({ path, label }) => path === chosen.path && label === chosen.label)) {
+    throw new Error(fido2Backend.NO_DEVICE_MESSAGE);
+  }
+  return chosen.path;
+}
+
+/**
  * Handle a webauthn:create or webauthn:get IPC request.
  * Shared logic for both channels to reduce duplication.
  *
@@ -264,9 +289,9 @@ async function handleWebauthnRequest(operation, event, options) {
     // wait stops well before that and leaves time for the PIN and the touch.
     const insertDeadline = Date.now() + 60_000;
     let insertPrompt = null;
-    let devicePath = null;
+    let devices = [];
     try {
-      let devices = await fido2Backend.discoverDevices();
+      devices = await fido2Backend.discoverDevices();
       while (devices.length === 0) {
         if (Date.now() >= insertDeadline) throw new Error(fido2Backend.NO_DEVICE_MESSAGE);
         insertPrompt ??= showTouchPrompt(() => abortController.abort(), "insert");
@@ -276,12 +301,15 @@ async function handleWebauthnRequest(operation, event, options) {
       // A Cancel that lands while discovery itself is running never reaches
       // the sleep above, so check once more before asking for the PIN.
       abortController.signal.throwIfAborted();
-      devicePath = devices[0];
     } catch (err) {
       throw err.name === "AbortError" ? new Error(fido2Backend.CANCELLED_MESSAGE) : err;
     } finally {
       insertPrompt?.dismiss();
     }
+
+    // The picker shares the insert deadline, with a floor so that a long wait
+    // for the keys still leaves time to read it.
+    const devicePath = await selectDevice(devices, Math.max(insertDeadline - Date.now(), 20_000));
 
     const useClientPin = await fido2Backend.deviceHasClientPin(devicePath, abortController.signal);
     const needsPin = discoverableGet || (uvRequired && useClientPin);
