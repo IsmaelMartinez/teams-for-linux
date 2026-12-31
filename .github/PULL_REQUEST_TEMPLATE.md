@@ -22,25 +22,25 @@ closes #NNN
 <!--
 How did you verify the change? Tick what applies and add notes. `npm run
 lint` is required before every commit.
-
-  - [ ] `npm run lint` (required)
-  - [ ] `npm run test:unit`
-  - [ ] `npm run test:e2e`
-  - [ ] Ran the app manually (`npm start`) and exercised the affected path
-  - [ ] Cross-distro / packaging build (`npm run cross-distro`)
 -->
+
+- [ ] `npm run lint` (required)
+- [ ] `npm run test:unit`
+- [ ] `npm run test:e2e`
+- [ ] Ran the app manually (`npm start`) and exercised the affected path
+- [ ] Cross-distro / packaging build (`npm run cross-distro`)
 
 ## Documentation
 
 <!--
 List any docs touched in this PR, or note that none were needed.
-
-  - [ ] Updated `docs-site/docs/...`
-  - [ ] Updated module `README.md`
-  - [ ] Added the new channel to `app/security/ipcValidator.js` and ran `npm run generate-ipc-docs` (IPC channel added or changed)
-  - [ ] No new PII added to logs (see AGENTS.md "Logging Guidelines")
-  - [ ] N/A
 -->
+
+- [ ] Updated `docs-site/docs/...`
+- [ ] Updated module `README.md`
+- [ ] Added the new channel to `app/security/ipcValidator.js` and ran `npm run generate-ipc-docs` (IPC channel added or changed)
+- [ ] No new PII added to logs (see AGENTS.md "Logging Guidelines")
+- [ ] N/A
 
 ## Notes for reviewers
 
