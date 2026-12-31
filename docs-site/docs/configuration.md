@@ -1440,14 +1440,16 @@ rm -f ~/.config/teams-for-linux/SharedStorage-wal
 rm -f ~/.config/teams-for-linux/Cookies-journal
 ```
 
-**Option 2: Full reset for Teams origin (will sign you out)**
+**Option 2: Full reset (clears storage and signs you out)**
 
-Use the in-app menu to clear storage for just the Teams website origin:
+Use the in-app menu to clear stored site data and quit:
 
-- Open the app menu → Debug → Reset Teams Cache
+- Choose **Quit (Clear Storage)** in the app or tray menu (on macOS, the tray menu) and answer **Yes**.
+
+The app closes after deleting cookies and saved site data for every account and every site, or only what a `storage.clearData` object selects, if one is set.
 
 > [!WARNING]
-> You'll be logged out and will need to sign in again. Use this only if you suspect corrupted site data or repeated auth failures.
+> You'll be logged out of every account and will need to sign in again. Answering **No** only closes the app without clearing storage. Use this only if you suspect corrupted site data or repeated auth failures.
 
 ### Tray Icon Behavior by Desktop Environment
 
