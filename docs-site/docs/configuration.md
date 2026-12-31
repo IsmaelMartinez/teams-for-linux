@@ -434,6 +434,7 @@ Set `auth.webLogin.passwordCommand` to a command that prints your password (firs
 | `auth.webLogin.extraHosts` | `array` | `[]` | Extra host suffixes to treat as login pages, in addition to the built-in Microsoft hosts (`login.microsoftonline.com`, `login.microsoft.com`, `login.live.com`). Add your federated IdP host if sign-in happens off the Microsoft hosts. |
 | `auth.webLogin.autoSubmit` | `boolean` | `false` | Automatically advance each step: click Next after the email and Sign in after the password. The password is submitted once per sign-in; if the page asks for it again, the rest is left to you. Off by default so you review and submit yourself. |
 | `auth.webLogin.verifyMethod` | `string` | `""` | On the "Verify your identity" (MFA) page, click the option whose label starts with this text, e.g. `Text` for SMS. Empty disables it. Best-effort text match. |
+| `auth.webLogin.rememberPassword` | `boolean` | `false` | Keep the password you type in memory until you sign out or the app quits, and fill it in when the same account is asked for it again. Anyone at your unlocked desktop can use the filled-in page. The app never writes it to disk. Not used when `auth.webLogin.passwordCommand` is set. |
 
 ```json
 {

@@ -47,6 +47,7 @@ touches that dialog; it only fills the browser login form.
 | `auth.webLogin.extraHosts` | array | `[]` | Extra host suffixes to treat as login pages, in addition to the built-in Microsoft hosts. |
 | `auth.webLogin.autoSubmit` | boolean | `false` | Auto-advance: click Next after email, Sign in after password. |
 | `auth.webLogin.verifyMethod` | string | `""` | Click the MFA option whose label starts with this text (e.g. `Text`). Empty disables it. |
+| `auth.webLogin.rememberPassword` | boolean | `false` | Keep the typed password in memory until sign-out or quit and fill it in for the same account. |
 
 Built-in login hosts: `login.microsoftonline.com`, `login.microsoft.com`,
 `login.live.com`.
@@ -89,5 +90,14 @@ Example `config.json`:
 - Injection is gated to the configured login hosts **over HTTPS only**
   (`isLoginUrl` rejects `http:` and other schemes), so the password can never be
   filled into an arbitrary or cleartext site. Covered by `tests/unit/ssoPasswordPrefill.test.js`.
-- The app stores no secret itself; sourcing it from your password manager keeps
+- With `auth.webLogin.rememberPassword`, the typed password stays in the main
+  process's memory until the app quits. It is dropped on a sign-out: when the
+  main window, or another page sharing its session (the second window, an in-app
+  tab, a pop-out), reaches a sign-out page on a login host, or the main window is
+  blanked because the first multi-account profile was removed. It is kept only once Teams has loaded after it was
+  submitted, filled only on the same login
+  origin for the account the page shows, and dropped when the page rejects it.
+  The app never writes it to disk or the log, but the system can still swap
+  memory out, and anyone at the unlocked desktop can use the filled-in page.
+- Otherwise the app stores no secret itself; sourcing it from your password manager keeps
   the credential under the manager's control (and its own unlock/prompt policy).
