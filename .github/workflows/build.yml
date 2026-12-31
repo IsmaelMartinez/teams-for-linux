@@ -444,7 +444,9 @@ jobs:
   sign_rpm:
     if: github.ref == 'refs/heads/main'
     needs: [linux_x64, linux_arm64]
-    runs-on: ubuntu-latest
+    # Pinned for its rpm 4.18. rpm 6 also writes a v6 signature, which repos that
+    # re-sign our rpms with rpm 4 cannot remove, and Fedora 45 then rejects them.
+    runs-on: ubuntu-24.04
     environment: rpm-signing
     permissions:
       contents: write
@@ -539,8 +541,7 @@ jobs:
           mkdir -p "$rpmdb"
           rpmkeys --dbpath "$rpmdb" --import "$RUNNER_TEMP/rpm-signing.asc"
           for f in rpms/*.rpm; do
-            # RPM 6 adds only a v6 signature by default, which rpm 4 cannot see.
-            rpmsign --rpmv4 --addsign "$f"
+            rpmsign --addsign "$f"
             out=$(rpmkeys --dbpath "$rpmdb" -K "$f")
             echo "$out"
             grep -q "digests signatures OK" <<< "$out"
