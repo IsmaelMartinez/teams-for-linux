@@ -1,5 +1,48 @@
 # Changelog
 
+## [2.39.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.38.0...v2.39.0) (2027-01-02)
+
+
+### Features
+
+* **auth:** choose which security key to use when several are plugged in ([#3450](https://github.com/IsmaelMartinez/teams-for-linux/issues/3450)) ([e63e484](https://github.com/IsmaelMartinez/teams-for-linux/commit/e63e48405eeff6c8ad28cca20063ce84d03b4fb9))
+* **login:** optionally remember the typed password until the app quits ([#3449](https://github.com/IsmaelMartinez/teams-for-linux/issues/3449)) ([11badea](https://github.com/IsmaelMartinez/teams-for-linux/commit/11badea30b24d95e9515e8f1a31afee51bc44615))
+
+
+### Bug Fixes
+
+* **url-handling:** make protocol handler registration optional ([#3480](https://github.com/IsmaelMartinez/teams-for-linux/issues/3480)) ([08946f3](https://github.com/IsmaelMartinez/teams-for-linux/commit/08946f3582f8993928620d443067c42263a69a83)), refs [#3471](https://github.com/IsmaelMartinez/teams-for-linux/issues/3471)
+* warn when camera override mode has no width or height ([#3482](https://github.com/IsmaelMartinez/teams-for-linux/issues/3482)) ([251846e](https://github.com/IsmaelMartinez/teams-for-linux/commit/251846e540941aa36dd1b68cde67f9e8601183d9))
+
+
+### Documentation
+
+* explain when the MQTT incoming-call topic goes back to false ([#3462](https://github.com/IsmaelMartinez/teams-for-linux/issues/3462)) ([3d775dd](https://github.com/IsmaelMartinez/teams-for-linux/commit/3d775dd93887bab00ce5adf53f16caceb6ac777b))
+* **install:** publish the rpm signing key and how to import it ([#3488](https://github.com/IsmaelMartinez/teams-for-linux/issues/3488)) ([7313670](https://github.com/IsmaelMartinez/teams-for-linux/commit/731367061b7144d6263e0a7834e2c0dac07650dd)), refs [#3315](https://github.com/IsmaelMartinez/teams-for-linux/issues/3315)
+* **pr-template:** show testing and documentation checklists ([#3465](https://github.com/IsmaelMartinez/teams-for-linux/issues/3465)) ([5b6cc5a](https://github.com/IsmaelMartinez/teams-for-linux/commit/5b6cc5a47fddff70ca167d79bc6bf9bb0a41a627))
+* replace Reset Teams Cache with Quit (Clear Storage) ([#3481](https://github.com/IsmaelMartinez/teams-for-linux/issues/3481)) ([dcf3b58](https://github.com/IsmaelMartinez/teams-for-linux/commit/dcf3b5804a8b4edd8a4bf49ba281b495fe3f9db4))
+
+
+### CI/CD
+
+* sign the rpms with rpm 4.18 so other repos can re-sign them ([#3463](https://github.com/IsmaelMartinez/teams-for-linux/issues/3463)) ([91f481f](https://github.com/IsmaelMartinez/teams-for-linux/commit/91f481fdccc463abc5e7857bf1c1d48373ddc32e)), refs [#3315](https://github.com/IsmaelMartinez/teams-for-linux/issues/3315)
+
+
+### Maintenance
+
+* **deps:** bump actions/setup-node from 7.1.0 to 7.2.0 ([#3486](https://github.com/IsmaelMartinez/teams-for-linux/issues/3486)) ([dd9d13b](https://github.com/IsmaelMartinez/teams-for-linux/commit/dd9d13b07e8ba55de1f3ed4de7f0a5149c52897e))
+* **deps:** bump actions/upload-pages-artifact from 5.0.0 to 5.0.1 ([#3485](https://github.com/IsmaelMartinez/teams-for-linux/issues/3485)) ([b6948e6](https://github.com/IsmaelMartinez/teams-for-linux/commit/b6948e64f18aae5178cacfefd3efd09cf4a2a4ab))
+* **deps:** bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml ([#3484](https://github.com/IsmaelMartinez/teams-for-linux/issues/3484)) ([b444130](https://github.com/IsmaelMartinez/teams-for-linux/commit/b444130815d960f1a9874d9dfdfc04e0ba6fb444))
+* **deps:** bump googleapis/release-please-action from 5.0.0 to 5.0.4 ([#3487](https://github.com/IsmaelMartinez/teams-for-linux/issues/3487)) ([d7dc38d](https://github.com/IsmaelMartinez/teams-for-linux/commit/d7dc38d6b138505671d984b383728ab7aa35c988))
+* **deps:** bump js-yaml from 4.3.2 to 4.3.3 in /docs-site ([#3474](https://github.com/IsmaelMartinez/teams-for-linux/issues/3474)) ([7967836](https://github.com/IsmaelMartinez/teams-for-linux/commit/79678361de4d108c02afababb557204ea6fc2e1c))
+* **deps:** bump the codeql-action group with 3 updates ([#3483](https://github.com/IsmaelMartinez/teams-for-linux/issues/3483)) ([e4dafae](https://github.com/IsmaelMartinez/teams-for-linux/commit/e4dafae746d711c9eb4b4c0c004d8e294c305b99))
+* **deps:** bump ws from 7.5.14 to 7.5.16 in /docs-site ([#3473](https://github.com/IsmaelMartinez/teams-for-linux/issues/3473)) ([48d48e2](https://github.com/IsmaelMartinez/teams-for-linux/commit/48d48e267ce0052d9b1e8b884e9d3b71a56cc250))
+* **deps:** bump ws to 8.23.4 and js-yaml to 4.3.3 ([#3475](https://github.com/IsmaelMartinez/teams-for-linux/issues/3475)) ([4fbb0b2](https://github.com/IsmaelMartinez/teams-for-linux/commit/4fbb0b2758de1688d95d422ad156e83cff020765))
+
+### Thanks
+
+Big thanks to @Apocalypse10110, @app/dependabot, @devkappiushon, @joakim-tjernlund, @mratulsingh09, @veselov for contributing to this release.
+
 ## [2.38.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.37.0...v2.38.0) (2026-12-30)
 
 
