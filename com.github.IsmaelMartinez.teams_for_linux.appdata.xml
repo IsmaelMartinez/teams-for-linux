@@ -14,6 +14,29 @@
   <url type="bugtracker">https://github.com/IsmaelMartinez/teams-for-linux/issues</url>
   <launchable type="desktop-id">com.github.IsmaelMartinez.teams_for_linux.desktop</launchable>
   <releases>
+    <release version="2.39.0" date="2027-01-02">
+      <description>
+        <ul>
+          <li>auth: choose which security key to use when several are plugged in (#3450)</li>
+          <li>login: optionally remember the typed password until the app quits (#3449)</li>
+          <li>url-handling: make protocol handler registration optional (#3480) (08946f3), refs #3471</li>
+          <li>warn when camera override mode has no width or height (#3482)</li>
+          <li>explain when the MQTT incoming-call topic goes back to false (#3462)</li>
+          <li>install: publish the rpm signing key and how to import it (#3488) (7313670), refs #3315</li>
+          <li>pr-template: show testing and documentation checklists (#3465)</li>
+          <li>replace Reset Teams Cache with Quit (Clear Storage) (#3481)</li>
+          <li>sign the rpms with rpm 4.18 so other repos can re-sign them (#3463) (91f481f), refs #3315</li>
+          <li>deps: bump actions/setup-node from 7.1.0 to 7.2.0 (#3486)</li>
+          <li>deps: bump actions/upload-pages-artifact from 5.0.0 to 5.0.1 (#3485)</li>
+          <li>deps: bump google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml (#3484)</li>
+          <li>deps: bump googleapis/release-please-action from 5.0.0 to 5.0.4 (#3487)</li>
+          <li>deps: bump js-yaml from 4.3.2 to 4.3.3 in /docs-site (#3474)</li>
+          <li>deps: bump the codeql-action group with 3 updates (#3483)</li>
+          <li>deps: bump ws from 7.5.14 to 7.5.16 in /docs-site (#3473)</li>
+          <li>deps: bump ws to 8.23.4 and js-yaml to 4.3.3 (#3475)</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.38.0" date="2026-12-30">
       <description>
         <ul>

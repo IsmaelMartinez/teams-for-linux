@@ -39,6 +39,10 @@
 * **deps:** bump ws from 7.5.14 to 7.5.16 in /docs-site ([#3473](https://github.com/IsmaelMartinez/teams-for-linux/issues/3473)) ([48d48e2](https://github.com/IsmaelMartinez/teams-for-linux/commit/48d48e267ce0052d9b1e8b884e9d3b71a56cc250))
 * **deps:** bump ws to 8.23.4 and js-yaml to 4.3.3 ([#3475](https://github.com/IsmaelMartinez/teams-for-linux/issues/3475)) ([4fbb0b2](https://github.com/IsmaelMartinez/teams-for-linux/commit/4fbb0b2758de1688d95d422ad156e83cff020765))
 
+### Thanks
+
+Big thanks to @Apocalypse10110, @app/dependabot, @devkappiushon, @joakim-tjernlund, @mratulsingh09, @veselov for contributing to this release.
+
 ## [2.38.0](https://github.com/IsmaelMartinez/teams-for-linux/compare/v2.37.0...v2.38.0) (2026-12-30)
 
 
