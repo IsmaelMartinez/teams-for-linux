@@ -1352,6 +1352,7 @@ module.exports = {
         default: {
           enabled: true,
           icon: "",
+          iconDark: "",
           iconType: "default",
           useMutationTitleLogic: true,
         },
@@ -1366,6 +1367,10 @@ module.exports = {
           "icon": {
             type: "string",
             describe: "Custom app icon (PNG) for the tray, the window icon on Windows and Linux, and the dock on macOS. Also settable from the App Icon menu, which on Linux can also copy it into the user icon theme (~/.local/share/icons) so the taskbar and launcher follow; those files outlive the package and are not written under Snap or Flatpak",
+          },
+          "iconDark": {
+            type: "string",
+            describe: "Custom tray icon (PNG) used while the desktop is in dark mode. Setting it makes the tray icon follow the desktop theme; in light mode it shows tray.icon, or the bundled icon. The window and dock icons are not affected",
           },
           "iconType": {
             type: "string",

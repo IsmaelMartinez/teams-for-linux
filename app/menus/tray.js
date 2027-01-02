@@ -7,6 +7,8 @@ class ApplicationTray {
   // #requestAttention. Empty is not a key any state can produce (every key
   // starts with true| or false|).
   #attentionKey = "";
+  // Whether the tray shows a rendered badge or dot rather than the plain icon.
+  #composited = false;
 
   constructor(window, appMenu, iconPath, config) {
     this.window = window;
@@ -64,6 +66,7 @@ class ApplicationTray {
       image = this.getIconImage(this.iconPath);
     }
     this.tray.setImage(image);
+    this.#composited = Boolean(icon);
     this.#requestAttention(flash, tooltip);
     this.tray.setToolTip(tooltip);
   }
@@ -105,6 +108,7 @@ class ApplicationTray {
       const image = this.getIconImage(effectiveIconPath);
 
       this.tray.setImage(image);
+      this.#composited = effectiveIconPath !== this.iconPath;
 
       const baseTitle = this.config.app.title;
       const tooltip = count > 0 ? `${baseTitle} (${count})` : baseTitle;
@@ -130,8 +134,11 @@ class ApplicationTray {
     this.window.flashFrame(flash);
   }
 
-  setBaseIconPath(iconPath) {
+  // With keepBadge, a rendered icon stays up: the renderer redraws it on the
+  // new base, and painting the plain one here could land after that redraw.
+  setBaseIconPath(iconPath, { keepBadge = false } = {}) {
     this.iconPath = iconPath;
+    if (keepBadge && this.#composited) return;
     if (this.tray && !this.tray.isDestroyed()) {
       this.tray.setImage(this.getIconImage(iconPath));
     }
