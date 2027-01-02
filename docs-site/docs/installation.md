@@ -196,6 +196,20 @@ sudo apt-get install -f  # Fix dependencies if needed
 
 #### Red Hat/Fedora (.rpm)
 
+From 2.39.0 the rpms on the release page are signed. RPM 6 (Fedora 45 and later) refuses a package it cannot verify, so import the signing key once before you install:
+
+```bash
+curl -fsSLo rpm-signing-key.asc https://ismaelmartinez.github.io/teams-for-linux/rpm-signing-key.asc
+gpg --show-keys --with-fingerprint rpm-signing-key.asc
+sudo rpm --import rpm-signing-key.asc
+```
+
+The second command should print this fingerprint: `266C 1C28 FEA2 4F2D BA70  3893 F678 0700 89E5 658A`.
+
+This key is only for rpms downloaded from GitHub Releases. The [package repository](#rhelfedoracentos) has its own key.
+
+Then install the package:
+
 ```bash
 # Fedora
 sudo dnf install teams-for-linux-*.rpm
